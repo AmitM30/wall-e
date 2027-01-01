@@ -4,7 +4,8 @@ import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
-import { C, H, HEX, W, drawStar, starfield, txt } from '../core/ui';
+import { getTreats, treatState, type Treats } from '../core/treats';
+import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
 
@@ -67,7 +68,7 @@ export class HubScene extends Phaser.Scene {
       HEX.dim,
       false,
     ).setOrigin(1, 0.5);
-    this.drawBase(family);
+    this.drawBase(family, await getTreats());
   }
 
   /** Top-left badge: character, tag, rank and the bar to the next rank. Tap to switch player. */
@@ -168,7 +169,7 @@ export class HubScene extends Phaser.Scene {
     g.fillStyle(C.weight, 1).fillTriangle(66, y + 28, 86, y + 28, 76, y + 46);
   }
 
-  private drawBase(family: number): void {
+  private drawBase(family: number, treats: Treats): void {
     const gap = W / (BUILDINGS.length + 1);
     BUILDINGS.forEach((b, i) => {
       const x = gap * (i + 1);
@@ -176,6 +177,14 @@ export class HubScene extends Phaser.Scene {
       const g = this.add.graphics();
       this.drawBuilding(g, x, GROUND_Y, b.id, on);
       txt(this, x, GROUND_Y + 40, b.name, 20, on ? HEX.ink : HEX.dim, on);
+      const state = treatState(treats[b.id], b.stars, family);
+      if (state === 'wrapped') this.drawGift(this.add.graphics(), x - 40, GROUND_Y - 110, 22);
+      if (state === 'ready') this.readyGift(x, GROUND_Y - 150, b.name, treats[b.id].text);
+      if (state === 'given') {
+        const tick = this.add.graphics();
+        tick.fillStyle(C.good, 1).fillCircle(x + 44, GROUND_Y - 96, 13);
+        txt(this, x + 44, GROUND_Y - 96, '\u2713', 18, HEX.dark);
+      }
       if (on) {
         g.setAlpha(0);
         this.tweens.add({ targets: g, alpha: 1, duration: 500, delay: i * 120 });
@@ -186,6 +195,46 @@ export class HubScene extends Phaser.Scene {
         txt(this, x + 2, GROUND_Y - 108, String(b.stars), 18, HEX.dim, false).setOrigin(0, 0.5);
       }
     });
+  }
+
+  /** A wrapped present: box, ribbon and bow. */
+  private drawGift(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number): void {
+    g.fillStyle(0xff8fb8, 1).fillRect(x - s / 2, y - s / 2, s, s);
+    g.fillStyle(0xe56a98, 1).fillRect(x - s / 2, y - s / 2, s, s * 0.28);
+    g.fillStyle(C.fuelLight, 1).fillRect(x - s * 0.1, y - s / 2, s * 0.2, s);
+    g.fillRect(x - s / 2, y - s * 0.1, s, s * 0.2);
+    g.fillTriangle(x, y - s / 2, x - s * 0.34, y - s * 0.84, x - s * 0.06, y - s * 0.5);
+    g.fillTriangle(x, y - s / 2, x + s * 0.34, y - s * 0.84, x + s * 0.06, y - s * 0.5);
+  }
+
+  /** An earned treat: a bouncing gift the family opens together. */
+  private readyGift(x: number, y: number, building: string, treat: string): void {
+    const g = this.add.graphics();
+    this.drawGift(g, 0, 0, 48);
+    const c = this.add.container(x, y, [g]);
+    c.setSize(84, 96);
+    c.setInteractive({ useHandCursor: true });
+    c.setDepth(5);
+    this.tweens.add({ targets: c, y: y - 12, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    c.on('pointerup', () => {
+      sfx.chime();
+      this.treatCard(building, treat);
+    });
+  }
+
+  private treatCard(building: string, treat: string): void {
+    const parts: Phaser.GameObjects.GameObject[] = [];
+    const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0.8).setDepth(80).setInteractive();
+    const card = panel(this, 192, 204, 640, 370, 1).setDepth(81);
+    const gift = this.add.graphics().setDepth(82);
+    this.drawGift(gift, W / 2, 278, 56);
+    parts.push(shade, card, gift);
+    parts.push(txt(this, W / 2, 338, `Family treat: ${building}`, 24, HEX.dim, false).setDepth(82));
+    parts.push(txt(this, W / 2, 392, treat, 40, HEX.fuel).setDepth(82).setWordWrapWidth(580).setAlign('center'));
+    parts.push(txt(this, W / 2, 450, 'Show this to a grown-up', 22, HEX.dim, false).setDepth(82));
+    const close = button(this, W / 2, 522, 160, 60, '\u2713', () => parts.forEach((p) => p.destroy()), { size: 36 });
+    close.setDepth(83);
+    parts.push(close);
   }
 
   /** Simple block buildings. Locked ones are outlines waiting to be earned. */
