@@ -176,7 +176,11 @@ When('a parent enters the family code on the {word}', async function (name) {
 Then('the parent page on the {word} points out that {string} is there twice', async function (name, tag) {
   const { page } = await this.device(name);
   const question = await page.waitForSelector('#join.ask');
-  assert.ok(await question.isIntersectingViewport({ threshold: 1 }), 'The parent should not have to look for it');
+  const { top, bottom, screen } = await question.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, screen: window.innerHeight };
+  });
+  assert.ok(top >= 0 && bottom <= screen, `The parent should see all of it, but it is at ${top} to ${bottom} of ${screen}`);
   const { text, picked } = await question.evaluate((e) => ({
     text: e.innerText,
     picked: [...e.querySelectorAll('.pick[aria-pressed="true"] b')].map((b) => b.textContent),

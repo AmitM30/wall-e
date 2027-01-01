@@ -161,6 +161,8 @@ body {
 
 /* Joining two players. "ask": two of them share a tag, so the page asks about those. */
 #parent #join.ask {
+  /* Room around it when the page scrolls here, so that no edge is cut off. */
+  scroll-margin: 16px;
   margin: 20px 0;
   padding: 4px 20px 14px;
   border: 2px solid #f2a93b;
