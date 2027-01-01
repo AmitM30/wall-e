@@ -1,18 +1,35 @@
 /**
  * Voice for the non-reading band.
  *
- * v0 uses the device's built-in speech (works offline on iPad and Mac).
- * To use a parent's recorded voice instead, drop clips in `public/voice/`
- * and list them in CLIPS: a clip wins over speech whenever its key matches.
+ * What is said at one moment is a few lines in a row, and a line is a whole sentence:
+ * words spliced into the middle of a sentence sound like a robot. A line plays a parent's
+ * recording if there is one, public/voice/<key>.m4a or .mp3, and is otherwise spoken by
+ * the device (works offline on iPad and Mac). `npm run voice:list` lists them all.
  */
 
 import { settings } from './settings';
+import { audioContext } from './sfx';
 
-/** key -> file under public/voice/. Example: 'make-6-4-10': 'make-6-4-10.m4a' */
-const CLIPS: Record<string, string> = {};
+export interface Line {
+  /** Also the name of the recording, without its .m4a or .mp3. */
+  key: string;
+  text: string;
+}
+
+/** key -> file under public/voice/. vite.config.ts fills this in from the folder. */
+declare const __VOICE_CLIPS__: Record<string, string>;
+
+/** How long a child waits for a recording to load, or for the sound to wake up, before the device speaks. */
+const LOAD_MS = 3000;
+const WAKE_MS = 500;
 
 let voice: SpeechSynthesisVoice | null = null;
-let current: HTMLAudioElement | null = null;
+
+/** Goes up with every `say` and `hush`: what was started under an older number has to stop. */
+let turn = 0;
+let playing: AudioBufferSourceNode | null = null;
+/** Kept while it is spoken: Safari can drop the end event of one that nobody holds. */
+let speaking: SpeechSynthesisUtterance | null = null;
 
 function pickVoice(): void {
   if (!('speechSynthesis' in window)) return;
@@ -29,25 +46,97 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
 }
 
-export function say(text: string, key?: string): void {
-  if (!settings.voice) return;
-  const clip = key ? CLIPS[key] : undefined;
-  if (clip) {
-    current?.pause();
-    current = new Audio(`voice/${clip}`);
-    void current.play().catch(() => undefined);
-    return;
-  }
-  if (!('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  if (voice) u.voice = voice;
-  u.rate = 0.9;
-  u.pitch = 1.1;
-  window.speechSynthesis.speak(u);
+/** Says these lines one after another, in place of whatever was being said. */
+export function say(...lines: Line[]): void {
+  hush();
+  if (settings.voice) void tell(stretches(lines), turn);
 }
 
 export function hush(): void {
-  current?.pause();
+  turn += 1;
+  playing?.stop();
+  playing = null;
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
+/** One recording, or the words of the lines between two recordings. */
+interface Stretch {
+  text: string;
+  clip?: Promise<AudioBuffer | null>;
+}
+
+/** Lines without a recording are joined, so that the device says them in one breath. */
+function stretches(lines: Line[]): Stretch[] {
+  const all: Stretch[] = [];
+  for (const { key, text } of lines) {
+    const file = __VOICE_CLIPS__[key];
+    const last = all.at(-1);
+    // Every recording starts loading now, so that there is no gap before the later ones.
+    if (file) all.push({ text, clip: load(file) });
+    else if (last && !last.clip) last.text += ` ${text}`;
+    else all.push({ text });
+  }
+  return all;
+}
+
+async function tell(all: Stretch[], mine: number): Promise<void> {
+  for (const { text, clip } of all) {
+    // Nothing is awaited before the device speaks: some browsers only let it start straight from a tap.
+    const heard = clip ? await play(clip, mine) : false;
+    if (mine !== turn) return;
+    if (!heard) await speak(text);
+    if (mine !== turn) return;
+  }
+}
+
+/** A recording, decoded; null if that fails. */
+async function load(file: string): Promise<AudioBuffer | null> {
+  try {
+    const response = await fetch(`voice/${file}`, { signal: AbortSignal.timeout(LOAD_MS) });
+    return (await audioContext()?.decodeAudioData(await response.arrayBuffer())) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Plays a recording until it ends or is stopped. False if it cannot be heard, and then the device says the line. */
+async function play(clip: Promise<AudioBuffer | null>, mine: number): Promise<boolean> {
+  const buffer = await clip;
+  const ctx = audioContext();
+  if (!buffer || !ctx || !(await awake(ctx)) || mine !== turn) return false;
+  try {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    // Not through the effects' volume: the voice has its own switch.
+    source.connect(ctx.destination);
+    const ended = new Promise((done) => (source.onended = done));
+    source.start();
+    playing = source;
+    await ended;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the sound is on, after trying to wake it: it stops when the iPad sleeps. */
+async function awake(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state !== 'running') {
+    // Without a tap the browser may leave this unanswered for ever.
+    await Promise.race([ctx.resume().catch(() => undefined), new Promise((done) => setTimeout(done, WAKE_MS))]);
+  }
+  return ctx.state === 'running';
+}
+
+/** Until the device has said it, or cannot. */
+function speak(text: string): Promise<void> {
+  return new Promise((done) => {
+    if (!('speechSynthesis' in window)) return done();
+    speaking = new SpeechSynthesisUtterance(text);
+    if (voice) speaking.voice = voice;
+    speaking.rate = 0.9;
+    speaking.pitch = 1.1;
+    speaking.onend = speaking.onerror = () => done();
+    window.speechSynthesis.speak(speaking);
+  });
 }

@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { badgeNews, newBadges, type Badge } from '../../core/badges';
+import { newBadges } from '../../core/badges';
 import { gameById, isLevelOpen } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
 import { currentProfile } from '../../core/profiles';
@@ -14,6 +14,7 @@ import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { makeOptions, type BondItem } from './items';
 import { MAKE10_LEVELS, levelItems, starsForLaunches } from './levels';
+import { countLines, endLines, roundLines, sumLines, type LevelEnd } from './lines';
 
 /**
  * Make-10 Block Builder (ages 5-6).
@@ -201,11 +202,7 @@ export class Make10Scene extends Phaser.Scene {
       onComplete: () => {
         this.busy = false;
         this.round.startedAt = this.time.now;
-        say(
-          this.launches === 0
-            ? `Fill the rocket. We have ${item.have}. How many more to make ${item.target}?`
-            : `${item.have}. How many more to make ${item.target}?`,
-        );
+        say(...roundLines(item, this.launches === 0));
         if (this.firstEver && this.launches === 0) this.fingerHint();
       },
     });
@@ -355,13 +352,8 @@ export class Make10Scene extends Phaser.Scene {
     const { item } = this.round;
     const n = stack.n;
     const tooMany = n > item.need;
-    const total = item.have + n;
     this.eq.setColor(tooMany ? HEX.bad : HEX.fuel).setAlpha(1).setScale(1);
-    say(
-      tooMany
-        ? `${item.have} and ${n} make ${total}. Too many!`
-        : `${item.have} and ${n} make ${total}. Not full yet.`,
-    );
+    say(...sumLines(item, n));
     if (!tooMany) sfx.boing();
     this.tweens.add({ targets: this.rocket, x: ROCKET_X + 8, duration: 60, yoyo: true, repeat: 3 });
 
@@ -391,7 +383,6 @@ export class Make10Scene extends Phaser.Scene {
   /** Worked example after two misses: count the empty slots out loud. */
   private countHint(): void {
     const { item } = this.round;
-    const words: string[] = [];
     for (let i = 0; i < item.need; i++) {
       const slot = this.slots[item.have + i];
       const t = txt(this, slot.x, slot.y, String(i + 1), 34, HEX.fuel).setAlpha(0);
@@ -403,9 +394,8 @@ export class Make10Scene extends Phaser.Scene {
         delay: i * 420,
         onStart: () => sfx.snap(i),
       });
-      words.push(String(i + 1));
     }
-    say(`Count the empty spaces. ${words.join(', ')}.`);
+    say(...countLines(item.need));
     this.time.delayedCall(item.need * 420 + 200, () => (this.busy = false));
   }
 
@@ -448,7 +438,7 @@ export class Make10Scene extends Phaser.Scene {
     this.eq.setColor(HEX.good).setAlpha(1).setScale(0.6);
     this.tweens.add({ targets: this.eq, scale: 1, duration: 350, ease: 'Back.easeOut' });
     sfx.chime();
-    say(`${item.have} and ${item.need} make ${item.target}!`);
+    say(...sumLines(item, item.need));
     this.time.delayedCall(1500, () => this.launch());
   }
 
@@ -500,12 +490,13 @@ export class Make10Scene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- finish
 
-  /** The level ends on purpose: stars, one spoken line, then one way out. */
+  /** The level ends on purpose: stars, a few spoken lines, then one way out. */
   private finish(): void {
     this.busy = true;
     const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
     this.tweens.add({ targets: shade, fillAlpha: 0.85, duration: 600 });
-    void this.award().then(({ stars, badges, rankUp, opened, treat }) => {
+    void this.award().then((end) => {
+      const { stars, badges, rankUp, opened, treat } = end;
       sfx.fanfare();
       // New badges take the middle of the screen, so the stars move up for them.
       const up = badges.length > 0 ? 126 : 0;
@@ -516,7 +507,6 @@ export class Make10Scene extends Phaser.Scene {
         this.tweens.add({ targets: g, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
         if (i < stars) this.time.delayedCall(300 + i * 260, () => sfx.snap(i * 2));
       }
-      let line = `You earned ${stars} ${stars === 1 ? 'star' : 'stars'}!`;
       let y = 400;
       if (badges.length > 0) {
         badges.forEach((badge, i) => {
@@ -526,45 +516,38 @@ export class Make10Scene extends Phaser.Scene {
           this.tweens.add({ targets: patch, scale: 1, duration: 450, delay: 1100 + i * 260, ease: 'Back.easeOut' });
           this.time.delayedCall(1100 + i * 260, () => sfx.snap(6 + i * 2));
         });
-        line += ` ${badgeNews(badges)}`;
         y = 412;
       }
       if (rankUp) {
         txt(this, W / 2, y, `New rank: ${rankUp}`, 38, HEX.good).setDepth(61);
-        line += ` You are now a ${rankUp}!`;
         y += 56;
       }
-      if (opened.length > 0) {
-        txt(this, W / 2, y, `New in the Moon Base: ${opened[0]}`, 32, HEX.fuel).setDepth(61);
-        line += ` And the Moon Base has a new ${opened[0]}!`;
-        if (treat) {
-          txt(this, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
-          line += ' A family treat is waiting there!';
-        }
+      if (opened) {
+        txt(this, W / 2, y, `New in the Moon Base: ${opened.name}`, 32, HEX.fuel).setDepth(61);
+        if (treat) txt(this, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
       }
-      say(`${line} See you next time.`);
+      say(...endLines(end));
       const done = button(this, W / 2, 610, 220, 96, '\u2713', () => this.goHome(), { size: 64 });
       done.setDepth(62).setAlpha(0);
       this.tweens.add({ targets: done, alpha: 1, duration: 400, delay: 1300 });
     });
   }
 
-  private async award(): Promise<{ stars: number; badges: Badge[]; rankUp: string | null; opened: string[]; treat: boolean }> {
+  private async award(): Promise<LevelEnd> {
     const stars = starsForLaunches(this.firstTryRight, this.launches);
     const familyBefore = await familyStars();
     const award = await awardStars(this.childId, ENTRY.levels[this.levelIndex].key, stars);
     void syncNow();
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);
-    const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
+    const opened = buildingByName(buildingsOpened(familyBefore, familyBefore + award.gained)[0]);
     const treats = await getTreats();
-    const id = opened.length > 0 ? buildingByName(opened[0])?.id : undefined;
     return {
       stars,
       badges: newBadges(award.before, award.map),
       rankUp: after.index > before.index ? after.name : null,
       opened,
-      treat: Boolean(id && treats[id]?.text),
+      treat: Boolean(opened && treats[opened.id]?.text),
     };
   }
 

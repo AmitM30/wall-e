@@ -1,5 +1,6 @@
 import { gameById } from './catalog';
 import type { StarMap } from './stars';
+import type { Line } from './voice';
 
 /**
  * Badges: each says one thing a child can do.
@@ -111,5 +112,11 @@ export function newBadges(before: StarMap, after: StarMap): Badge[] {
   return earnedBadges(after).filter((b) => !had.includes(b));
 }
 
+/** A badge's name, said aloud. */
+export const badgeLine = (b: Badge): Line => ({ key: `badge-${b.id}`, text: `${b.name}.` });
+
+/** How to earn a badge, said aloud. */
+export const howLine = (b: Badge): Line => ({ key: `how-${b.id}`, text: b.how });
+
 /** What the voice says when a level ends with new badges. */
-export const badgeNews = (badges: Badge[]): string => `New badge! ${badges.map((b) => `${b.name}.`).join(' ')}`;
+export const badgeNews = (badges: Badge[]): Line[] => [{ key: 'new-badge', text: 'New badge!' }, ...badges.map(badgeLine)];

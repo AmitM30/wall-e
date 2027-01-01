@@ -100,6 +100,7 @@ describe('new badges', () => {
   });
 
   it('are named aloud, one after the other', () => {
-    expect(badgeNews(newBadges({}, { 'make10:1': 3 }))).toBe('New badge! Making 5. Perfect ten.');
+    const words = badgeNews(newBadges({}, { 'make10:1': 3 })).map((l) => l.text);
+    expect(words.join(' ')).toBe('New badge! Making 5. Perfect ten.');
   });
 });

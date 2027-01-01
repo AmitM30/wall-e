@@ -539,7 +539,7 @@ export class LanderScene extends Phaser.Scene {
       patch.add(txt(this, 32, 0, badge.name, 20).setOrigin(0, 0.5));
       this.tweens.add({ targets: patch, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
     });
-    if (news.badges.length > 0) say(badgeNews(news.badges));
+    if (news.badges.length > 0) say(...badgeNews(news.badges));
 
     const next = MISSIONS.find((k) => k.id === m.id + 1);
     const canNext = outcome === 'landed' && next !== undefined;

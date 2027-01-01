@@ -13,6 +13,7 @@
     "bdd": "cucumber-js",
     "bdd:api": "cucumber-js --tags @api",
     "smoke": "node scripts/smoke.mjs",
+    "voice:list": "node scripts/voice-list.mjs",
     "worker:dev": "wrangler d1 migrations apply DB --local -c worker/wrangler.jsonc && wrangler dev -c worker/wrangler.jsonc --port 8797",
     "worker:deploy": "wrangler d1 migrations apply DB --remote -c worker/wrangler.jsonc && wrangler deploy -c worker/wrangler.jsonc"
   },

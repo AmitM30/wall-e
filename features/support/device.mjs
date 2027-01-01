@@ -18,7 +18,8 @@ export function startChrome() {
   return puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    args: ['--no-sandbox', '--disable-3d-apis', '--mute-audio', '--no-proxy-server'],
+    // Without a real audio output, sound runs the same on a machine that has no sound card.
+    args: ['--no-sandbox', '--disable-3d-apis', '--disable-audio-output', '--no-proxy-server'],
   });
 }
 
@@ -57,10 +58,26 @@ export class Device {
     const device = new Device(name, context, page, gameUrl, syncUrl);
     page.on('request', (r) => r.url().startsWith(syncUrl) && device.sent.push(`${r.method()} ${r.url()}`));
     page.on('pageerror', (e) => device.crashes.push(String(e)));
-    // Written down instead of said: a test run has nobody to talk to.
+    // Written down instead of said: a test run has nobody to talk to. A recording does play, and is written down too.
     await page.evaluateOnNewDocument(() => {
       window.spoken = [];
-      window.speechSynthesis.speak = (words) => window.spoken.push(words.text);
+      window.speechSynthesis.speak = (words) => {
+        window.spoken.push(words.text);
+        setTimeout(() => words.dispatchEvent(new Event('end')));
+      };
+      const recordings = new WeakSet();
+      const { decodeAudioData } = BaseAudioContext.prototype;
+      BaseAudioContext.prototype.decodeAudioData = async function (...args) {
+        const buffer = await decodeAudioData.apply(this, args);
+        recordings.add(buffer);
+        return buffer;
+      };
+      const { start } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        // Started while the sound is still locked, nobody hears it.
+        if (recordings.has(this.buffer)) window.spoken.push(this.context.state === 'running' ? '(recording)' : '(silence)');
+        return start.apply(this, args);
+      };
     });
     return device;
   }
@@ -155,10 +172,15 @@ export class Device {
     });
   }
 
+  /** All the voice has said since the game was opened. A recording is in it as "(recording)". */
+  spoken() {
+    return this.page.evaluate(() => window.spoken);
+  }
+
   /** Waits until the voice has said this, word for word. */
   hears(line) {
     return eventually(async () => {
-      const spoken = await this.page.evaluate(() => window.spoken);
+      const spoken = await this.spoken();
       assert.ok(spoken.includes(line), `The ${this.name} should say "${line}", but said: ${spoken.join(' | ')}`);
     });
   }
@@ -295,6 +317,12 @@ export class Device {
     }));
   }
 
+  /** On the parent page: switches the sound effects or the voice off. */
+  async switchSoundOff(button) {
+    await this.page.click(button);
+    await eventually(async () => assert.match(await this.page.$eval(button, (e) => e.textContent), /: off$/));
+  }
+
   /**
    * Closing it redraws the screen underneath. Waits for that: for a few milliseconds
    * the old screen is still there to be read, and a tap on it is lost.
@@ -306,6 +334,20 @@ export class Device {
   }
 
   // ---- Playing
+
+  /** From the hub: starts Make 10's first level, and returns how many blocks are in the tank when the child may move. */
+  async startMake10() {
+    await this.tap(await this.shown('Hub', 'Make 10'));
+    await this.tap(await this.shown('Make10', '1'));
+    return eventually(async () => {
+      const { busy, have } = await this.page.evaluate(() => {
+        const game = window.__wallE.game.scene.getScene('Make10');
+        return { busy: game.busy, have: game.round?.item.have };
+      });
+      assert.equal(busy, false, 'The rocket should arrive');
+      return have;
+    });
+  }
 
   /** From the hub: flies Lunar Lander's first mission to a soft landing. */
   async landMission1() {
