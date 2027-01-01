@@ -1,9 +1,10 @@
 import * as Phaser from 'phaser';
+import { drawAvatar } from '../core/avatars';
 import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
-import { AVATAR_COLORS, clearActive, loadActive, type Profile } from '../core/profiles';
+import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
-import { C, H, HEX, W, drawAvatar, drawStar, starfield, txt } from '../core/ui';
+import { C, H, HEX, W, drawStar, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
 
@@ -69,13 +70,13 @@ export class HubScene extends Phaser.Scene {
     this.drawBase(family);
   }
 
-  /** Top-left badge: avatar, tag, rank and the bar to the next rank. Tap to switch player. */
+  /** Top-left badge: character, tag, rank and the bar to the next rank. Tap to switch player. */
   private badge(profile: Profile, total: number): void {
     const rank = rankFor(total);
     const g = this.add.graphics();
     g.fillStyle(C.panel, 0.9).fillRoundedRect(0, 0, 300, 92, 20);
     g.lineStyle(2, C.panelEdge, 1).strokeRoundedRect(0, 0, 300, 92, 20);
-    drawAvatar(g, 46, 46, 30, AVATAR_COLORS[profile.avatar]);
+    drawAvatar(g, 46, 46, 64, profile.avatar);
     g.fillStyle(C.slot, 1).fillRoundedRect(90, 68, 190, 10, 5);
     g.fillStyle(C.fuelLight, 1).fillRoundedRect(90, 68, Math.max(10, 190 * rank.progress), 10, 5);
     drawStar(g, 100, 48, 9, true);

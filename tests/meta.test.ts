@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/avatars';
 import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
@@ -19,6 +20,34 @@ describe('profiles', () => {
     expect(clampAge(40)).toBe(14);
     expect(clampAge(6.4)).toBe(6);
     expect(clampAge(Number.NaN)).toBe(4);
+  });
+});
+
+describe('characters', () => {
+  it('offers at least 15, each with a unique id and name', () => {
+    expect(AVATARS.length).toBeGreaterThanOrEqual(15);
+    expect(new Set(AVATARS.map((a) => a.id)).size).toBe(AVATARS.length);
+    expect(new Set(AVATARS.map((a) => a.name)).size).toBe(AVATARS.length);
+  });
+
+  it('every character is a full grid drawn only from the palette', () => {
+    for (const a of AVATARS) {
+      expect(a.rows, a.id).toHaveLength(AVATAR_GRID);
+      for (const row of a.rows) {
+        expect(row, `${a.id}: "${row}"`).toHaveLength(AVATAR_GRID);
+        for (const ch of row) expect(ch === '.' || ch in PALETTE, `${a.id}: "${ch}"`).toBe(true);
+      }
+      const filled = a.rows.join('').replace(/\./g, '').length;
+      expect(filled, `${a.id} has enough pixels to read`).toBeGreaterThan(25);
+    }
+  });
+
+  it('wraps any stored index onto a real character and renders it as SVG', () => {
+    expect(avatarAt(AVATARS.length).id).toBe(AVATARS[0].id);
+    expect(avatarAt(-1).id).toBe(AVATARS[AVATARS.length - 1].id);
+    const svg = avatarSvg(0, 64);
+    expect(svg.startsWith('<svg')).toBe(true);
+    expect(svg).toContain('<rect');
   });
 });
 
