@@ -65,20 +65,3 @@ export function skillById(id: string): Skill {
   if (!s) throw new Error(`Unknown skill: ${id}`);
   return s;
 }
-
-/** Moon Base buildings and what earns them. */
-export interface Building {
-  id: string;
-  name: string;
-  /** Either a mastered skill or a completed lander mission unlocks it. */
-  skillId?: string;
-  landerMission?: number;
-}
-
-export const BUILDINGS: Building[] = [
-  { id: 'rocket-pad', name: 'Rocket pad', skillId: 'bonds-5' },
-  { id: 'fuel-depot', name: 'Fuel depot', skillId: 'bonds-10' },
-  { id: 'landing-dock', name: 'Landing dock', landerMission: 1 },
-  { id: 'mars-hangar', name: 'Mars hangar', landerMission: 4 },
-  { id: 'cargo-bay', name: 'Cargo bay', landerMission: 5 },
-];

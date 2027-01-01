@@ -1,18 +1,21 @@
 import * as Phaser from 'phaser';
-import { buildingFor } from '../../core/base';
+import { gameById, isLevelOpen } from '../../core/catalog';
+import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { store } from '../../core/store';
-import { C, H, HEX, W, button, homeButton, panel, starfield, txt } from '../../core/ui';
+import { awardStars, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { C, H, HEX, W, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
 import { hush } from '../../core/voice';
 import { fracText, nearestFraction, pct } from './fractions';
 import { MISSIONS } from './missions';
 import {
   DT,
+  GENTLE_SPEED,
   fuelUsedFrac,
   initialState,
   judge,
   netForce,
+  starsForFlight,
   step,
   weight,
   type LanderState,
@@ -28,8 +31,8 @@ import {
  * quantities the player steers by; the debrief turns the flight into sums.
  */
 
-const CHILD = 'senior';
 const GAME = 'lander';
+const ENTRY = gameById(GAME);
 const GROUND_Y = 660;
 const LX = W / 2;
 const FLIGHT_PX = 500;
@@ -51,7 +54,8 @@ export class LanderScene extends Phaser.Scene {
   private acc = 0;
   private wantBurn = false;
   private scalePx = 1;
-  private completed: number[] = [];
+  private childId = '';
+  private stars: StarMap = {};
   private sessionStart = 0;
   private hasBurned = false;
 
@@ -80,6 +84,7 @@ export class LanderScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.childId = currentProfile().id;
     this.phase = 'select';
     this.world = [];
     this.overlay = [];
@@ -110,8 +115,8 @@ export class LanderScene extends Phaser.Scene {
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sfx.thrustOff());
 
-    void store.get<number[]>('lander.completed', []).then((done) => {
-      this.completed = done;
+    void getStars(this.childId).then((stars) => {
+      this.stars = stars;
       this.showSelect();
     });
   }
@@ -135,23 +140,23 @@ export class LanderScene extends Phaser.Scene {
     return this.keep(t, 71);
   }
 
-  private isUnlocked(id: number): boolean {
-    return id === 1 || this.completed.includes(id - 1) || this.completed.includes(id);
+  private starsOn(id: number): number {
+    return this.stars[ENTRY.levels[id - 1].key] ?? 0;
   }
 
   private showSelect(): void {
     this.phase = 'select';
     this.clearWorld();
     this.clearOverlay();
-    this.keep(panel(this, 82, 150, 860, 440));
+    this.keep(panel(this, 82, 150, 860, 450));
     this.keep(txt(this, W / 2, 210, 'Lunar Lander', 44), 71);
     this.keep(txt(this, W / 2, 262, 'Pick a mission', 24, HEX.dim, false), 71);
 
     MISSIONS.forEach((m, i) => {
       const x = 170 + i * 171;
       const y = 390;
-      const open = this.isUnlocked(m.id);
-      const done = this.completed.includes(m.id);
+      const open = isLevelOpen(ENTRY, this.stars, i);
+      const done = this.starsOn(m.id) > 0;
       const g = this.add.graphics();
       g.fillStyle(open ? C.sky : C.panel, 1).fillCircle(0, 0, 58);
       g.lineStyle(5, done ? C.good : open ? C.fresh : C.panelEdge, 1).strokeCircle(0, 0, 58);
@@ -159,8 +164,8 @@ export class LanderScene extends Phaser.Scene {
       const patch = this.add.container(x, y, [g, num]);
       patch.setSize(124, 124);
       this.keep(patch, 71);
-      this.keep(txt(this, x, y + 88, m.name, 20, open ? HEX.ink : HEX.dim, false), 71);
-      this.keep(txt(this, x, y + 116, done ? 'done' : open ? m.body : 'locked', 18, done ? HEX.good : HEX.dim, false), 71);
+      this.keep(starRow(this, x, y + 86, this.starsOn(m.id), 12), 71);
+      this.keep(txt(this, x, y + 120, m.name, 20, open ? HEX.ink : HEX.dim, false), 71);
       if (open) {
         patch.setInteractive({ useHandCursor: true });
         patch.on('pointerup', () => {
@@ -388,14 +393,10 @@ export class LanderScene extends Phaser.Scene {
     this.tThrust.setText('');
     this.tWeight.setText('');
 
-    let unlocked: string | undefined;
-    if (outcome === 'landed' && !this.completed.includes(m.id)) {
-      this.completed = [...this.completed, m.id];
-      void store.set('lander.completed', this.completed);
-      unlocked = buildingFor({ landerMission: m.id })?.name;
-    }
+    const earned = starsForFlight(m, outcome, speed, used);
+    const news = this.award(m, earned);
     void recordAttempt({
-      childId: CHILD,
+      childId: this.childId,
       skillId: m.skillId,
       itemKey: `lander:m${m.id}`,
       difficulty: m.difficulty,
@@ -436,10 +437,26 @@ export class LanderScene extends Phaser.Scene {
       );
       dust.explode(24);
     }
-    this.time.delayedCall(outcome === 'crash' ? 1000 : 700, () => this.showDebrief(outcome, speed, used, unlocked));
+    this.time.delayedCall(outcome === 'crash' ? 1000 : 700, () => {
+      void news.then((n) => this.showDebrief(outcome, speed, used, earned, n));
+    });
   }
 
-  private showDebrief(outcome: Outcome, speed: number, used: number, unlocked?: string): void {
+  /** Bank the stars; report a new rank or a new Moon Base building, if any. */
+  private async award(m: Mission, earned: number): Promise<string | null> {
+    if (earned === 0) return null;
+    const familyBefore = await familyStars();
+    const award = await awardStars(this.childId, ENTRY.levels[m.id - 1].key, earned);
+    this.stars = award.map;
+    const before = rankFor(award.total - award.gained);
+    const after = rankFor(award.total);
+    const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
+    if (after.index > before.index) return `New rank: ${after.name}`;
+    if (opened.length > 0) return `New in the Moon Base: ${opened[0]}`;
+    return null;
+  }
+
+  private showDebrief(outcome: Outcome, speed: number, used: number, earned: number, news: string | null): void {
     this.phase = 'debrief';
     this.clearOverlay();
     const m = this.mission;
@@ -449,8 +466,8 @@ export class LanderScene extends Phaser.Scene {
     const title =
       outcome === 'landed' ? 'Soft landing' : outcome === 'overfuel' ? 'Down safe, but over the fuel budget' : 'Crash';
     const color = outcome === 'landed' ? HEX.good : outcome === 'overfuel' ? HEX.fuel : HEX.bad;
-    this.keep(txt(this, W / 2, 100, title, 38, color), 71);
-    this.keep(txt(this, W / 2, 140, `Mission ${m.id}: ${m.name}`, 20, HEX.dim, false), 71);
+    this.keep(txt(this, W / 2, 98, title, 38, color), 71);
+    this.keep(starRow(this, W / 2, 144, earned, 15), 71);
 
     const w = Math.round(weight(m));
     const net = m.thrust - w;
@@ -488,11 +505,15 @@ export class LanderScene extends Phaser.Scene {
       72,
     );
 
+    // One line under the graph: what went wrong, or what the next star takes.
     let note = outcome === 'crash' ? 'Too fast. Burn earlier, or for longer.' : '';
     if (outcome === 'overfuel') note = 'One late, strong burn uses less fuel than many early ones.';
-    if (unlocked) note = `New in the Moon Base: ${unlocked}`;
+    if (earned === 1) note = `Second star: touch down at ${GENTLE_SPEED} m/s or slower.`;
+    if (earned === 2) note = `Third star: also use no more than ${fracText(Math.round(m.par * 8), 8)} of the fuel.`;
+    if (earned === 3) note = 'Three stars. A textbook landing.';
+    if (news) note = news;
     if (Date.now() - this.sessionStart > 15 * 60 * 1000) note = '15 minutes of flying. A good place to stop for today.';
-    if (note) this.keep(txt(this, W / 2, 590, note, 22, unlocked ? HEX.good : HEX.dim, Boolean(unlocked)), 71);
+    if (note) this.keep(txt(this, W / 2, 590, note, 22, news ? HEX.good : HEX.dim, Boolean(news)), 71);
 
     const next = MISSIONS.find((k) => k.id === m.id + 1);
     const canNext = outcome === 'landed' && next !== undefined;

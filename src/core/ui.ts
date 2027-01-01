@@ -159,3 +159,42 @@ export function panel(
   g.lineStyle(2, C.panelEdge, 1).strokeRoundedRect(x, y, w, h, 20);
   return g;
 }
+
+/** A five-point star, filled when earned and outlined when not. */
+export function drawStar(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  r: number,
+  filled: boolean,
+): void {
+  const pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * rad, y + Math.sin(a) * rad));
+  }
+  if (filled) g.fillStyle(C.fuelLight, 1).fillPoints(pts, true);
+  else g.lineStyle(Math.max(2, r / 6), C.panelEdge, 1).strokePoints(pts, true, true);
+}
+
+/** Three stars in a row, centred on x, with `count` of them filled. */
+export function starRow(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  count: number,
+  r = 12,
+): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics();
+  for (let i = 0; i < 3; i++) drawStar(g, x + (i - 1) * r * 2.4, y, r, i < count);
+  return g;
+}
+
+/** Player avatar: a space helmet in the player's colour. */
+export function drawAvatar(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number): void {
+  g.fillStyle(color, 1).fillCircle(x, y, r);
+  g.lineStyle(Math.max(2, r / 10), 0xffffff, 0.9).strokeCircle(x, y, r);
+  g.fillStyle(C.skyDeep, 1).fillRoundedRect(x - r * 0.62, y - r * 0.42, r * 1.24, r * 0.8, r * 0.3);
+  g.fillStyle(0xffffff, 0.55).fillRoundedRect(x - r * 0.48, y - r * 0.32, r * 0.36, r * 0.16, r * 0.08);
+}

@@ -1,7 +1,9 @@
 import { masteryPct } from '../core/elo';
+import { listProfiles } from '../core/profiles';
 import { recentAccuracy } from '../core/progress';
 import { saveSettings, settings } from '../core/settings';
 import { SKILLS } from '../core/skills';
+import { familyStars, getStars, rankFor, totalStars } from '../core/stars';
 import { store } from '../core/store';
 
 /**
@@ -50,33 +52,47 @@ async function render(close: () => void): Promise<void> {
   const root = el();
   const states = await store.allSkills();
   const attempts = await store.allAttempts();
-  const missions = await store.get<number[]>('lander.completed', []);
-  const rows = SKILLS.map((skill) => {
-    const s = states.find((x) => x.skillId === skill.id);
-    const pct = s ? (s.state === 'mastered' ? 100 : masteryPct(s.theta, skill.startTheta, skill.masteryTheta)) : 0;
-    const acc = s && s.recent.length ? `${Math.round(recentAccuracy(s) * 100)}%` : '-';
-    const state = s ? s.state : 'not started';
-    const struggling = s && s.recent.length >= 6 && recentAccuracy(s) < 0.5;
-    return `<tr>
-      <td>${skill.name}<br /><small style="color:#9aa3c7">${skill.ncert}</small></td>
-      <td><div class="bar"><i style="width:${pct}%"></i></div></td>
-      <td>${acc}</td>
-      <td>${s?.attempts ?? 0}</td>
-      <td>${struggling ? 'needs help' : state}</td>
-    </tr>`;
-  }).join('');
+  const profiles = await listProfiles();
+  const family = await familyStars();
+  const sections: string[] = [];
+  for (const p of profiles) {
+    const total = totalStars(await getStars(p.id));
+    const mine = attempts.filter((a) => a.childId === p.id);
+    const rows = SKILLS.map((skill) => {
+      const s = states.find((x) => x.skillId === skill.id && x.childId === p.id);
+      if (!s) return '';
+      const pct = s.state === 'mastered' ? 100 : masteryPct(s.theta, skill.startTheta, skill.masteryTheta);
+      const acc = s.recent.length ? `${Math.round(recentAccuracy(s) * 100)}%` : '-';
+      const struggling = s.recent.length >= 6 && recentAccuracy(s) < 0.5;
+      return `<tr>
+        <td>${skill.name}<br /><small style="color:#9aa3c7">${skill.ncert}</small></td>
+        <td><div class="bar"><i style="width:${pct}%"></i></div></td>
+        <td>${acc}</td>
+        <td>${s.attempts}</td>
+        <td>${struggling ? 'needs help' : s.state}</td>
+      </tr>`;
+    }).join('');
+    const playedDays = new Set(mine.map((a) => new Date(a.ts).toDateString())).size;
+    sections.push(`
+      <h2>${escapeHtml(p.tag)} <small>age ${p.age}, ${rankFor(total).name}, ${total} stars, played on ${playedDays} day${playedDays === 1 ? '' : 's'}</small></h2>
+      ${
+        rows
+          ? `<table>
+        <thead><tr><th>Skill</th><th>Mastery</th><th>Last 10</th><th>First tries</th><th>State</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`
+          : '<p>No games played yet.</p>'
+      }`);
+  }
 
   const days = new Set(attempts.map((a) => new Date(a.ts).toDateString())).size;
 
   root.innerHTML = `
     <div class="wrap">
       <h1>Progress</h1>
-      <p>${attempts.length} tries logged over ${days} day${days === 1 ? '' : 's'}.
-         Lander missions completed: ${missions.length ? [...missions].sort().join(', ') : 'none yet'}.</p>
-      <table>
-        <thead><tr><th>Skill</th><th>Mastery</th><th>Last 10</th><th>First tries</th><th>State</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
+      <p>${profiles.length} player${profiles.length === 1 ? '' : 's'}, ${family} family stars,
+         ${attempts.length} tries logged over ${days} day${days === 1 ? '' : 's'}.</p>
+      ${sections.join('')}
       <p>Mastery needs 8 of the last 10 first tries right, at a hard enough level.
          Only first tries count, so guessing does not move the meter.</p>
 
@@ -134,4 +150,8 @@ async function render(close: () => void): Promise<void> {
     await store.resetAll();
     void render(close);
   });
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
