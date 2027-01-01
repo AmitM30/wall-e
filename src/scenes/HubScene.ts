@@ -10,6 +10,7 @@ import { getTreats, treatState, type Treats } from '../core/treats';
 import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
+import { openPlayerCard } from './playerCard';
 
 const GROUND_Y = 650;
 const TILE_X = [W / 2 - 230, W / 2 + 230];
@@ -22,6 +23,9 @@ export class HubScene extends Phaser.Scene {
   private visit = 0;
   /** True while the hub is being redrawn after a sync; that visit does not sync again. */
   private redrawing = false;
+  /** True while a card is open over the hub. A redraw would close it in the child's face, so it waits. */
+  private cardOpen = false;
+  private redrawDue = false;
 
   constructor() {
     super('Hub');
@@ -29,6 +33,8 @@ export class HubScene extends Phaser.Scene {
 
   create(): void {
     hush();
+    this.cardOpen = false;
+    this.redrawDue = false;
     starfield(this, 110, GROUND_Y);
 
     const ground = this.add.graphics();
@@ -58,7 +64,7 @@ export class HubScene extends Phaser.Scene {
       return;
     }
     const stars = await getStars(profile.id);
-    this.badge(profile, totalStars(stars));
+    this.badge(profile, stars);
 
     gamesFor(profile.age)
       .slice(0, TILE_X.length)
@@ -93,13 +99,25 @@ export class HubScene extends Phaser.Scene {
     if (!this.input.enabled) return;
     // On the scene's own clock, so a game tapped in this very frame wins.
     this.time.delayedCall(0, () => {
-      this.redrawing = true;
-      this.scene.restart();
+      if (this.cardOpen) this.redrawDue = true;
+      else this.redraw();
     });
   }
 
-  /** Top-left badge: character, tag, rank and the bar to the next rank. Tap to switch player. */
-  private badge(profile: Profile, total: number): void {
+  private redraw(): void {
+    this.redrawing = true;
+    this.scene.restart();
+  }
+
+  private cardClosed(): void {
+    hush();
+    this.cardOpen = false;
+    if (this.redrawDue) this.redraw();
+  }
+
+  /** Top-left badge: character, tag, rank and the bar to the next rank. Tap for the player's card. */
+  private badge(profile: Profile, stars: StarMap): void {
+    const total = totalStars(stars);
     const rank = rankFor(total);
     const g = this.add.graphics();
     g.fillStyle(C.panel, 0.9).fillRoundedRect(0, 0, 300, 92, 20);
@@ -116,8 +134,12 @@ export class HubScene extends Phaser.Scene {
     c.setInteractive(new Phaser.Geom.Rectangle(150, 46, 300, 92), Phaser.Geom.Rectangle.Contains);
     c.on('pointerup', () => {
       sfx.tap();
-      clearActive();
-      this.scene.start('Profile');
+      this.cardOpen = true;
+      const switchPlayer = () => {
+        clearActive();
+        this.scene.start('Profile');
+      };
+      openPlayerCard(this, profile, stars, switchPlayer, () => this.cardClosed());
     });
   }
 
@@ -250,6 +272,7 @@ export class HubScene extends Phaser.Scene {
   }
 
   private treatCard(building: string, treat: string): void {
+    this.cardOpen = true;
     const parts: Phaser.GameObjects.GameObject[] = [];
     const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0.8).setDepth(80).setInteractive();
     const card = panel(this, 192, 204, 640, 370, 1).setDepth(81);
@@ -259,7 +282,11 @@ export class HubScene extends Phaser.Scene {
     parts.push(txt(this, W / 2, 338, `Family treat: ${building}`, 24, HEX.dim, false).setDepth(82));
     parts.push(txt(this, W / 2, 392, treat, 40, HEX.fuel).setDepth(82).setWordWrapWidth(580).setAlign('center'));
     parts.push(txt(this, W / 2, 450, 'Show this to a grown-up', 22, HEX.dim, false).setDepth(82));
-    const close = button(this, W / 2, 522, 160, 60, '\u2713', () => parts.forEach((p) => p.destroy()), { size: 36 });
+    const shut = () => {
+      parts.forEach((p) => p.destroy());
+      this.cardClosed();
+    };
+    const close = button(this, W / 2, 522, 160, 60, '\u2713', shut, { size: 36 });
     close.setDepth(83);
     parts.push(close);
   }

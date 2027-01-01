@@ -44,6 +44,10 @@ try {
   // On localhost the sync service is http://localhost:8797. No Worker runs here, and none should be needed.
   const syncCalls = [];
   page.on('request', (r) => r.url().includes(':8797') && syncCalls.push(r.url()));
+  await page.evaluateOnNewDocument(() => {
+    window.spoken = [];
+    window.speechSynthesis.speak = (words) => window.spoken.push(words.text);
+  });
   await page.goto(URL, { waitUntil: 'load' });
 
   const scene = (key) => `window.__wallE.game.scene.getScene('${key}')`;
@@ -71,6 +75,17 @@ try {
       const map = await st.get('stars.' + p.id, {});
       return Object.values(map).reduce((a, b) => a + b, 0);
     }, tag);
+  /** Every text and badge patch a scene shows, wherever it sits inside other objects. */
+  const shownIn = (key) =>
+    page.evaluate((k) => {
+      const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+      const objects = all(window.__wallE.game.scene.getScene(k).children.list);
+      return {
+        texts: objects.filter((o) => o.type === 'Text').map((o) => o.text),
+        badges: objects.filter((o) => o.getData?.('earned') !== undefined).map((o) => ({ id: o.name, earned: o.getData('earned') })),
+      };
+    }, key);
+  const lastSpoken = () => page.evaluate(() => window.spoken.at(-1));
 
   // ---- First launch: making a player is step one
   await waitFor(`window.__wallE && window.__wallE.game.scene.isActive('Profile')`, 'first launch opens "Who is playing?"');
@@ -124,19 +139,43 @@ try {
   await sleep(2600);
   await page.screenshot({ path: `${SHOTS}/6-make10-stars.png` });
   check((await starsOf('Comet')) === 2, 'nine of ten right first time earns 2 stars');
+  check((await shownIn('Make10')).texts.includes('Making 5'), 'the end screen shows the new badge, Making 5');
+  check((await lastSpoken()).includes('New badge! Making 5.'), 'and the voice names it');
   await page.mouse.click(512, 610);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the tick returns to the hub');
   await sleep(1200);
   await page.screenshot({ path: `${SHOTS}/7-hub-after-level.png` });
 
-  // ---- Second player, age 11: the hub reorders
+  // ---- The player's card: the sash of badges, and the way to switch player
   await page.mouse.click(160, 60);
-  await waitFor(`window.__wallE.game.scene.isActive('Profile')`, 'the badge opens "Who is playing?"');
+  await sleep(600);
+  const { badges } = await shownIn('Hub');
+  check(badges.length === 8, 'tapping the player opens their card, with all eight badges on the sash');
+  check(badges.filter((b) => b.earned).map((b) => b.id).join() === 'making-5', 'only Making 5 is earned, the rest are outlines');
+  await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
+  await page.mouse.click(410, 296);
+  await sleep(400);
+  const howTo = 'Making 10. Get 2 stars on Make 10, level 5.';
+  check((await lastSpoken()) === howTo && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
+  await page.screenshot({ path: `${SHOTS}/9-player-card-how-to.png` });
+  // An empty part of the card, with the second game's tile under it.
+  await page.mouse.click(570, 190);
+  await sleep(400);
+  check((await shownIn('Hub')).badges.length === 8, 'a tap on the card itself leaves it open, and starts no game under it');
+  await page.mouse.click(40, 400);
+  await sleep(400);
+  check((await shownIn('Hub')).badges.length === 0, 'a tap beside the card closes it');
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.mouse.click(726, 148);
+  await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Switch player" opens "Who is playing?"');
+
+  // ---- Second player, age 11: the hub reorders
   await sleep(700);
-  await page.screenshot({ path: `${SHOTS}/8-who-is-playing.png` });
+  await page.screenshot({ path: `${SHOTS}/10-who-is-playing.png` });
   await page.mouse.click(612, 360);
   await makePlayer('Orbit', 11, 'Robot');
-  await page.screenshot({ path: `${SHOTS}/9-hub-age-11.png` });
+  await page.screenshot({ path: `${SHOTS}/11-hub-age-11.png` });
   await page.mouse.click(282, 300);
   await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the first tile for age 11 is Lunar Lander');
   await sleep(300);
@@ -150,7 +189,7 @@ try {
   await page.mouse.down();
   await sleep(350);
   check(await page.evaluate(`${scene('Lander')}.s.burning`), 'holding the screen fires the engine');
-  await page.screenshot({ path: `${SHOTS}/10-lander-burning.png` });
+  await page.screenshot({ path: `${SHOTS}/12-lander-burning.png` });
   await page.mouse.up();
   await sleep(100);
   check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
@@ -167,18 +206,20 @@ try {
   })()`);
   await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'flight ends in a debrief', 30000);
   await sleep(300);
-  await page.screenshot({ path: `${SHOTS}/11-lander-debrief.png` });
+  await page.screenshot({ path: `${SHOTS}/13-lander-debrief.png` });
   const landerStars = await starsOf('Orbit');
   check(landerStars >= 1, `a soft landing earns stars (${landerStars})`);
+  check((await shownIn('Lander')).badges.some((b) => b.id === 'first-landing'), 'the debrief shows the new badge, First landing');
+  check((await lastSpoken()).startsWith('New badge! First landing.'), 'and the voice names it');
   await page.mouse.click(724, 654);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'back to the mission list');
   await sleep(300);
-  await page.screenshot({ path: `${SHOTS}/12-lander-missions.png` });
+  await page.screenshot({ path: `${SHOTS}/14-lander-missions.png` });
 
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(1200);
-  await page.screenshot({ path: `${SHOTS}/13-hub-family.png` });
+  await page.screenshot({ path: `${SHOTS}/15-hub-family.png` });
 
   // ---- Parent page
   const openParentPage = async () => {
@@ -192,7 +233,7 @@ try {
     await sleep(200);
   };
   await openParentPage();
-  await page.screenshot({ path: `${SHOTS}/14-parent.png`, fullPage: true });
+  await page.screenshot({ path: `${SHOTS}/16-parent.png`, fullPage: true });
   const parentText = await page.$eval('#parent', (e) => e.textContent);
   check(parentText.includes('Comet') && parentText.includes('Orbit'), 'the parent page lists both players');
   check(await page.$('#family-make'), 'the parent page offers to make a family code');
@@ -200,7 +241,7 @@ try {
   await page.click('#family-join');
   await waitFor(`document.querySelector('#family-msg').textContent.includes('8 letters')`, 'a malformed family code is refused with a message');
   await page.$eval('#family-make', (e) => e.scrollIntoView({ block: 'center' }));
-  await page.screenshot({ path: `${SHOTS}/15-parent-family-code.png` });
+  await page.screenshot({ path: `${SHOTS}/17-parent-family-code.png` });
 
   // ---- Family treats: a parent writes one, it stays wrapped, then the family earns it
   await page.type('input.treat[data-id="rocket-pad"]', 'Pizza night');
@@ -212,13 +253,13 @@ try {
   );
   const saved = await page.evaluate(() => window.__wallE.store.get('treats', {}));
   check(saved['rocket-pad'] && saved['rocket-pad'].text === 'Pizza night', 'a treat written on the parent page is saved');
-  await page.screenshot({ path: `${SHOTS}/16-parent-treats.png`, fullPage: true });
+  await page.screenshot({ path: `${SHOTS}/18-parent-treats.png`, fullPage: true });
   await page.click('#back');
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(900);
   const running = await page.evaluate(() => window.__wallE.game.scene.getScenes(true).map((s) => s.scene.key));
   check(running.join() === 'Hub', `taps on the parent page do not start a game under it (running: ${running})`);
-  await page.screenshot({ path: `${SHOTS}/17-hub-gift-wrapped.png` });
+  await page.screenshot({ path: `${SHOTS}/19-hub-gift-wrapped.png` });
   await page.evaluate(async () => {
     const st = window.__wallE.store;
     const p = (await st.get('profiles', [])).find((k) => k.tag === 'Orbit');
@@ -228,7 +269,7 @@ try {
   await sleep(1500);
   await page.mouse.click(171, 494);
   await sleep(500);
-  await page.screenshot({ path: `${SHOTS}/18-hub-gift-open.png` });
+  await page.screenshot({ path: `${SHOTS}/20-hub-gift-open.png` });
   await page.mouse.click(512, 522);
   await sleep(300);
 
@@ -242,10 +283,10 @@ try {
   await openParentPage();
   check((await page.$eval('#join', (e) => e.textContent)).includes('Comet is here twice'), 'the parent page asks about two players with one tag');
   await page.$eval('#join', (e) => e.scrollIntoView({ block: 'center' }));
-  await page.screenshot({ path: `${SHOTS}/19-parent-join.png` });
+  await page.screenshot({ path: `${SHOTS}/21-parent-join.png` });
   await page.click('#join-go');
   await page.waitForSelector('#parent dialog[open]');
-  await page.screenshot({ path: `${SHOTS}/20-parent-join-box.png` });
+  await page.screenshot({ path: `${SHOTS}/22-parent-join-box.png` });
   await page.keyboard.press('Escape');
   await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box', 5000);
   check((await starsOf('comet')) === 3, 'and joins nobody');
@@ -263,7 +304,7 @@ try {
   await page.type('#code', 'abc');
   await page.click('#open');
   await waitFor(`document.querySelector('#msg').textContent.includes('8 letters')`, 'the progress page refuses a malformed code');
-  await page.screenshot({ path: `${SHOTS}/21-progress-page.png` });
+  await page.screenshot({ path: `${SHOTS}/23-progress-page.png` });
 
   check(syncCalls.length === 0, 'without a family code nothing was sent to the sync service');
 

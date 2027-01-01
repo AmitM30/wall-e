@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { badgeNews, newBadges, type Badge } from '../../core/badges';
 import { gameById, isLevelOpen } from '../../core/catalog';
 import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
@@ -6,8 +7,8 @@ import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
 import { getTreats } from '../../core/treats';
-import { C, H, HEX, W, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
-import { hush } from '../../core/voice';
+import { C, H, HEX, W, badgePatch, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
+import { hush, say } from '../../core/voice';
 import { fracText, nearestFraction, pct } from './fractions';
 import { MISSIONS } from './missions';
 import {
@@ -40,6 +41,12 @@ const LX = W / 2;
 const FLIGHT_PX = 500;
 const NEWTONS_PER_PX = 50;
 const GAUGE = { x: 926, y: 170, w: 44, h: 320 };
+
+/** What a flight brought besides stars: new badges, and one line about a new rank or building. */
+interface News {
+  badges: Badge[];
+  line: string | null;
+}
 
 type Phase = 'select' | 'brief' | 'flying' | 'landing' | 'debrief';
 
@@ -126,6 +133,8 @@ export class LanderScene extends Phaser.Scene {
   // ------------------------------------------------------------- overlays
 
   private clearOverlay(): void {
+    // The debrief may still be naming badges when the player moves on.
+    hush();
     this.overlay.forEach((o) => o.destroy());
     this.overlay = [];
   }
@@ -445,25 +454,25 @@ export class LanderScene extends Phaser.Scene {
     });
   }
 
-  /** Bank the stars; report a new rank or a new Moon Base building, if any. */
-  private async award(m: Mission, earned: number): Promise<string | null> {
-    if (earned === 0) return null;
+  /** Bank the stars; report new badges, and a new rank or a new Moon Base building, if any. */
+  private async award(m: Mission, earned: number): Promise<News> {
+    if (earned === 0) return { badges: [], line: null };
     const familyBefore = await familyStars();
     const award = await awardStars(this.childId, ENTRY.levels[m.id - 1].key, earned);
     this.stars = award.map;
+    const badges = newBadges(award.before, award.map);
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);
     const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
     if (opened.length > 0) {
       const id = buildingByName(opened[0])?.id;
       const treat = id ? (await getTreats())[id]?.text : undefined;
-      return treat ? `New in the Moon Base: ${opened[0]}. A family treat is waiting!` : `New in the Moon Base: ${opened[0]}`;
+      return { badges, line: `New in the Moon Base: ${opened[0]}${treat ? '. A family treat is waiting!' : ''}` };
     }
-    if (after.index > before.index) return `New rank: ${after.name}`;
-    return null;
+    return { badges, line: after.index > before.index ? `New rank: ${after.name}` : null };
   }
 
-  private showDebrief(outcome: Outcome, speed: number, used: number, earned: number, news: string | null): void {
+  private showDebrief(outcome: Outcome, speed: number, used: number, earned: number, news: News): void {
     this.phase = 'debrief';
     this.clearOverlay();
     const m = this.mission;
@@ -503,7 +512,8 @@ export class LanderScene extends Phaser.Scene {
     const px = 600;
     this.line(px, 340, 'Try it on paper', 20, HEX.fuel, true);
     this.line(px, 358, m.paper.q, 19, HEX.ink, false, 280);
-    const answer = this.line(px, 500, m.paper.a, 19, HEX.good, true, 280).setVisible(false);
+    // The answer takes the button's place, clear of the badges below.
+    const answer = this.line(px, 452, m.paper.a, 19, HEX.good, true, 280).setVisible(false);
     const reveal = this.keep(
       button(this, px + 80, 470, 160, 44, 'Show answer', () => {
         answer.setVisible(true);
@@ -518,9 +528,18 @@ export class LanderScene extends Phaser.Scene {
     if (earned === 1) note = `Second star: touch down at ${GENTLE_SPEED} m/s or slower.`;
     if (earned === 2) note = `Third star: also use no more than ${fracText(Math.round(m.par * 8), 8)} of the fuel.`;
     if (earned === 3) note = 'Three stars. A textbook landing.';
-    if (news) note = news;
+    if (news.line) note = news.line;
     if (Date.now() - this.sessionStart > 15 * 60 * 1000) note = '15 minutes of flying. A good place to stop for today.';
-    if (note) this.keep(txt(this, W / 2, 590, note, 22, news ? HEX.good : HEX.dim, Boolean(news)), 71);
+    const noteY = news.badges.length > 0 ? 602 : 590;
+    if (note) this.keep(txt(this, W / 2, noteY, note, 22, news.line ? HEX.good : HEX.dim, Boolean(news.line)), 71);
+
+    news.badges.forEach((badge, i) => {
+      const x = W / 2 + (i - (news.badges.length - 1) / 2) * 230 - 63;
+      const patch = this.keep(badgePatch(this, x, 561, 44, badge, true), 71).setScale(0);
+      patch.add(txt(this, 32, 0, badge.name, 20).setOrigin(0, 0.5));
+      this.tweens.add({ targets: patch, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
+    });
+    if (news.badges.length > 0) say(badgeNews(news.badges));
 
     const next = MISSIONS.find((k) => k.id === m.id + 1);
     const canNext = outcome === 'landed' && next !== undefined;

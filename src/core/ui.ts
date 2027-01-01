@@ -1,4 +1,6 @@
 import * as Phaser from 'phaser';
+import { AVATAR_GRID, drawGrid } from './avatars';
+import type { Badge } from './badges';
 import { sfx } from './sfx';
 
 export const W = 1024;
@@ -189,4 +191,40 @@ export function starRow(
   const g = scene.add.graphics();
   for (let i = 0; i < 3; i++) drawStar(g, x + (i - 1) * r * 2.4, y, r, i < count);
   return g;
+}
+
+/**
+ * A badge as a round cloth patch; characters are rounded squares. One still to be
+ * earned is only an outline of the patch and of its picture.
+ */
+export function badgePatch(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  size: number,
+  badge: Badge,
+  earned: boolean,
+): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  const cell = (size * 0.68) / AVATAR_GRID;
+  if (earned) {
+    g.fillStyle(badge.bg, 1).fillCircle(0, 0, size * 0.48);
+    g.lineStyle(size * 0.06, C.fuelLight, 1).strokeCircle(0, 0, size * 0.47);
+    drawGrid(g, 0, 0, cell, badge.rows);
+  } else {
+    const t = Math.max(2, size / 40);
+    g.lineStyle(t, C.panelEdge, 1).strokeCircle(0, 0, size * 0.48);
+    g.fillStyle(C.panelEdge, 1);
+    const filled = (r: number, c: number) => (badge.rows[r]?.[c] ?? '.') !== '.';
+    // A line runs wherever a filled cell meets an empty one.
+    for (let r = 0; r <= AVATAR_GRID; r++) {
+      for (let c = 0; c <= AVATAR_GRID; c++) {
+        const cx = (c - AVATAR_GRID / 2) * cell - t / 2;
+        const cy = (r - AVATAR_GRID / 2) * cell - t / 2;
+        if (filled(r, c) !== filled(r - 1, c)) g.fillRect(cx, cy, cell + t, t);
+        if (filled(r, c) !== filled(r, c - 1)) g.fillRect(cx, cy, t, cell + t);
+      }
+    }
+  }
+  return scene.add.container(x, y, [g]).setName(badge.id).setData('earned', earned);
 }

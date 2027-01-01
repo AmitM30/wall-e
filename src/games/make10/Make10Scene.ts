@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { badgeNews, newBadges, type Badge } from '../../core/badges';
 import { gameById, isLevelOpen } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
 import { currentProfile } from '../../core/profiles';
@@ -8,7 +9,7 @@ import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, ran
 import { getTreats } from '../../core/treats';
 import type { SkillState } from '../../core/store';
 import { syncNow } from '../../core/sync';
-import { C, H, HEX, W, button, drawStar, homeButton, starRow, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, badgePatch, button, drawStar, homeButton, starRow, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { makeOptions, type BondItem } from './items';
@@ -504,17 +505,30 @@ export class Make10Scene extends Phaser.Scene {
     this.busy = true;
     const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
     this.tweens.add({ targets: shade, fillAlpha: 0.85, duration: 600 });
-    void this.award().then(({ stars, rankUp, opened, treat }) => {
+    void this.award().then(({ stars, badges, rankUp, opened, treat }) => {
       sfx.fanfare();
+      // New badges take the middle of the screen, so the stars move up for them.
+      const up = badges.length > 0 ? 126 : 0;
       for (let i = 0; i < 3; i++) {
         const g = this.add.graphics().setDepth(61);
         drawStar(g, 0, 0, 70, i < stars);
-        g.setPosition(W / 2 + (i - 1) * 170, i === 1 ? 230 : 260).setScale(0);
+        g.setPosition(W / 2 + (i - 1) * 170, (i === 1 ? 230 : 260) - up).setScale(0);
         this.tweens.add({ targets: g, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
         if (i < stars) this.time.delayedCall(300 + i * 260, () => sfx.snap(i * 2));
       }
       let line = `You earned ${stars} ${stars === 1 ? 'star' : 'stars'}!`;
       let y = 400;
+      if (badges.length > 0) {
+        badges.forEach((badge, i) => {
+          const x = W / 2 + (i - (badges.length - 1) / 2) * 260;
+          const patch = badgePatch(this, x, 280, 116, badge, true).setDepth(61).setScale(0);
+          patch.add(txt(this, 0, 80, badge.name, 28));
+          this.tweens.add({ targets: patch, scale: 1, duration: 450, delay: 1100 + i * 260, ease: 'Back.easeOut' });
+          this.time.delayedCall(1100 + i * 260, () => sfx.snap(6 + i * 2));
+        });
+        line += ` ${badgeNews(badges)}`;
+        y = 412;
+      }
       if (rankUp) {
         txt(this, W / 2, y, `New rank: ${rankUp}`, 38, HEX.good).setDepth(61);
         line += ` You are now a ${rankUp}!`;
@@ -535,7 +549,7 @@ export class Make10Scene extends Phaser.Scene {
     });
   }
 
-  private async award(): Promise<{ stars: number; rankUp: string | null; opened: string[]; treat: boolean }> {
+  private async award(): Promise<{ stars: number; badges: Badge[]; rankUp: string | null; opened: string[]; treat: boolean }> {
     const stars = starsForLaunches(this.firstTryRight, this.launches);
     const familyBefore = await familyStars();
     const award = await awardStars(this.childId, ENTRY.levels[this.levelIndex].key, stars);
@@ -547,6 +561,7 @@ export class Make10Scene extends Phaser.Scene {
     const id = opened.length > 0 ? buildingByName(opened[0])?.id : undefined;
     return {
       stars,
+      badges: newBadges(award.before, award.map),
       rankUp: after.index > before.index ? after.name : null,
       opened,
       treat: Boolean(id && treats[id]?.text),

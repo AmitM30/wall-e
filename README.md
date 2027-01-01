@@ -14,6 +14,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child; no password, no email |
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
+| Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 5 for "Making 10". Worked out from the stars, never stored or sent |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
@@ -53,14 +54,16 @@ src/
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks and Moon Base thresholds
+    badges.ts             the badges, their pictures, and which stars earn them
     treats.ts             family treats tied to Moon Base buildings
     store.ts              IndexedDB (Dexie), local-first, with export
     syncContract.ts       what travels between the game and the sync service
     sync.ts  merge.ts     talks to the sync service and folds in its answer
     join.ts               two players who turned out to be the same child
     sfx.ts  voice.ts      synthesised sound, speech or recorded clips
-    ui.ts                 colours, text, buttons
-  scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base)
+    ui.ts                 colours, text, buttons, badge patches
+  scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base),
+                          and the player's card with the sash of badges
   games/
     make10/               one folder per game
     lander/
@@ -123,6 +126,6 @@ in `public/voice/` and list them in `CLIPS` in `src/core/voice.ts`.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: two games with five levels each, players, stars, ranks, shared Moon Base,
+Done: two games with five levels each, players, stars, ranks, badges, shared Moon Base,
 mastery tracking, parent page, progress sync across devices.
-Not yet: badges, placeable base, recorded voice.
+Not yet: placeable base, recorded voice.
