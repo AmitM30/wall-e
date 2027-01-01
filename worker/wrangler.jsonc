@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "wall-e-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wall-e",
+      "database_id": "4a9b820a-4ee7-4576-81fa-db41aff22c4e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

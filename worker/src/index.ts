@@ -1,0 +1,131 @@
+import {
+  isFamilyCode,
+  MAX_BODY_BYTES,
+  normaliseCode,
+  type ProgressResponse,
+  type SyncResponse,
+} from '../../src/core/syncContract';
+import { mergeFamily, readProgress } from './db';
+import { cleanSyncRequest } from './validate';
+
+/**
+ * The sync service: folds what each device knows into one family record.
+ * The family code is the only credential. It is hashed on arrival and is
+ * never stored, logged or sent back.
+ */
+
+interface Env {
+  DB: D1Database;
+}
+
+const SITE_ORIGIN = 'https://amitm30.github.io';
+
+/** An answer the caller can act on. Anything else that is thrown is a 500. */
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    const origin = request.headers.get('Origin');
+    const allowed = origin !== null && isAllowedOrigin(origin);
+    let response: Response;
+    try {
+      if (origin !== null && !allowed) throw new HttpError(403, 'This website may not use the sync service');
+      response = await route(request, env);
+    } catch (e) {
+      if (e instanceof HttpError) {
+        response = Response.json({ error: e.message }, { status: e.status });
+      } else {
+        console.error(e);
+        response = Response.json({ error: 'Something went wrong' }, { status: 500 });
+      }
+    }
+    // Set here, once, so that errors carry them too: without these headers the
+    // game cannot tell "wrong code" from "offline".
+    response.headers.set('Vary', 'Origin');
+    response.headers.set('Cache-Control', 'no-store');
+    if (allowed) response.headers.set('Access-Control-Allow-Origin', origin);
+    return response;
+  },
+} satisfies ExportedHandler<Env>;
+
+async function route(request: Request, env: Env): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const isSync = pathname === '/v1/sync';
+  const isProgress = pathname === '/v1/progress';
+
+  if (request.method === 'OPTIONS' && (isSync || isProgress)) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Methods': 'GET, POST',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+  if (request.method === 'POST' && isSync) {
+    const familyId = await authenticate(request);
+    const clean = cleanSyncRequest(await readJsonObject(request));
+    return Response.json((await mergeFamily(env.DB, familyId, clean)) satisfies SyncResponse);
+  }
+  if (request.method === 'GET' && isProgress) {
+    const progress = await readProgress(env.DB, await authenticate(request));
+    if (!progress) throw new HttpError(404, 'No family has this code');
+    return Response.json(progress satisfies ProgressResponse);
+  }
+  throw new HttpError(404, 'Not found');
+}
+
+/** The live site, or a dev server on this machine. Parsed, so "localhost.evil.com" fails. */
+function isAllowedOrigin(origin: string): boolean {
+  if (origin === SITE_ORIGIN) return true;
+  if (!URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return url.protocol === 'http:' && url.hostname === 'localhost' && url.origin === origin;
+}
+
+/** Turns the family code into the family id: its SHA-256, in hex. */
+async function authenticate(request: Request): Promise<string> {
+  const bearer = /^Bearer (.+)$/i.exec(request.headers.get('Authorization') ?? '');
+  const code = normaliseCode(bearer?.[1] ?? '');
+  if (!isFamilyCode(code)) throw new HttpError(401, 'A valid family code is needed');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+  let body: unknown;
+  try {
+    body = JSON.parse(await readText(request));
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, 'The body is not JSON');
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new HttpError(400, 'The body is not a JSON object');
+  }
+  return body as Record<string, unknown>;
+}
+
+/** Counts the bytes as they arrive: Content-Length can be missing or wrong. */
+async function readText(request: Request): Promise<string> {
+  const tooBig = new HttpError(413, `The body is over ${MAX_BODY_BYTES} bytes`);
+  if (Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) throw tooBig;
+  if (!request.body) return '';
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  for await (const chunk of request.body as ReadableStream<Uint8Array>) {
+    bytes += chunk.byteLength;
+    if (bytes > MAX_BODY_BYTES) throw tooBig;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}

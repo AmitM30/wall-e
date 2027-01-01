@@ -6,11 +6,15 @@
   "description": "Space-Block Academy: maths and physics learning games for kids",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "test": "vitest run && npm run bdd:api",
+    "bdd": "cucumber-js",
+    "bdd:api": "cucumber-js --tags @api",
+    "smoke": "node scripts/smoke.mjs",
+    "worker:dev": "wrangler d1 migrations apply DB --local -c worker/wrangler.jsonc && wrangler dev -c worker/wrangler.jsonc --port 8797",
+    "worker:deploy": "wrangler d1 migrations apply DB --remote -c worker/wrangler.jsonc && wrangler deploy -c worker/wrangler.jsonc"
   },
   "dependencies": {
     "dexie": "^4.4.7",
