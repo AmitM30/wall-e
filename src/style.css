@@ -113,6 +113,31 @@ body {
   min-height: 24px;
 }
 
+#parent .msg {
+  min-height: 24px;
+}
+
+#parent a {
+  color: #7fdcff;
+}
+
+#parent .code {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #fff;
+}
+
+#parent button.quiet {
+  background: transparent;
+  color: #c3c9e6;
+}
+
+#parent button:disabled {
+  opacity: 0.6;
+}
+
 #parent label {
   display: block;
   font-size: 20px;

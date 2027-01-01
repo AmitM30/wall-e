@@ -63,14 +63,14 @@ export function setActive(profile: Profile): void {
 
 /** The player chosen on this device, restored after a reload if possible. */
 export async function loadActive(): Promise<Profile | null> {
-  if (active) return active;
-  let id: string | null = null;
+  let id = active?.id ?? null;
   try {
-    id = localStorage.getItem(ACTIVE_KEY);
+    id ??= localStorage.getItem(ACTIVE_KEY);
   } catch {
-    id = null;
+    // No stored choice to restore.
   }
   if (!id) return null;
+  // Always from the store: the player may have been erased, or updated by a sync.
   active = (await listProfiles()).find((p) => p.id === id) ?? null;
   return active;
 }

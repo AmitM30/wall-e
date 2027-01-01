@@ -1,6 +1,8 @@
 /**
  * What travels between the game and the sync Worker. Both sides import this
  * file, so it stays pure: types, limits and the family code, nothing else.
+ *
+ * Every request carries the family code as "Authorization: Bearer <code>".
  */
 
 export interface WireProfile {

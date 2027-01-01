@@ -41,6 +41,9 @@ try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // On localhost the sync service is http://localhost:8797. No Worker runs here, and none should be needed.
+  const syncCalls = [];
+  page.on('request', (r) => r.url().includes(':8797') && syncCalls.push(r.url()));
   await page.goto(URL, { waitUntil: 'load' });
 
   const scene = (key) => `window.__wallE.game.scene.getScene('${key}')`;
@@ -72,6 +75,7 @@ try {
   // ---- First launch: making a player is step one
   await waitFor(`window.__wallE && window.__wallE.game.scene.isActive('Profile')`, 'first launch opens "Who is playing?"');
   await page.waitForSelector('#tag');
+  check(await page.$('#have-code'), 'a new device offers "I have a family code"');
   await page.click('#create');
   check((await page.$eval('#err', (e) => e.textContent)).length > 0, 'an empty tag is refused with a message');
   await page.screenshot({ path: `${SHOTS}/1-new-player.png` });
@@ -188,6 +192,24 @@ try {
   await page.screenshot({ path: `${SHOTS}/14-parent.png`, fullPage: true });
   const parentText = await page.$eval('#parent', (e) => e.textContent);
   check(parentText.includes('Comet') && parentText.includes('Orbit'), 'the parent page lists both players');
+  check(await page.$('#family-make'), 'the parent page offers to make a family code');
+  await page.type('#family-input', 'abc');
+  await page.click('#family-join');
+  await waitFor(`document.querySelector('#family-msg').textContent.includes('8 letters')`, 'a malformed family code is refused with a message');
+  await page.$eval('#family-make', (e) => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: `${SHOTS}/15-parent-family-code.png` });
+
+  // ---- Progress page, as a parent would open it on a phone
+  await page.setViewport({ width: 390, height: 844 });
+  await page.goto(`${URL}progress.html`, { waitUntil: 'load' });
+  await page.waitForSelector('#code', { visible: true });
+  check(true, 'the progress page asks for the family code');
+  await page.type('#code', 'abc');
+  await page.click('#open');
+  await waitFor(`document.querySelector('#msg').textContent.includes('8 letters')`, 'the progress page refuses a malformed code');
+  await page.screenshot({ path: `${SHOTS}/16-progress-page.png` });
+
+  check(syncCalls.length === 0, 'without a family code nothing was sent to the sync service');
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');

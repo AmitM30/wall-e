@@ -7,10 +7,13 @@ import {
   listProfiles,
   type Profile,
 } from '../core/profiles';
+import { openParent } from './parent';
 
 /**
  * "New player" form. A plain HTML overlay, so the on-screen keyboard and
- * text entry behave the way each device expects.
+ * text entry behave the way each device expects. With no players yet there is
+ * nothing to go back to; instead a parent can bring the family's players over
+ * with a family code. Resolves to null when no player was made here.
  */
 export function openProfileForm(canCancel: boolean): Promise<Profile | null> {
   const root = document.getElementById('parent') as HTMLElement;
@@ -40,7 +43,7 @@ export function openProfileForm(canCancel: boolean): Promise<Profile | null> {
       <p class="err" id="err" aria-live="polite"></p>
       <div class="row">
         <button class="primary" id="create">Start playing</button>
-        ${canCancel ? '<button id="cancel">Back</button>' : ''}
+        ${canCancel ? '<button id="cancel">Back</button>' : '<button class="quiet" id="have-code">I have a family code</button>'}
       </div>
     </div>`;
 
@@ -85,5 +88,7 @@ export function openProfileForm(canCancel: boolean): Promise<Profile | null> {
       if (e.key === 'Enter') void create();
     });
     root.querySelector('#cancel')?.addEventListener('click', () => close(null));
+    // The parent page takes over this overlay, and closes it itself.
+    root.querySelector('#have-code')?.addEventListener('click', () => openParent(() => resolve(null)));
   });
 }

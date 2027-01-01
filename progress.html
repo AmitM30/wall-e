@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" class="page">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1026" />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Progress - Space-Block Academy</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/progress/progress.css" />
+  </head>
+  <body>
+    <!-- The id gives this page the parent page's look: see src/style.css. -->
+    <main id="parent">
+      <div class="wrap">
+        <h1>Progress</h1>
+        <form id="ask" hidden>
+          <label for="code">Family code</label>
+          <div class="row">
+            <input id="code" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button class="primary" id="open">Show progress</button>
+          </div>
+          <p>The code is on the game's parent page: open the menu at the top right of the game.</p>
+        </form>
+        <p class="msg" id="msg" aria-live="polite"></p>
+        <div id="children"></div>
+        <div class="row" id="more" hidden>
+          <button id="change">Use a different code</button>
+        </div>
+        <p><a href="./">Go to the game</a></p>
+      </div>
+    </main>
+    <script type="module" src="/src/progress/main.ts"></script>
+  </body>
+</html>

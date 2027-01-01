@@ -1,14 +1,18 @@
 import { masteryPct } from '../core/elo';
+import { escapeHtml, whenText } from '../core/html';
 import { listProfiles } from '../core/profiles';
-import { recentAccuracy } from '../core/progress';
+import { recentAccuracy, stateLabel } from '../core/progress';
 import { saveSettings, settings } from '../core/settings';
 import { SKILLS } from '../core/skills';
 import { familyStars, getStars, rankFor, totalStars } from '../core/stars';
 import { store } from '../core/store';
+import { familyCode, joinFamily, lastSyncAt, makeFamilyCode, type LinkResult } from '../core/sync';
+import { formatCode } from '../core/syncContract';
+import { forgetCode } from '../progress/savedCode';
 
 /**
  * Parent page: a plain HTML overlay behind a small maths gate.
- * Shows mastery per skill, and offers backup, switches and reset.
+ * Shows mastery per skill, and offers the family code, backup, switches and reset.
  */
 
 const el = (): HTMLElement => document.getElementById('parent') as HTMLElement;
@@ -48,8 +52,10 @@ export function openParent(onClose: () => void): void {
   root.querySelector('#back')!.addEventListener('click', close);
 }
 
-async function render(close: () => void): Promise<void> {
+async function render(close: () => void, familyNews = ''): Promise<void> {
   const root = el();
+  const code = await familyCode();
+  const syncedAt = await lastSyncAt();
   const states = await store.allSkills();
   const attempts = await store.allAttempts();
   const profiles = await listProfiles();
@@ -63,13 +69,12 @@ async function render(close: () => void): Promise<void> {
       if (!s) return '';
       const pct = s.state === 'mastered' ? 100 : masteryPct(s.theta, skill.startTheta, skill.masteryTheta);
       const acc = s.recent.length ? `${Math.round(recentAccuracy(s) * 100)}%` : '-';
-      const struggling = s.recent.length >= 6 && recentAccuracy(s) < 0.5;
       return `<tr>
         <td>${skill.name}<br /><small style="color:#9aa3c7">${skill.ncert}</small></td>
         <td><div class="bar"><i style="width:${pct}%"></i></div></td>
         <td>${acc}</td>
         <td>${s.attempts}</td>
-        <td>${struggling ? 'needs help' : s.state}</td>
+        <td>${stateLabel(s)}</td>
       </tr>`;
     }).join('');
     const playedDays = new Set(mine.map((a) => new Date(a.ts).toDateString())).size;
@@ -96,8 +101,16 @@ async function render(close: () => void): Promise<void> {
       <p>Mastery needs 8 of the last 10 first tries right, at a hard enough level.
          Only first tries count, so guessing does not move the meter.</p>
 
+      <h2>Family code</h2>
+      ${code ? linkedHtml(code, syncedAt) : unlinkedHtml(profiles.length > 0)}
+      <p class="msg" id="family-msg" aria-live="polite"></p>
+
       <h2>Backup</h2>
-      <p>Progress lives on this device. Export a copy now and then.</p>
+      <p>${
+        code
+          ? 'Progress lives on this device, and online under your family code. You can also keep a copy as a file. The file does not contain the code.'
+          : 'Progress lives on this device. Export a copy now and then.'
+      }</p>
       <div class="row">
         <button class="primary" id="export">Export progress (.json)</button>
       </div>
@@ -109,6 +122,12 @@ async function render(close: () => void): Promise<void> {
       </div>
 
       <h2>Reset</h2>
+      ${
+        code
+          ? `<p>This clears this device only and unlinks it. The family's copy online stays.
+         Write the family code down first: you need it to get back in.</p>`
+          : ''
+      }
       <div class="row">
         <button id="reset">Erase all progress</button>
         <span class="err" id="err" aria-live="polite"></span>
@@ -119,6 +138,7 @@ async function render(close: () => void): Promise<void> {
       </div>
     </div>`;
 
+  wireFamily(close, familyNews);
   root.querySelector('#back')!.addEventListener('click', close);
   root.querySelector('#export')!.addEventListener('click', async () => {
     const data = JSON.stringify(await store.exportAll(), null, 2);
@@ -144,14 +164,79 @@ async function render(close: () => void): Promise<void> {
     const err = root.querySelector<HTMLElement>('#err')!;
     if (!armed) {
       armed = true;
-      err.textContent = 'Tap again to erase everything. This cannot be undone.';
+      err.textContent = code
+        ? 'Tap again to erase everything on this device.'
+        : 'Tap again to erase everything. This cannot be undone.';
       return;
     }
     await store.resetAll();
+    forgetCode();
     void render(close);
   });
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function unlinkedHtml(hasPlayers: boolean): string {
+  return `
+      <p>One code links your devices: each child's tag, age and progress are kept online,
+         so they can carry on anywhere and you can look in from your phone.</p>
+      <div class="row">
+        <button class="primary" id="family-make">Make a family code</button>
+      </div>
+      <label for="family-input">Made a code on another device?</label>
+      <div class="row">
+        <input id="family-input" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        <button id="family-join">Use this code</button>
+      </div>
+      ${hasPlayers ? '<p>Players on both devices are kept, so a child with a player on each will show twice.</p>' : ''}`;
+}
+
+function linkedHtml(code: string, syncedAt: number | null): string {
+  const page = new URL('progress.html', document.baseURI);
+  return `
+      <p class="code" id="family-code">${formatCode(code)}</p>
+      <p>Type this code on another device to play there too. Anyone who has it can see
+         and change this progress, so keep it in the family.</p>
+      <p>See how they are doing from any phone:
+         <a href="${escapeHtml(page.href)}" target="_blank" rel="noopener">${escapeHtml(page.host + page.pathname)}</a></p>
+      <p>${syncedAt ? `Last synced ${whenText(syncedAt)}.` : 'Not synced yet. It will try again when a child plays.'}</p>`;
+}
+
+const FAMILY_WORDS: Record<LinkResult, string> = {
+  ok: 'This device is linked.',
+  'bad-code': 'A family code has 8 letters and numbers, like ABCD-EFGH. Check it and try again.',
+  unknown: 'No family has that code. Check it and try again.',
+  unreachable: 'We could not get through. Check the internet connection and try again.',
+};
+
+/** The buttons of the "Family code" section. They are only there while this device has no code. */
+function wireFamily(close: () => void, news: string): void {
+  const root = el();
+  const msg = root.querySelector<HTMLElement>('#family-msg')!;
+  msg.textContent = news;
+  const make = root.querySelector<HTMLButtonElement>('#family-make');
+  const join = root.querySelector<HTMLButtonElement>('#family-join');
+  const input = root.querySelector<HTMLInputElement>('#family-input');
+  if (!make || !join || !input) return;
+
+  const link = async (work: () => Promise<LinkResult>) => {
+    if (make.disabled) return;
+    make.disabled = join.disabled = true;
+    msg.classList.remove('err');
+    msg.textContent = 'One moment...';
+    const result = await work();
+    // Closed while waiting: another screen owns the overlay now.
+    if (!msg.isConnected) return;
+    if (result === 'ok') {
+      void render(close, FAMILY_WORDS.ok);
+      return;
+    }
+    make.disabled = join.disabled = false;
+    msg.classList.add('err');
+    msg.textContent = FAMILY_WORDS[result];
+  };
+  make.addEventListener('click', () => void link(makeFamilyCode));
+  join.addEventListener('click', () => void link(() => joinFamily(input.value)));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') join.click();
+  });
 }

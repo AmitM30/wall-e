@@ -6,6 +6,7 @@ import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import type { SkillState } from '../../core/store';
+import { syncNow } from '../../core/sync';
 import { C, H, HEX, W, button, drawStar, homeButton, starRow, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
@@ -533,6 +534,7 @@ export class Make10Scene extends Phaser.Scene {
     const stars = starsForLaunches(this.firstTryRight, this.launches);
     const familyBefore = await familyStars();
     const award = await awardStars(this.childId, ENTRY.levels[this.levelIndex].key, stars);
+    void syncNow();
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);
     return {

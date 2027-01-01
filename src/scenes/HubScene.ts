@@ -4,6 +4,7 @@ import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
+import { syncNow } from '../core/sync';
 import { C, H, HEX, W, drawStar, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
@@ -16,6 +17,10 @@ const TILE_X = [W / 2 - 230, W / 2 + 230];
  * this player's age first, and the Moon Base the whole family is building.
  */
 export class HubScene extends Phaser.Scene {
+  private visit = 0;
+  /** True while the hub is being redrawn after a sync; that visit does not sync again. */
+  private redrawing = false;
+
   constructor() {
     super('Hub');
   }
@@ -68,6 +73,23 @@ export class HubScene extends Phaser.Scene {
       false,
     ).setOrigin(1, 0.5);
     this.drawBase(family);
+    void this.sync();
+  }
+
+  /** Fetch what was earned on other devices, and redraw once if that changed anything. */
+  private async sync(): Promise<void> {
+    const visit = ++this.visit;
+    if (this.redrawing) {
+      this.redrawing = false;
+      return;
+    }
+    const changed = await syncNow();
+    if (!changed || visit !== this.visit || !this.scene.isActive()) return;
+    // On the scene's own clock, so a game tapped in this very frame wins.
+    this.time.delayedCall(0, () => {
+      this.redrawing = true;
+      this.scene.restart();
+    });
   }
 
   /** Top-left badge: character, tag, rank and the bar to the next rank. Tap to switch player. */

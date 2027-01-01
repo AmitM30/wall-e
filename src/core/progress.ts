@@ -28,6 +28,11 @@ export function recentAccuracy(s: SkillState): number {
   return s.recent.reduce((a, b) => a + b, 0) / s.recent.length;
 }
 
+/** The state in a parent's words: the stored one, or a flag when most first tries go wrong. */
+export function stateLabel(s: SkillState): string {
+  return s.recent.length >= 6 && recentAccuracy(s) < 0.5 ? 'needs help' : s.state;
+}
+
 /**
  * Fold one first-try result into a skill state. Pure: no storage, no clock.
  * Mastery is sticky; after it, correct reviews step the schedule forward and

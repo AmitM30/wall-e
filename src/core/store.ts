@@ -1,4 +1,6 @@
 import Dexie, { type Table } from 'dexie';
+import { mergeFamily } from './merge';
+import type { SyncResponse, WireStars } from './syncContract';
 
 /**
  * Local-first storage. Everything lives in IndexedDB on the device.
@@ -8,6 +10,10 @@ import Dexie, { type Table } from 'dexie';
 
 export interface Attempt {
   id?: number;
+  /** Unique across devices, so the sync service never counts a resend twice. */
+  uid: string;
+  /** 1 once the sync service has it. A number, because IndexedDB cannot index booleans. */
+  synced: 0 | 1;
   childId: string;
   skillId: string;
   itemKey: string;
@@ -17,6 +23,9 @@ export interface Attempt {
   gameId: string;
   ts: number;
 }
+
+/** What a game hands over; the store adds the rest. */
+export type NewAttempt = Omit<Attempt, 'id' | 'uid' | 'synced'>;
 
 export interface SkillState {
   childId: string;
@@ -36,6 +45,20 @@ interface KV {
   value: unknown;
 }
 
+/** kv key of the family code. It opens the family's progress, so treat it like a password. */
+export const FAMILY_CODE = 'familyCode';
+const STARS_PREFIX = 'stars.';
+
+/** 128 random bits. Not crypto.randomUUID: that is missing when an iPad opens the dev server over plain http. */
+function newUid(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** What database version 2 adds to an attempt: new ones get it here, older ones in the upgrade. */
+export function withSyncFields<T extends NewAttempt>(a: T): T & Pick<Attempt, 'uid' | 'synced'> {
+  return { ...a, uid: newUid(), synced: 0 };
+}
+
 class WallEDB extends Dexie {
   attempts!: Table<Attempt, number>;
   skills!: Table<SkillState, [string, string]>;
@@ -48,6 +71,14 @@ class WallEDB extends Dexie {
       skills: '[childId+skillId]',
       kv: 'key',
     });
+    this.version(2)
+      .stores({ attempts: '++id, childId, skillId, ts, uid, synced' })
+      .upgrade((tx) =>
+        tx
+          .table<NewAttempt>('attempts')
+          .toCollection()
+          .modify((a) => void Object.assign(a, withSyncFields(a))),
+      );
   }
 }
 
@@ -56,10 +87,11 @@ class Store {
   private memAttempts: Attempt[] = [];
   private memSkills = new Map<string, SkillState>();
   private memKv = new Map<string, unknown>();
-  private ready: Promise<void>;
+  private opening: Promise<void> | null = null;
 
-  constructor() {
-    this.ready = this.open();
+  /** Opened on first use: the progress page shares this code but keeps nothing here. */
+  private get ready(): Promise<void> {
+    return (this.opening ??= this.open());
   }
 
   private async open(): Promise<void> {
@@ -75,10 +107,18 @@ class Store {
     }
   }
 
-  async addAttempt(a: Attempt): Promise<void> {
+  /** Runs the work as one transaction, so all of it lands or none of it. */
+  private async atomic<T>(work: () => Promise<T>): Promise<T> {
     await this.ready;
-    if (this.db) await this.db.attempts.add(a);
-    else this.memAttempts.push(a);
+    const db = this.db;
+    return db ? db.transaction('rw', db.attempts, db.skills, db.kv, work) : work();
+  }
+
+  async addAttempt(a: NewAttempt): Promise<void> {
+    await this.ready;
+    const attempt = withSyncFields(a);
+    if (this.db) await this.db.attempts.add(attempt);
+    else this.memAttempts.push(attempt);
   }
 
   async getSkill(childId: string, skillId: string): Promise<SkillState | undefined> {
@@ -120,12 +160,62 @@ class Store {
     else this.memKv.set(key, value);
   }
 
-  /** Everything, as one JSON-safe object, for the parent page's backup. */
-  async exportAll(): Promise<Record<string, unknown>> {
+  private async allKv(): Promise<KV[]> {
     await this.ready;
+    if (this.db) return this.db.kv.toArray();
+    return [...this.memKv].map(([key, value]) => ({ key, value }));
+  }
+
+  /** The oldest attempts the sync service does not have yet. */
+  async unsyncedAttempts(limit: number): Promise<Attempt[]> {
+    await this.ready;
+    if (this.db) return this.db.attempts.where('synced').equals(0).limit(limit).toArray();
+    return this.memAttempts.filter((a) => a.synced === 0).slice(0, limit);
+  }
+
+  async markSynced(uids: string[]): Promise<void> {
+    await this.ready;
+    if (this.db) {
+      await this.db.attempts.where('uid').anyOf(uids).modify({ synced: 1 });
+      return;
+    }
+    const sent = new Set(uids);
+    for (const a of this.memAttempts) if (sent.has(a.uid)) a.synced = 1;
+  }
+
+  /** Every player with their stars and skills: what devices share, apart from the attempts. */
+  async familyState(): Promise<SyncResponse> {
+    const stars: WireStars = {};
+    for (const { key, value } of await this.allKv()) {
+      if (key.startsWith(STARS_PREFIX)) stars[key.slice(STARS_PREFIX.length)] = value as WireStars[string];
+    }
+    return { profiles: await this.get('profiles', []), stars, skills: await this.allSkills() };
+  }
+
+  /**
+   * Folds in what the sync service sent for a family code, and returns whether
+   * anything here changed. Does nothing if this device no longer has that code:
+   * a parent may have erased everything while the request was on its way.
+   */
+  async mergeFromServer(code: string, server: SyncResponse): Promise<boolean> {
+    return this.atomic(async () => {
+      if ((await this.get(FAMILY_CODE, '')) !== code) return false;
+      const { merged, changed } = mergeFamily(await this.familyState(), server);
+      if (!changed) return false;
+      await this.set('profiles', merged.profiles);
+      for (const [childId, levels] of Object.entries(merged.stars)) await this.set(STARS_PREFIX + childId, levels);
+      for (const s of merged.skills) await this.putSkill(s);
+      return true;
+    });
+  }
+
+  /**
+   * Everything, as one JSON-safe object, for the parent page's backup. Leaves
+   * out the family code: backup files get passed around.
+   */
+  async exportAll(): Promise<Record<string, unknown>> {
     const kv: Record<string, unknown> = {};
-    if (this.db) for (const row of await this.db.kv.toArray()) kv[row.key] = row.value;
-    else for (const [k, v] of this.memKv) kv[k] = v;
+    for (const { key, value } of await this.allKv()) if (key !== FAMILY_CODE) kv[key] = value;
     return {
       app: 'wall-e',
       version: 1,
@@ -137,10 +227,9 @@ class Store {
   }
 
   async resetAll(): Promise<void> {
-    await this.ready;
-    if (this.db) {
-      await Promise.all([this.db.attempts.clear(), this.db.skills.clear(), this.db.kv.clear()]);
-    }
+    await this.atomic(async () => {
+      if (this.db) await Promise.all([this.db.attempts.clear(), this.db.skills.clear(), this.db.kv.clear()]);
+    });
     this.memAttempts = [];
     this.memSkills.clear();
     this.memKv.clear();

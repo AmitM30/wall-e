@@ -32,9 +32,11 @@ There are no coins, shops, streaks or leaderboards.
 ```bash
 npm install
 npm run dev        # local dev server
-npm test           # unit tests (Elo, mastery, item generation, lander physics)
+npm test           # unit tests, plus the sync service's BDD scenarios
 npm run build      # typecheck + production build into dist/
 npm run smoke      # plays one round of each game in headless Chrome (build first)
+npm run bdd        # every BDD scenario in features/, including several devices in Chrome
+npm run worker:dev # the sync service on this machine, with its own local database
 ```
 
 ## Layout
@@ -51,13 +53,18 @@ src/
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks and Moon Base thresholds
     store.ts              IndexedDB (Dexie), local-first, with export
+    syncContract.ts       what travels between the game and the sync service
+    sync.ts  merge.ts     talks to the sync service and folds in its answer
     sfx.ts  voice.ts      synthesised sound, speech or recorded clips
     ui.ts                 colours, text, buttons
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base)
   games/
     make10/               one folder per game
     lander/
-  parent/                 parent page (progress, backup, switches) and the new-player form
+  parent/                 parent page (progress, family code, backup, switches) and the new-player form
+  progress/               the progress page (progress.html), for a parent's phone
+worker/                   the sync service: Cloudflare Worker and its D1 migrations
+features/                 BDD scenarios and their steps
 tests/                    vitest unit tests
 scripts/smoke.mjs         end-to-end smoke test
 ```
@@ -70,6 +77,20 @@ entry in `core/catalog.ts`, and skill nodes in `core/skills.ts`.
 
 `main` is protected. Every change goes on a branch and a pull request, and is
 squash-merged once the `build` check (tests and build) is green.
+
+## Progress sync
+
+Off until a parent makes a family code on the parent page; without one, nothing
+leaves the device. Typing the code on another device links it, and the same code
+opens the progress page: https://amitm30.github.io/wall-e/progress.html
+
+- The device's own copy is the one the games use. Sync runs when the hub opens and
+  after each level, never blocks play, and sends what it missed next time.
+- The service keeps each child's tag, age, character, stars, skills and attempts.
+  It stores only a hash of the family code, so a lost code cannot be recovered.
+- Anything served from `localhost` uses a local service on port 8797, never real data.
+- `npm run worker:deploy` applies new migrations and deploys. It needs
+  `npx wrangler login`. Merging to `main` does not deploy the service.
 
 ## Play on an iPad
 
@@ -91,5 +112,5 @@ in `public/voice/` and list them in `CLIPS` in `src/core/voice.ts`.
 Live at https://amitm30.github.io/wall-e/
 
 Done: two games with five levels each, players, stars, ranks, shared Moon Base,
-mastery tracking, parent page.
-Not yet: progress sync across devices, badges, placeable base, recorded voice.
+mastery tracking, parent page, progress sync across devices.
+Not yet: badges, placeable base, recorded voice.
