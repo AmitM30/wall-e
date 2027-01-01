@@ -31,7 +31,8 @@ function check(cond, label) {
 }
 
 try {
-  await sleep(1500);
+  // However long the server takes to start, which is longer on a busy machine.
+  for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
   browser = await puppeteer.launch({
     executablePath: chrome,
     headless: true,

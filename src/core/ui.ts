@@ -213,16 +213,16 @@ export function badgePatch(
     drawGrid(g, 0, 0, cell, badge.rows);
   } else {
     const t = Math.max(2, size / 40);
-    g.lineStyle(t, C.panelEdge, 1).strokeCircle(0, 0, size * 0.48);
-    g.fillStyle(C.panelEdge, 1);
-    const filled = (r: number, c: number) => (badge.rows[r]?.[c] ?? '.') !== '.';
-    // A line runs wherever a filled cell meets an empty one.
+    g.lineStyle(t, C.slotEdge, 1).strokeCircle(0, 0, size * 0.48);
+    g.fillStyle(C.slotEdge, 1);
+    const color = (r: number, c: number) => badge.rows[r]?.[c] ?? '.';
+    // A line runs wherever the colour changes, so that ten blocks look like ten and not like two bars.
     for (let r = 0; r <= AVATAR_GRID; r++) {
       for (let c = 0; c <= AVATAR_GRID; c++) {
         const cx = (c - AVATAR_GRID / 2) * cell - t / 2;
         const cy = (r - AVATAR_GRID / 2) * cell - t / 2;
-        if (filled(r, c) !== filled(r - 1, c)) g.fillRect(cx, cy, cell + t, t);
-        if (filled(r, c) !== filled(r, c - 1)) g.fillRect(cx, cy, t, cell + t);
+        if (color(r, c) !== color(r - 1, c)) g.fillRect(cx, cy, cell + t, t);
+        if (color(r, c) !== color(r, c - 1)) g.fillRect(cx, cy, t, cell + t);
       }
     }
   }
