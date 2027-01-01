@@ -91,8 +91,11 @@ async function tell(all: Stretch[], mine: number): Promise<void> {
 
 /** A recording, decoded; null if that fails. */
 async function load(file: string): Promise<AudioBuffer | null> {
+  // Not AbortSignal.timeout, which iPads that stop at iPadOS 15 do not have: see sync.ts.
+  const tooSlow = new AbortController();
+  setTimeout(() => tooSlow.abort(), LOAD_MS);
   try {
-    const response = await fetch(`voice/${file}`, { signal: AbortSignal.timeout(LOAD_MS) });
+    const response = await fetch(`voice/${file}`, { signal: tooSlow.signal });
     return (await audioContext()?.decodeAudioData(await response.arrayBuffer())) ?? null;
   } catch {
     return null;

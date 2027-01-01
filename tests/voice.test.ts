@@ -70,6 +70,8 @@ beforeEach(async () => {
   sound = 'running';
   wakes = true;
   vi.stubGlobal('window', { speechSynthesis, AudioContext: FakeContext });
+  // As on an iPad that stops at iPadOS 15: no AbortSignal.timeout.
+  vi.stubGlobal('AbortSignal', {});
   vi.stubGlobal(
     'SpeechSynthesisUtterance',
     class {
