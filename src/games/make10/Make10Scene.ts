@@ -4,7 +4,8 @@ import { pickItem } from '../../core/elo';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { getTreats } from '../../core/treats';
 import type { SkillState } from '../../core/store';
 import { syncNow } from '../../core/sync';
 import { C, H, HEX, W, button, drawStar, homeButton, starRow, starfield, txt } from '../../core/ui';
@@ -503,7 +504,7 @@ export class Make10Scene extends Phaser.Scene {
     this.busy = true;
     const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
     this.tweens.add({ targets: shade, fillAlpha: 0.85, duration: 600 });
-    void this.award().then(({ stars, rankUp, opened }) => {
+    void this.award().then(({ stars, rankUp, opened, treat }) => {
       sfx.fanfare();
       for (let i = 0; i < 3; i++) {
         const g = this.add.graphics().setDepth(61);
@@ -522,6 +523,10 @@ export class Make10Scene extends Phaser.Scene {
       if (opened.length > 0) {
         txt(this, W / 2, y, `New in the Moon Base: ${opened[0]}`, 32, HEX.fuel).setDepth(61);
         line += ` And the Moon Base has a new ${opened[0]}!`;
+        if (treat) {
+          txt(this, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
+          line += ' A family treat is waiting there!';
+        }
       }
       say(`${line} See you next time.`);
       const done = button(this, W / 2, 610, 220, 96, '\u2713', () => this.goHome(), { size: 64 });
@@ -530,17 +535,21 @@ export class Make10Scene extends Phaser.Scene {
     });
   }
 
-  private async award(): Promise<{ stars: number; rankUp: string | null; opened: string[] }> {
+  private async award(): Promise<{ stars: number; rankUp: string | null; opened: string[]; treat: boolean }> {
     const stars = starsForLaunches(this.firstTryRight, this.launches);
     const familyBefore = await familyStars();
     const award = await awardStars(this.childId, ENTRY.levels[this.levelIndex].key, stars);
     void syncNow();
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);
+    const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
+    const treats = await getTreats();
+    const id = opened.length > 0 ? buildingByName(opened[0])?.id : undefined;
     return {
       stars,
       rankUp: after.index > before.index ? after.name : null,
-      opened: buildingsOpened(familyBefore, familyBefore + award.gained),
+      opened,
+      treat: Boolean(id && treats[id]?.text),
     };
   }
 

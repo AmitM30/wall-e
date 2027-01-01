@@ -31,6 +31,12 @@ Feature: A child's progress follows them between devices
     When the tablet comes back online and the hub reopens
     Then the family's progress has every attempt from the tablet
 
+  Scenario: A treat written on one device waits on the other
+    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    When a parent writes the treat "Pizza night" for the Rocket pad on the tablet
+    And the hub reopens on the laptop
+    Then the parent page on the laptop shows the treat "Pizza night" for the Rocket pad
+
   Scenario: A mistyped family code is refused
     Given "Comet", age 5, plays on the tablet
     When a parent enters a code nobody has used on the tablet

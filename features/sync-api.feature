@@ -42,6 +42,21 @@ Feature: The sync service merges what each device knows
     Then the family has 1 player
     And "Comet" is 7 years old
 
+  Scenario: The newest change to the family treats wins
+    Given the tablet has synced the treat "pizza night" for "rocket-pad", written at 1000
+    When the laptop syncs the treat "movie night" for "rocket-pad", written at 2000
+    Then the family's treat for "rocket-pad" is "movie night"
+
+  Scenario: An older copy of the treats does not undo a newer one
+    Given the tablet has synced the treat "movie night" for "rocket-pad", written at 2000
+    When the laptop syncs the treat "pizza night" for "rocket-pad", written at 1000
+    Then the laptop is told the treat for "rocket-pad" is "movie night"
+
+  Scenario: A device that knows nothing about treats does not remove them
+    Given the tablet has synced the treat "pizza night" for "rocket-pad", written at 1000
+    When the laptop syncs 2 stars for "Comet" on "make10:1"
+    Then the laptop is told the treat for "rocket-pad" is "pizza night"
+
   Scenario: One bad record does not block the rest
     When the laptop syncs 2 stars for "Comet" on "make10:1" along with a broken attempt
     Then the family has 2 stars for "Comet" on "make10:1"
