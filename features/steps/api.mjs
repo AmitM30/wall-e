@@ -2,23 +2,24 @@
 // locally. "The tablet" and "the laptop" are two callers with one family code.
 
 import assert from 'node:assert/strict';
-import { randomInt, randomUUID } from 'node:crypto';
-import { AfterAll, BeforeAll, Given, Then, When } from '@cucumber/cucumber';
-import { CODE_ALPHABET, CODE_LENGTH, MAX_BODY_BYTES } from '../../src/core/syncContract.ts';
+import { randomUUID } from 'node:crypto';
+import { AfterAll, Before, Given, Then, When } from '@cucumber/cucumber';
+import { MAX_BODY_BYTES } from '../../src/core/syncContract.ts';
+import { askProgress, bearer, newCode } from '../support/service.mjs';
 import { startWorker } from '../support/worker.mjs';
 
+// Started by the first @api scenario, so that a run without any does not pay for it.
+let starting = null;
 let worker;
-BeforeAll({ timeout: 60_000 }, async () => {
-  worker = await startWorker();
+Before({ tags: '@api', timeout: 60_000 }, async () => {
+  starting ??= startWorker();
+  worker = await starting;
 });
 AfterAll({ timeout: 30_000 }, async () => {
   await worker?.stop();
 });
 
 // ---- Talking to the service
-
-const newCode = () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
-const bearer = (code) => ({ Authorization: `Bearer ${code}` });
 
 async function sync(code, changes) {
   const response = await fetch(`${worker.url}/v1/sync`, {
@@ -30,10 +31,8 @@ async function sync(code, changes) {
   return response.json();
 }
 
-const askProgress = (code) => fetch(`${worker.url}/v1/progress`, { headers: bearer(code) });
-
 async function progress(code) {
-  const response = await askProgress(code);
+  const response = await askProgress(worker.url, code);
   assert.equal(response.status, 200, await response.clone().text());
   return response.json();
 }
@@ -169,7 +168,7 @@ Then('the family does not include {string}', async function (tag) {
 // ---- Single requests, allowed and refused
 
 When('someone asks for progress with a code nobody has used', async function () {
-  this.answer = await askProgress(newCode());
+  this.answer = await askProgress(worker.url, newCode());
 });
 
 /** Each one is a good sync request with a single thing wrong. */

@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import puppeteer from 'puppeteer-core';
+
+const CHROME =
+  process.env.CHROME ??
+  [
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ].find((p) => existsSync(p));
+
+/** One Chrome serves every device; each device has its own context, so its own storage. */
+export function startChrome() {
+  if (!CHROME) throw new Error('Chrome not found. Set CHROME=/path/to/chrome');
+  return puppeteer.launch({
+    executablePath: CHROME,
+    headless: true,
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server'],
+  });
+}
+
+/** Retries until the assertion holds, and fails with its own message if it never does. */
+export async function eventually(assertion, ms = 15_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      return await assertion();
+    } catch (e) {
+      if (Date.now() > end) throw e;
+    }
+    await sleep(100);
+  }
+}
+
+const SCREENS = {
+  // The size the game is drawn at, so a place on the canvas is a place on the page.
+  tablet: { width: 1024, height: 768 },
+  laptop: { width: 1024, height: 768 },
+  phone: { width: 390, height: 844, isMobile: true, hasTouch: true },
+};
+
+/** A tablet, laptop or phone in the family's hands: what a child or parent does, and what they see. */
+export class Device {
+  /** Requests made to the sync service since the device was switched on. */
+  sent = [];
+  /** Errors nobody caught. Any at all is a bug. */
+  crashes = [];
+
+  static async switchOn(chrome, name, gameUrl, syncUrl) {
+    const context = await chrome.createBrowserContext();
+    const page = await context.newPage();
+    await page.setViewport(SCREENS[name]);
+    page.setDefaultTimeout(15_000);
+    const device = new Device(name, context, page, gameUrl);
+    page.on('request', (r) => r.url().startsWith(syncUrl) && device.sent.push(`${r.method()} ${r.url()}`));
+    page.on('pageerror', (e) => device.crashes.push(String(e)));
+    return device;
+  }
+
+  constructor(name, context, page, gameUrl) {
+    Object.assign(this, { name, context, page, gameUrl });
+  }
+
+  switchOff() {
+    return this.context.close();
+  }
+
+  /** Opens the game, or any other page or file of the site. */
+  open(path = '') {
+    return this.page.goto(this.gameUrl + path, { waitUntil: 'load' });
+  }
+
+  /** Closes and opens the game again; an offline device can only do this from its own cache. */
+  async reopenHub() {
+    await this.page.reload({ waitUntil: 'load' });
+    return this.hub();
+  }
+
+  async goOffline() {
+    // The game can reopen offline once its service worker is in charge of the page.
+    await this.page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await this.page.setOfflineMode(true);
+  }
+
+  goOnline() {
+    return this.page.setOfflineMode(false);
+  }
+
+  // ---- The canvas. Phaser draws it, so its text is read from the running scene.
+
+  /** The text a scene shows now, each with its place. Empty if that scene is not on screen. */
+  texts(scene) {
+    return this.page.evaluate((key) => {
+      const scenes = window.__wallE?.game.scene;
+      if (!scenes?.isActive(key)) return [];
+      const collect = (objects, x0, y0) =>
+        objects.flatMap((o) => {
+          if (o.type === 'Text') return [{ text: o.text, x: x0 + o.x, y: y0 + o.y }];
+          return o.list ? collect(o.list, x0 + o.x, y0 + o.y) : [];
+        });
+      return collect(scenes.getScene(key).children.list, 0, 0);
+    }, scene);
+  }
+
+  /** Waits for a line of text in a scene and returns it. */
+  shown(scene, text) {
+    return eventually(async () => {
+      const all = await this.texts(scene);
+      const found = all.find((t) => t.text === text);
+      assert.ok(found, `The ${this.name} should show "${text}" in ${scene}, but shows: ${all.map((t) => t.text).join(' | ')}`);
+      return found;
+    });
+  }
+
+  async tap({ x, y }) {
+    // Phaser takes new buttons into account on its next frame.
+    await this.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await this.page.mouse.click(x, y);
+  }
+
+  /** Waits until the hub is fully drawn, and reads the badge: who is playing, their stars and rank. */
+  hub() {
+    return eventually(async () => {
+      const texts = (await this.texts('Hub')).map((t) => t.text);
+      const line = texts.findIndex((t) => /^\d+ {3}\D+$/.test(t));
+      assert.ok(
+        line > 0 && texts.some((t) => t.startsWith('Family stars')),
+        `The ${this.name} should show the hub, but shows: ${texts.join(' | ')}`,
+      );
+      const [stars, rank] = texts[line].split('   ');
+      return { tag: texts[line - 1], stars: Number(stars), rank };
+    });
+  }
+
+  // ---- Players
+
+  /** Makes a player from the "New player" form, which a new device opens by itself. */
+  async makePlayer(tag, age) {
+    const { page } = this;
+    await page.waitForSelector('#tag');
+    await page.type('#tag', tag);
+    const shownAge = await page.$eval('#age', (e) => Number(e.textContent));
+    for (let a = shownAge; a < age; a++) await page.click('#plus');
+    for (let a = shownAge; a > age; a--) await page.click('#minus');
+    await page.click('#create');
+    assert.equal((await this.hub()).tag, tag);
+  }
+
+  /** From the hub: back to "Who is playing?" and on to the form. */
+  async makeAnotherPlayer(tag, age) {
+    await this.tap(await this.shown('Hub', (await this.hub()).tag));
+    await this.tapCard('New player');
+    await this.makePlayer(tag, age);
+  }
+
+  /** Taps a picture on "Who is playing?". Its name is written 104 pixels below it. */
+  async tapCard(name) {
+    const { x, y } = await this.shown('Profile', name);
+    await this.tap({ x, y: y - 104 });
+  }
+
+  // ---- The parent page
+
+  async openParentPage() {
+    await this.hub();
+    await this.tap({ x: 980, y: 44 });
+    await this.passGate();
+  }
+
+  async passGate() {
+    await this.page.waitForSelector('#gate');
+    const question = await this.page.$eval('#parent p', (p) => p.textContent);
+    const [a, b] = question.match(/\d+/g).map(Number);
+    await this.page.type('#gate', String(a * b));
+    await this.page.click('#go');
+    await this.page.waitForSelector('#family-msg');
+  }
+
+  /** On the parent page: makes a family code and returns it as the parent sees it. */
+  async makeFamilyCode() {
+    await this.page.click('#family-make');
+    assert.equal(await this.familyAnswer(), 'This device is linked.');
+    return this.page.$eval('#family-code', (e) => e.textContent);
+  }
+
+  /** On the parent page: types a code and returns what the page says about it. */
+  async enterFamilyCode(code) {
+    await this.page.type('#family-input', code);
+    await this.page.click('#family-join');
+    return this.familyAnswer();
+  }
+
+  familyAnswer() {
+    return eventually(async () => {
+      const answer = await this.page.$eval('#family-msg', (e) => e.textContent);
+      assert.ok(answer && answer !== 'One moment...', `The parent page should answer, but says: "${answer}"`);
+      return answer;
+    });
+  }
+
+  closeParentPage() {
+    return this.page.click('#back');
+  }
+
+  // ---- Playing
+
+  /** From the hub: flies Lunar Lander's first mission to a soft landing. */
+  async landMission1() {
+    await this.tap(await this.shown('Hub', 'Lunar Lander'));
+    await this.shown('Lander', 'Pick a mission');
+    await this.tap(await this.shown('Lander', '1'));
+    await this.tap(await this.shown('Lander', 'Launch'));
+    // A "brake late" pilot, holding the same switch the child's finger does.
+    await this.page.evaluate(() => {
+      const lander = window.__wallE.game.scene.getScene('Lander');
+      const pilot = setInterval(() => {
+        if (lander.phase === 'landing' || lander.phase === 'debrief') return clearInterval(pilot);
+        const { thrust, mass, g } = lander.mission;
+        const fall = -lander.s.v;
+        lander.wantBurn = fall > 0.7 && (fall * fall - 0.49) / (2 * (thrust / mass - g)) >= lander.s.h - 0.4;
+      }, 4);
+    });
+    await eventually(async () => {
+      const phase = await this.page.evaluate(() => window.__wallE.game.scene.getScene('Lander').phase);
+      assert.equal(phase, 'debrief', 'The flight should end');
+    }, 30_000);
+    await this.shown('Lander', 'Soft landing');
+  }
+
+  // ---- What is really kept on the device
+
+  /** Every row of one IndexedDB table, read without the game's own code in between. */
+  saved(table) {
+    return this.page.evaluate(
+      (name) =>
+        new Promise((resolve, reject) => {
+          const opening = indexedDB.open('wall-e');
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const rows = db.transaction(name).objectStore(name).getAll();
+            rows.onerror = () => reject(rows.error);
+            rows.onsuccess = () => {
+              db.close();
+              resolve(rows.result);
+            };
+          };
+        }),
+      table,
+    );
+  }
+
+  /** A child's stars, added up from what this device has kept. */
+  async starsOf(tag) {
+    const kv = new Map((await this.saved('kv')).map((row) => [row.key, row.value]));
+    const { id } = kv.get('profiles').find((p) => p.tag === tag);
+    return Object.values(kv.get(`stars.${id}`) ?? {}).reduce((a, b) => a + b, 0);
+  }
+}
