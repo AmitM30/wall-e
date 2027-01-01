@@ -35,11 +35,13 @@ Before('@browser', async function () {
   starting ??= start();
   const { worker, game, chrome } = await starting;
   this.service = worker.url;
+  /** What the devices open. A feature that needs another build of the game puts its own here. */
+  this.game = game;
   this.devices = new Map();
   /** Switches the device on the first time a scenario mentions it. */
   this.device = async (name) => {
     if (!this.devices.has(name)) {
-      this.devices.set(name, await Device.switchOn(chrome, name, game.url, worker.url));
+      this.devices.set(name, await Device.switchOn(chrome, name, this.game.url, worker.url));
     }
     return this.devices.get(name);
   };

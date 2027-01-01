@@ -24,7 +24,7 @@ Feature: Badges show what a child can do
     And "Orbit" opens their card on the tablet
     Then the sash on the tablet has those badges, and the others are outlines
     When "Orbit" taps the badge "First landing" on the tablet
-    Then the voice on the tablet says "First landing"
+    Then the voice on the tablet says "First landing."
     And the card on the tablet shows the same words
 
   Scenario: A badge earned on one device is on the sash on the other

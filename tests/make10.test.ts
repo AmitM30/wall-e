@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bondItems, makeOptions } from '../src/games/make10/items';
+import { bondItems, makeOptions, possibleOptions } from '../src/games/make10/items';
 
 describe('make-10 items', () => {
   it('covers every bond to 5 and to 10', () => {
@@ -24,6 +24,16 @@ describe('make-10 items', () => {
           }
         }
       }
+    }
+  });
+
+  it('offers, over many rounds, exactly the stacks that possibleOptions names', () => {
+    // The same numbers in every run, so that this never fails by chance.
+    let seed = 1;
+    const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const item of [...bondItems(5), ...bondItems(10)]) {
+      const offered = new Set(Array.from({ length: 200 }, () => makeOptions(item, rng)).flat());
+      expect([...offered].sort(), item.key).toEqual([...possibleOptions(item)].sort());
     }
   });
 

@@ -1,9 +1,26 @@
-import { defineConfig } from 'vite';
+import { existsSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // BASE_PATH is set by the deploy workflow (for example "/wall-e/" on GitHub Pages).
 // "./" keeps local builds and previews working from any folder.
 const base = process.env.BASE_PATH ?? './';
+
+/**
+ * Tells the game which lines a parent has recorded, as a map from a line's key to its file.
+ * It is read from the `voice` folder of the public directory, so a new clip needs no change in the code.
+ */
+const voiceClips = (): Plugin => ({
+  name: 'voice-clips',
+  config({ root = '.', publicDir }) {
+    const folder = resolve(root, publicDir || 'public', 'voice');
+    // The two formats the service worker below keeps for offline play.
+    const files = existsSync(folder) ? readdirSync(folder).filter((f) => /\.(m4a|mp3)$/.test(f)) : [];
+    const clips = Object.fromEntries(files.map((f) => [f.slice(0, -4), f]));
+    return { define: { __VOICE_CLIPS__: JSON.stringify(clips) } };
+  },
+});
 
 export default defineConfig({
   base,
@@ -14,6 +31,7 @@ export default defineConfig({
     rolldownOptions: { input: ['index.html', 'progress.html'] },
   },
   plugins: [
+    voiceClips(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],

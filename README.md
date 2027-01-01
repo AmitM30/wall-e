@@ -38,6 +38,7 @@ npm test           # unit tests, plus the sync service's BDD scenarios
 npm run build      # typecheck + production build into dist/
 npm run smoke      # plays one round of each game in headless Chrome (build first)
 npm run bdd        # every BDD scenario in features/, including several devices in Chrome
+npm run voice:list # writes voice-lines.md, the lines a parent can record, and says how many are done
 npm run worker:dev # the sync service on this machine, with its own local database
 ```
 
@@ -60,12 +61,13 @@ src/
     syncContract.ts       what travels between the game and the sync service
     sync.ts  merge.ts     talks to the sync service and folds in its answer
     join.ts               two players who turned out to be the same child
-    sfx.ts  voice.ts      synthesised sound, speech or recorded clips
+    sfx.ts                synthesised sound effects, and the one audio context
+    voice.ts              says lines: a parent's recording of each, or the device's speech
     ui.ts                 colours, text, buttons, badge patches
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base),
                           and the player's card with the sash of badges
   games/
-    make10/               one folder per game
+    make10/               one folder per game; lines.ts holds all that Make 10 says
     lander/
   parent/                 parent page (progress, family code, joining players, backup, switches) and the new-player form
   progress/               the progress page (progress.html), for a parent's phone
@@ -73,6 +75,9 @@ worker/                   the sync service: Cloudflare Worker and its D1 migrati
 features/                 BDD scenarios and their steps
 tests/                    vitest unit tests
 scripts/smoke.mjs         end-to-end smoke test
+scripts/voice-list.mjs    writes voice-lines.md
+public/voice/             recorded voice lines, one file each (made with the first recording)
+voice-lines.md            every line to record: its key, its words and its file name
 ```
 
 A new level is a line in `core/catalog.ts` plus its definition in the game's folder.
@@ -119,13 +124,23 @@ the hub) has a one-tap progress export as a backup.
 
 ## Recorded voice
 
-v0 speaks with the device's built-in voice. To use your own recordings, put clips
-in `public/voice/` and list them in `CLIPS` in `src/core/voice.ts`.
+The games speak with the device's built-in voice until a parent records a line. Lines
+can be recorded one at a time, in any order; the device goes on speaking the rest.
+
+1. Pick a line from [voice-lines.md](voice-lines.md). What a child hears most comes first.
+2. Save the clip as `public/voice/<key>.m4a` (or `.mp3`). No code changes: the build finds it,
+   and it also plays offline.
+3. `npm run voice:list` says how many lines are recorded, and names any file that would never play.
+
+Each line is a whole sentence with one key, and is passed to `say()` as such. After
+changing the words of a game, run `npm run voice:list` and commit the new list: a test
+checks it. A clip whose words have changed has to be recorded again.
 
 ## Status
 
 Live at https://amitm30.github.io/wall-e/
 
 Done: two games with five levels each, players, stars, ranks, badges, shared Moon Base,
-mastery tracking, parent page, progress sync across devices.
-Not yet: placeable base, recorded voice.
+mastery tracking, parent page, progress sync across devices, a parent's recorded voice
+(no lines are recorded yet).
+Not yet: placeable base.

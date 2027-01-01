@@ -41,20 +41,32 @@ export function bondItems(target: 5 | 10): BondItem[] {
   return items;
 }
 
+/** Wrong stacks for a round. */
+const DISTRACTORS = 2;
+
+/** The wrong stacks to choose from: those one block out, and those further out. */
+function misses(item: BondItem): { near: number[]; far: number[] } {
+  const fits = (n: number) => n >= 1 && n <= Math.min(9, item.target);
+  const { need } = item;
+  return { near: [need - 1, need + 1].filter(fits), far: [need - 2, need + 2, need + 3, need - 3].filter(fits) };
+}
+
+/** Every stack `makeOptions` can offer for an item: the voice needs words for each. */
+export function possibleOptions(item: BondItem): number[] {
+  const { near, far } = misses(item);
+  return [item.need, ...near, ...(near.length < DISTRACTORS ? far : [])];
+}
+
 /**
  * Three stack sizes to offer: the right one plus two near misses.
  * Near misses (one more, one fewer) are what make the choice a real one.
  */
 export function makeOptions(item: BondItem, rng: () => number = Math.random): number[] {
-  const max = Math.min(9, item.target);
-  const near = [item.need - 1, item.need + 1].filter((n) => n >= 1 && n <= max);
-  const far = [item.need - 2, item.need + 2, item.need + 3, item.need - 3].filter(
-    (n) => n >= 1 && n <= max,
-  );
+  const { near, far } = misses(item);
   const distractors: number[] = [];
   for (const pool of [near, far]) {
     const shuffled = [...pool].sort(() => rng() - 0.5);
-    for (const n of shuffled) if (distractors.length < 2) distractors.push(n);
+    for (const n of shuffled) if (distractors.length < DISTRACTORS) distractors.push(n);
   }
   const options = [item.need, ...distractors];
   for (let i = options.length - 1; i > 0; i--) {

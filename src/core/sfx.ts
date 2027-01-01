@@ -10,8 +10,8 @@ let master: GainNode | null = null;
 let thrustNode: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 let noiseBuf: AudioBuffer | null = null;
 
-function ac(): AudioContext | null {
-  if (!settings.sound) return null;
+/** The game's one audio context. The voice plays through it too, so it is there even with the effects off. */
+export function audioContext(): AudioContext | null {
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
@@ -23,10 +23,14 @@ function ac(): AudioContext | null {
   return ctx;
 }
 
+/** The context for the effects, or null when they are switched off. */
+const ac = (): AudioContext | null => (settings.sound ? audioContext() : null);
+
 /** Call from the first tap: browsers keep audio locked until a gesture. */
 export function unlockAudio(): void {
-  const c = ac();
-  if (c && c.state === 'suspended') void c.resume();
+  const c = audioContext();
+  // Not only "suspended": Safari says "interrupted" after the iPad slept.
+  if (c && c.state !== 'running') c.resume().catch(() => undefined);
 }
 
 function noise(c: AudioContext): AudioBuffer {

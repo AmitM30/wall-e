@@ -47,7 +47,12 @@ try {
   page.on('request', (r) => r.url().includes(':8797') && syncCalls.push(r.url()));
   await page.evaluateOnNewDocument(() => {
     window.spoken = [];
-    window.speechSynthesis.speak = (words) => window.spoken.push(words.text);
+    window.speechSynthesis.speak = (words) => {
+      window.spoken.push(words.text);
+      setTimeout(() => words.dispatchEvent(new Event('end')));
+    };
+    // Whatever the family has recorded, the device says every line here, so the words can be checked.
+    BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('No recordings in this test'));
   });
   await page.goto(URL, { waitUntil: 'load' });
 
@@ -86,7 +91,8 @@ try {
         badges: objects.filter((o) => o.getData?.('earned') !== undefined).map((o) => ({ id: o.name, earned: o.getData('earned') })),
       };
     }, key);
-  const lastSpoken = () => page.evaluate(() => window.spoken.at(-1));
+  /** All that was said since the page opened. */
+  const spoken = () => page.evaluate(() => window.spoken.join(' '));
 
   // ---- First launch: making a player is step one
   await waitFor(`window.__wallE && window.__wallE.game.scene.isActive('Profile')`, 'first launch opens "Who is playing?"');
@@ -120,11 +126,16 @@ try {
   };
   let round = await readRound();
   check(round.target === 5 && round.have + round.need === 5, `level 1 is a bond to 5: ${round.have} + ${round.need}`);
+  const firstWords = `Fill the rocket. We have ${round.have}. How many more to make 5?`;
+  check((await spoken()) === firstWords, `the first thing said is "${firstWords}"`);
   await sleep(600);
-  await drag(round.stacks.find((k) => k.n !== round.need));
+  const wrong = round.stacks.find((k) => k.n !== round.need).n;
+  await drag(round.stacks.find((k) => k.n === wrong));
   await sleep(900);
   await page.screenshot({ path: `${SHOTS}/4-make10-wrong.png` });
   check((await page.evaluate(`${scene('Make10')}.launches`)) === 0, 'a wrong stack does not launch');
+  const sentence = `${round.have} and ${wrong} make ${round.have + wrong}. ${wrong > round.need ? 'Too many!' : 'Not full yet.'}`;
+  check((await spoken()) === `${firstWords} ${sentence}`, `and the voice says why: "${sentence}"`);
   await waitFor(`${scene('Make10')}.busy === false`, 'the wrong stack bounces back');
   for (let n = 0; n < 10; n++) {
     await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.launches === ${n}`, `launch ${n + 1} is ready`);
@@ -141,7 +152,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/6-make10-stars.png` });
   check((await starsOf('Comet')) === 2, 'nine of ten right first time earns 2 stars');
   check((await shownIn('Make10')).texts.includes('Making 5'), 'the end screen shows the new badge, Making 5');
-  check((await lastSpoken()).includes('New badge! Making 5.'), 'and the voice names it');
+  check((await spoken()).includes('You earned 2 stars! New badge! Making 5.'), 'and the voice names it');
   await page.mouse.click(512, 610);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the tick returns to the hub');
   await sleep(1200);
@@ -157,7 +168,7 @@ try {
   await page.mouse.click(410, 296);
   await sleep(400);
   const howTo = 'Making 10. Get 2 stars on Make 10, level 5.';
-  check((await lastSpoken()) === howTo && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
+  check((await spoken()).endsWith(` ${howTo}`) && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
   await page.screenshot({ path: `${SHOTS}/9-player-card-how-to.png` });
   // An empty part of the card, with the second game's tile under it.
   await page.mouse.click(570, 190);
@@ -211,7 +222,7 @@ try {
   const landerStars = await starsOf('Orbit');
   check(landerStars >= 1, `a soft landing earns stars (${landerStars})`);
   check((await shownIn('Lander')).badges.some((b) => b.id === 'first-landing'), 'the debrief shows the new badge, First landing');
-  check((await lastSpoken()).startsWith('New badge! First landing.'), 'and the voice names it');
+  check((await spoken()).includes('New badge! First landing.'), 'and the voice names it');
   await page.mouse.click(724, 654);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'back to the mission list');
   await sleep(300);

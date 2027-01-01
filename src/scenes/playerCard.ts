@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { drawAvatar } from '../core/avatars';
-import { BADGES, earnedBadges } from '../core/badges';
+import { BADGES, badgeLine, earnedBadges, howLine } from '../core/badges';
 import type { Profile } from '../core/profiles';
 import { sfx } from '../core/sfx';
 import { rankFor, totalStars, type StarMap } from '../core/stars';
@@ -67,9 +67,9 @@ export function openPlayerCard(
     // The name under the patch answers to a finger too.
     patch.setInteractive(new Phaser.Geom.Rectangle(0, 14, 196, 176), Phaser.Geom.Rectangle.Contains);
     patch.on('pointerup', () => {
-      const line = has ? badge.name : `${badge.name}. ${badge.how}`;
-      words.setText(line);
-      say(line);
+      const lines = has ? [badgeLine(badge)] : [badgeLine(badge), howLine(badge)];
+      words.setText(lines.map((l) => l.text).join(' '));
+      say(...lines);
       scene.tweens.add({ targets: patch, scale: { from: 1.1, to: 1 }, duration: 250, ease: 'Back.easeOut' });
     });
     card.add(patch);
