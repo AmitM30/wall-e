@@ -10,6 +10,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2500,
+    // The game, and the progress page parents open from any device.
+    rolldownOptions: { input: ['index.html', 'progress.html'] },
   },
   plugins: [
     VitePWA({

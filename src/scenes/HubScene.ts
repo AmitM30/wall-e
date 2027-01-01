@@ -4,6 +4,8 @@ import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
+import { store } from '../core/store';
+import { syncNow } from '../core/sync';
 import { getTreats, treatState, type Treats } from '../core/treats';
 import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
@@ -17,6 +19,10 @@ const TILE_X = [W / 2 - 230, W / 2 + 230];
  * this player's age first, and the Moon Base the whole family is building.
  */
 export class HubScene extends Phaser.Scene {
+  private visit = 0;
+  /** True while the hub is being redrawn after a sync; that visit does not sync again. */
+  private redrawing = false;
+
   constructor() {
     super('Hub');
   }
@@ -44,6 +50,8 @@ export class HubScene extends Phaser.Scene {
   }
 
   private async build(): Promise<void> {
+    // A game may have gone on as a player who was joined into another.
+    await store.foldJoined();
     const profile = await loadActive();
     if (!profile) {
       this.scene.start('Profile');
@@ -69,6 +77,25 @@ export class HubScene extends Phaser.Scene {
       false,
     ).setOrigin(1, 0.5);
     this.drawBase(family, await getTreats());
+    void this.sync();
+  }
+
+  /** Fetch what was earned on other devices, and redraw once if that changed anything. */
+  private async sync(): Promise<void> {
+    const visit = ++this.visit;
+    if (this.redrawing) {
+      this.redrawing = false;
+      return;
+    }
+    const changed = await syncNow();
+    if (!changed || visit !== this.visit || !this.scene.isActive()) return;
+    // The parent page is open on top: closing it redraws the hub anyway.
+    if (!this.input.enabled) return;
+    // On the scene's own clock, so a game tapped in this very frame wins.
+    this.time.delayedCall(0, () => {
+      this.redrawing = true;
+      this.scene.restart();
+    });
   }
 
   /** Top-left badge: character, tag, rank and the bar to the next rank. Tap to switch player. */
@@ -292,6 +319,11 @@ export class HubScene extends Phaser.Scene {
     const c = this.add.container(W - 44, 44, [g]);
     c.setSize(56, 56);
     c.setInteractive({ useHandCursor: true });
-    c.on('pointerup', () => openParent(() => this.scene.restart()));
+    c.on('pointerup', () => {
+      // Phaser hears taps anywhere on the page, so without this the tiles under
+      // the parent page would answer too. Restarting turns input back on.
+      this.input.enabled = false;
+      openParent(() => this.scene.restart());
+    });
   }
 }

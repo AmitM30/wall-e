@@ -1,4 +1,5 @@
 import { kFor, updateTheta } from './elo';
+import { currentId } from './profiles';
 import { skillById } from './skills';
 import { store, type SkillState } from './store';
 
@@ -26,6 +27,11 @@ export function newSkillState(childId: string, skillId: string): SkillState {
 export function recentAccuracy(s: SkillState): number {
   if (s.recent.length === 0) return 0;
   return s.recent.reduce((a, b) => a + b, 0) / s.recent.length;
+}
+
+/** The state in a parent's words: the stored one, or a flag when most first tries go wrong. */
+export function stateLabel(s: SkillState): string {
+  return s.recent.length >= 6 && recentAccuracy(s) < 0.5 ? 'needs help' : s.state;
 }
 
 /**
@@ -70,7 +76,8 @@ export function applyAttempt(
 }
 
 export async function getSkillState(childId: string, skillId: string): Promise<SkillState> {
-  return (await store.getSkill(childId, skillId)) ?? newSkillState(childId, skillId);
+  const id = await currentId(childId);
+  return (await store.getSkill(id, skillId)) ?? newSkillState(id, skillId);
 }
 
 export interface AttemptInput {
@@ -85,23 +92,26 @@ export interface AttemptInput {
   gameId: string;
 }
 
-export async function recordAttempt(
+export function recordAttempt(
   a: AttemptInput,
 ): Promise<{ state: SkillState; newlyMastered: boolean }> {
   const now = Date.now();
-  await store.addAttempt({
-    childId: a.childId,
-    skillId: a.skillId,
-    itemKey: a.itemKey,
-    correct: a.correct,
-    firstTry: a.firstTry,
-    responseMs: Math.round(a.responseMs),
-    gameId: a.gameId,
-    ts: now,
+  // In one go: if a join landed in between, the skill would start from nothing and replace the real one.
+  return store.atomic(async () => {
+    await store.addAttempt({
+      childId: await currentId(a.childId),
+      skillId: a.skillId,
+      itemKey: a.itemKey,
+      correct: a.correct,
+      firstTry: a.firstTry,
+      responseMs: Math.round(a.responseMs),
+      gameId: a.gameId,
+      ts: now,
+    });
+    const current = await getSkillState(a.childId, a.skillId);
+    if (!a.firstTry) return { state: current, newlyMastered: false };
+    const { next, newlyMastered } = applyAttempt(current, a.difficulty, a.correct, now);
+    await store.putSkill(next);
+    return { state: next, newlyMastered };
   });
-  const current = await getSkillState(a.childId, a.skillId);
-  if (!a.firstTry) return { state: current, newlyMastered: false };
-  const { next, newlyMastered } = applyAttempt(current, a.difficulty, a.correct, now);
-  await store.putSkill(next);
-  return { state: next, newlyMastered };
 }

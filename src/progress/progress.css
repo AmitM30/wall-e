@@ -1,0 +1,115 @@
+/*
+ * The progress page shares style.css with the game, which locks the page in
+ * place for play. This is a page to read, so it scrolls and selects again.
+ */
+html.page,
+.page body {
+  height: auto;
+  overflow: auto;
+  touch-action: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.page #parent {
+  position: static;
+  min-height: 100vh;
+}
+
+.page #parent article {
+  border: 1px solid #2a3260;
+  border-radius: 18px;
+  padding: 20px;
+  margin: 16px 0;
+}
+
+.page #parent article header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.page #parent article header svg {
+  flex: none;
+  border-radius: 14px;
+}
+
+.page #parent article h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.page #parent article h3 {
+  margin: 20px 0 10px;
+  font-size: 17px;
+  color: #9aa3c7;
+  font-weight: 600;
+}
+
+.page #parent article p {
+  margin: 4px 0;
+}
+
+.page #parent article > p {
+  margin-top: 12px;
+}
+
+.page #parent .week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  max-width: 440px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-size: 14px;
+  color: #9aa3c7;
+}
+
+.page #parent .week b {
+  display: block;
+  font-size: 17px;
+  color: #fff;
+}
+
+.page #parent .week .col {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 72px;
+  margin: 4px 0 6px;
+  border-bottom: 1px solid #3a4480;
+}
+
+.page #parent .week i {
+  width: 24px;
+  max-width: 100%;
+  background: #4fd1a5;
+  border-radius: 4px 4px 0 0;
+}
+
+.page #parent .skills {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 17px;
+}
+
+.page #parent .skills li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid #2a3260;
+}
+
+.page #parent .skills b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* .row sets display, which would otherwise win over the hidden attribute. */
+.page #parent [hidden] {
+  display: none;
+}

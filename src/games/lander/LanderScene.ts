@@ -4,6 +4,7 @@ import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { syncNow } from '../../core/sync';
 import { getTreats } from '../../core/treats';
 import { C, H, HEX, W, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
 import { hush } from '../../core/voice';
@@ -396,7 +397,7 @@ export class LanderScene extends Phaser.Scene {
 
     const earned = starsForFlight(m, outcome, speed, used);
     const news = this.award(m, earned);
-    void recordAttempt({
+    const logged = recordAttempt({
       childId: this.childId,
       skillId: m.skillId,
       itemKey: `lander:m${m.id}`,
@@ -406,6 +407,7 @@ export class LanderScene extends Phaser.Scene {
       responseMs: this.s.t * 1000,
       gameId: GAME,
     });
+    void Promise.all([news, logged]).then(syncNow);
 
     if (outcome === 'crash') {
       sfx.crash();

@@ -1,15 +1,29 @@
 import { masteryPct } from '../core/elo';
+import { escapeHtml, whenText } from '../core/html';
 import { listProfiles } from '../core/profiles';
-import { recentAccuracy } from '../core/progress';
+import { recentAccuracy, stateLabel } from '../core/progress';
 import { saveSettings, settings } from '../core/settings';
+import { forgetCode } from '../core/savedCode';
 import { SKILLS } from '../core/skills';
 import { BUILDINGS, familyStars, getStars, rankFor, totalStars } from '../core/stars';
 import { TREAT_MAX, getTreats, markGiven, setTreat, treatState } from '../core/treats';
 import { store } from '../core/store';
+import {
+  deleteOnlineCopy,
+  familyCode,
+  joinFamily,
+  lastSyncAt,
+  makeFamilyCode,
+  type DeleteResult,
+  type LinkResult,
+} from '../core/sync';
+import { formatCode } from '../core/syncContract';
+import { confirmBox } from './confirmBox';
+import { joinHtml, wireJoin, type Player } from './joinSection';
 
 /**
  * Parent page: a plain HTML overlay behind a small maths gate.
- * Shows mastery per skill, and offers backup, switches and reset.
+ * Shows mastery per skill, and offers the family code, joining players, backup, switches and reset.
  */
 
 const el = (): HTMLElement => document.getElementById('parent') as HTMLElement;
@@ -49,28 +63,32 @@ export function openParent(onClose: () => void): void {
   root.querySelector('#back')!.addEventListener('click', close);
 }
 
-async function render(close: () => void): Promise<void> {
+/** `news` says what the parent's last tap did, and the page opens where it is written. */
+async function render(close: () => void, news = ''): Promise<void> {
   const root = el();
+  const code = await familyCode();
+  const syncedAt = await lastSyncAt();
   const states = await store.allSkills();
   const attempts = await store.allAttempts();
   const profiles = await listProfiles();
   const family = await familyStars();
   const sections: string[] = [];
+  const players: Player[] = [];
   for (const p of profiles) {
     const total = totalStars(await getStars(p.id));
+    players.push({ ...p, stars: total });
     const mine = attempts.filter((a) => a.childId === p.id);
     const rows = SKILLS.map((skill) => {
       const s = states.find((x) => x.skillId === skill.id && x.childId === p.id);
       if (!s) return '';
       const pct = s.state === 'mastered' ? 100 : masteryPct(s.theta, skill.startTheta, skill.masteryTheta);
       const acc = s.recent.length ? `${Math.round(recentAccuracy(s) * 100)}%` : '-';
-      const struggling = s.recent.length >= 6 && recentAccuracy(s) < 0.5;
       return `<tr>
         <td>${skill.name}<br /><small style="color:#9aa3c7">${skill.ncert}</small></td>
         <td><div class="bar"><i style="width:${pct}%"></i></div></td>
         <td>${acc}</td>
         <td>${s.attempts}</td>
-        <td>${struggling ? 'needs help' : s.state}</td>
+        <td>${stateLabel(s)}</td>
       </tr>`;
     }).join('');
     const playedDays = new Set(mine.map((a) => new Date(a.ts).toDateString())).size;
@@ -126,8 +144,17 @@ async function render(close: () => void): Promise<void> {
         <tbody>${treatRows}</tbody>
       </table>
 
+      <h2>Family code</h2>
+      ${code ? linkedHtml(code, syncedAt) : unlinkedHtml(profiles.length > 0)}
+      <p class="msg" id="family-msg" aria-live="polite"></p>
+      ${joinHtml(players)}
+
       <h2>Backup</h2>
-      <p>Progress lives on this device. Export a copy now and then.</p>
+      <p>${
+        code
+          ? 'Progress lives on this device, and online under your family code. You can also keep a copy as a file. The file does not contain the code.'
+          : 'Progress lives on this device. Export a copy now and then.'
+      }</p>
       <div class="row">
         <button class="primary" id="export">Export progress (.json)</button>
       </div>
@@ -139,6 +166,13 @@ async function render(close: () => void): Promise<void> {
       </div>
 
       <h2>Reset</h2>
+      ${
+        code
+          ? `<p>This clears this device only and unlinks it. The family's copy online stays.
+         Write the family code down first: you need it to get back in. To remove the online copy too,
+         first use "Delete the online copy" under Family code.</p>`
+          : ''
+      }
       <div class="row">
         <button id="reset">Erase all progress</button>
         <span class="err" id="err" aria-live="polite"></span>
@@ -149,6 +183,16 @@ async function render(close: () => void): Promise<void> {
       </div>
     </div>`;
 
+  const msg = root.querySelector<HTMLElement>('#family-msg')!;
+  msg.textContent = news;
+  wireFamily(close, msg);
+  wireJoin(root, players, (joined) => void render(close, joined));
+  if (news) {
+    // Two players with one tag, as after linking, is what the parent should see next: right under the news.
+    const ask = root.querySelector('#join.ask');
+    if (ask) ask.scrollIntoView({ block: 'end' });
+    else msg.scrollIntoView({ block: 'center' });
+  }
   root.querySelectorAll<HTMLInputElement>('input.treat').forEach((input) =>
     input.addEventListener('change', async () => {
       await setTreat(input.dataset.id!, input.value);
@@ -186,14 +230,107 @@ async function render(close: () => void): Promise<void> {
     const err = root.querySelector<HTMLElement>('#err')!;
     if (!armed) {
       armed = true;
-      err.textContent = 'Tap again to erase everything. This cannot be undone.';
+      err.textContent = code
+        ? 'Tap again to erase everything on this device.'
+        : 'Tap again to erase everything. This cannot be undone.';
       return;
     }
     await store.resetAll();
+    forgetCode();
     void render(close);
   });
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function unlinkedHtml(hasPlayers: boolean): string {
+  return `
+      <p>One code links your devices: each child's tag, age and progress, and the family treats,
+         are kept online, so they can carry on anywhere and you can look in from your phone.</p>
+      <div class="row">
+        <button class="primary" id="family-make">Make a family code</button>
+      </div>
+      <label for="family-input">Made a code on another device?</label>
+      <div class="row">
+        <input id="family-input" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        <button id="family-join">Use this code</button>
+      </div>
+      ${
+        hasPlayers
+          ? '<p>Players on both devices are kept. If a child has a player on each, you can join the two into one afterwards.</p>'
+          : ''
+      }`;
+}
+
+function linkedHtml(code: string, syncedAt: number | null): string {
+  const page = new URL('progress.html', document.baseURI);
+  return `
+      <p class="code" id="family-code">${formatCode(code)}</p>
+      <p>Type this code on another device to play there too. Anyone who has it can see,
+         change and delete this progress, so keep it in the family.</p>
+      <p>See how they are doing from any phone:
+         <a href="${escapeHtml(page.href)}" target="_blank" rel="noopener">${escapeHtml(page.host + page.pathname)}</a></p>
+      <p>${syncedAt ? `Last synced ${whenText(syncedAt)}.` : 'Not synced yet. It will try again when a child plays.'}</p>
+      <div class="row">
+        <button id="family-delete">Delete the online copy</button>
+      </div>`;
+}
+
+const FAMILY_WORDS: Record<LinkResult, string> = {
+  ok: 'This device is linked.',
+  'bad-code': 'A family code has 8 letters and numbers, like ABCD-EFGH. Check it and try again.',
+  unknown: 'No family has that code. Check it and try again.',
+  unreachable: 'We could not get through. Check the internet connection and try again.',
+};
+
+const DELETE_WORDS: Record<DeleteResult, string> = {
+  ok: 'The online copy is deleted and this device is no longer linked. All progress is still on this device.',
+  unreachable: 'We could not get through, so nothing was deleted. Check the internet connection and try again.',
+  unsure: 'The connection was lost, so the online copy may still be there. Please try again in a moment.',
+};
+
+/** The buttons of the "Family code" section: "make" and "join" without a code, "delete" with one. */
+function wireFamily(close: () => void, msg: HTMLElement): void {
+  const root = el();
+  /** Does one thing at a time with the sync service, and says how it went. */
+  const ask = async <R extends string>(work: () => Promise<R>, words: Record<R, string>, buttons: HTMLButtonElement[]) => {
+    if (buttons[0].disabled) return;
+    for (const b of buttons) b.disabled = true;
+    msg.classList.remove('err');
+    msg.textContent = 'One moment...';
+    const result = await work();
+    // Closed while waiting: another screen owns the overlay now.
+    if (!msg.isConnected) return;
+    if (result === 'ok') {
+      void render(close, words[result]);
+      return;
+    }
+    for (const b of buttons) b.disabled = false;
+    msg.classList.add('err');
+    msg.textContent = words[result];
+  };
+
+  const remove = root.querySelector<HTMLButtonElement>('#family-delete');
+  remove?.addEventListener('click', async () => {
+    const sure = await confirmBox({
+      title: 'Delete the online copy?',
+      text: [
+        "This deletes every child's progress stored online. It can never be recovered.",
+        'Each device keeps its own progress. Your other devices stop syncing.',
+      ],
+      yes: 'Delete for ever',
+      no: 'Keep it',
+    });
+    if (sure) await ask(deleteOnlineCopy, DELETE_WORDS, [remove]);
+  });
+
+  const make = root.querySelector<HTMLButtonElement>('#family-make');
+  const join = root.querySelector<HTMLButtonElement>('#family-join');
+  const input = root.querySelector<HTMLInputElement>('#family-input');
+  if (!make || !join || !input) return;
+
+  const link = (work: () => Promise<LinkResult>) => void ask(work, FAMILY_WORDS, [make, join]);
+  make.addEventListener('click', () => link(makeFamilyCode));
+  join.addEventListener('click', () => link(() => joinFamily(input.value)));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') join.click();
+  });
 }

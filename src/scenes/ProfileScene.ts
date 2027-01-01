@@ -71,6 +71,8 @@ export class ProfileScene extends Phaser.Scene {
   }
 
   private async newPlayer(canCancel: boolean): Promise<void> {
+    // As with the parent page on the hub: taps on the form must not reach the cards under it.
+    this.input.enabled = false;
     const made = await openProfileForm(canCancel);
     if (made) {
       setActive(made);
