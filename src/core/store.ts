@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { mergeFamily } from './merge';
-import type { SyncResponse, WireStars } from './syncContract';
+import type { SyncResponse, WireStars, WireTreats } from './syncContract';
 
 /**
  * Local-first storage. Everything lives in IndexedDB on the device.
@@ -47,6 +47,9 @@ interface KV {
 
 /** kv key of the family code. It opens the family's progress, so treat it like a password. */
 export const FAMILY_CODE = 'familyCode';
+/** kv keys of the family treats and of the time a parent last changed them. */
+export const TREATS = 'treats';
+export const TREATS_AT = 'treatsAt';
 const STARS_PREFIX = 'stars.';
 
 /** 128 random bits. Not crypto.randomUUID: that is missing when an iPad opens the dev server over plain http. */
@@ -107,8 +110,12 @@ class Store {
     }
   }
 
-  /** Runs the work as one transaction, so all of it lands or none of it. */
-  private async atomic<T>(work: () => Promise<T>): Promise<T> {
+  /**
+   * Runs the work as one transaction: all of it lands or none of it, and nothing
+   * else writes in between. The in-memory copy has no such guarantee, and only
+   * lasts for the session.
+   */
+  async atomic<T>(work: () => Promise<T>): Promise<T> {
     await this.ready;
     const db = this.db;
     return db ? db.transaction('rw', db.attempts, db.skills, db.kv, work) : work();
@@ -183,13 +190,25 @@ class Store {
     for (const a of this.memAttempts) if (sent.has(a.uid)) a.synced = 1;
   }
 
-  /** Every player with their stars and skills: what devices share, apart from the attempts. */
+  private async treatsRecord(): Promise<WireTreats | null> {
+    const items = await this.get<WireTreats['items']>(TREATS, {});
+    // Treats written before sync existed have no time. 1 loses to any real write, but not to nothing at all.
+    const updatedAt = await this.get(TREATS_AT, Object.keys(items).length > 0 ? 1 : 0);
+    return updatedAt > 0 ? { items, updatedAt } : null;
+  }
+
+  /** Every player with their stars and skills, and the treats: what devices share, apart from the attempts. */
   async familyState(): Promise<SyncResponse> {
     const stars: WireStars = {};
     for (const { key, value } of await this.allKv()) {
       if (key.startsWith(STARS_PREFIX)) stars[key.slice(STARS_PREFIX.length)] = value as WireStars[string];
     }
-    return { profiles: await this.get('profiles', []), stars, skills: await this.allSkills() };
+    return {
+      profiles: await this.get('profiles', []),
+      stars,
+      skills: await this.allSkills(),
+      treats: await this.treatsRecord(),
+    };
   }
 
   /**
@@ -205,6 +224,10 @@ class Store {
       await this.set('profiles', merged.profiles);
       for (const [childId, levels] of Object.entries(merged.stars)) await this.set(STARS_PREFIX + childId, levels);
       for (const s of merged.skills) await this.putSkill(s);
+      if (merged.treats) {
+        await this.set(TREATS, merged.treats.items);
+        await this.set(TREATS_AT, merged.treats.updatedAt);
+      }
       return true;
     });
   }

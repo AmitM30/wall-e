@@ -219,8 +219,8 @@ async function render(close: () => void, familyNews = ''): Promise<void> {
 
 function unlinkedHtml(hasPlayers: boolean): string {
   return `
-      <p>One code links your devices: each child's tag, age and progress are kept online,
-         so they can carry on anywhere and you can look in from your phone.</p>
+      <p>One code links your devices: each child's tag, age and progress, and the family treats,
+         are kept online, so they can carry on anywhere and you can look in from your phone.</p>
       <div class="row">
         <button class="primary" id="family-make">Make a family code</button>
       </div>

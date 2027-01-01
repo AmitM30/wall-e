@@ -1,9 +1,11 @@
 import {
+  cleanTreat,
   MAX_ATTEMPTS_PER_SYNC,
   type SyncRequest,
   type WireAttempt,
   type WireProfile,
   type WireSkill,
+  type WireTreats,
 } from '../../src/core/syncContract';
 
 /**
@@ -16,6 +18,7 @@ import {
 const MAX_PROFILES = 50;
 const MAX_STARS = 2000;
 const MAX_SKILLS = 1000;
+const MAX_TREATS = 50;
 
 const SKILL_STATES = ['new', 'practising', 'mastered'] as const;
 
@@ -35,6 +38,7 @@ export function cleanSyncRequest(body: Record<string, unknown>): CleanSync {
     profiles: cleanList(body.profiles, MAX_PROFILES, cleanProfile),
     stars: cleanStars(body.stars),
     skills: cleanList(body.skills, MAX_SKILLS, cleanSkill),
+    treats: cleanTreats(body.treats),
     attempts: cleanList(body.attempts, MAX_ATTEMPTS_PER_SYNC, cleanAttempt),
   };
 }
@@ -124,6 +128,21 @@ function cleanSkill(raw: Raw): WireSkill | null {
 function cleanRecent(recent: unknown): number[] | null {
   const ok = Array.isArray(recent) && recent.length <= 10 && recent.every((r) => r === 0 || r === 1);
   return ok ? recent : null;
+}
+
+/** null for a record that makes no sense, and for a game from before treats, which sends none. */
+function cleanTreats(raw: unknown): WireTreats | null {
+  if (!isObject(raw) || !isObject(raw.items)) return null;
+  const updatedAt = time(raw.updatedAt);
+  if (updatedAt === null) return null;
+  const items: [string, WireTreats['items'][string]][] = [];
+  for (const [building, treat] of Object.entries(raw.items).slice(0, MAX_TREATS)) {
+    if (!isObject(treat) || key(building) === null) continue;
+    const text = typeof treat.text === 'string' ? cleanTreat(treat.text) : '';
+    if (text && typeof treat.given === 'boolean') items.push([building, { text, given: treat.given }]);
+  }
+  // fromEntries, not assignment: a key of "__proto__" must stay plain data.
+  return { items: Object.fromEntries(items), updatedAt };
 }
 
 function cleanAttempt(raw: Raw): WireAttempt | null {

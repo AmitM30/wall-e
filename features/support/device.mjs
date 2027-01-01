@@ -201,6 +201,21 @@ export class Device {
     });
   }
 
+  /** On the parent page: writes a building's treat and moves on, which is what saves it. */
+  async writeTreat(building, text) {
+    await this.page.type(`input.treat[aria-label="Treat for ${building}"]`, text);
+    await this.page.keyboard.press('Tab');
+    await eventually(async () => assert.deepEqual(await this.treatFor(building), { text, state: 'wrapped' }));
+  }
+
+  /** On the parent page: a building's treat and where it stands. */
+  treatFor(building) {
+    return this.page.$eval(`input.treat[aria-label="Treat for ${building}"]`, (input) => ({
+      text: input.value,
+      state: input.closest('tr').lastElementChild.textContent.trim(),
+    }));
+  }
+
   closeParentPage() {
     return this.page.click('#back');
   }

@@ -162,6 +162,24 @@ Then('the {word} is not linked', async function (name) {
   assert.equal((await askProgress(this.service, this.code)).status, 404);
 });
 
+// ---- Family treats
+
+When(/^a parent writes the treat "(.+)" for the (.+) on the (\w+)$/, async function (treat, building, name) {
+  const device = await this.device(name);
+  await device.openParentPage();
+  await device.writeTreat(building, treat);
+  await device.closeParentPage();
+  await device.hub();
+});
+
+Then(/^the parent page on the (\w+) shows the treat "(.+)" for the (.+)$/, async function (name, treat, building) {
+  const device = await this.device(name);
+  // The hub is drawn before its sync has answered, and the parent page shows what was there when it opened.
+  await device.page.waitForNetworkIdle({ idleTime: 300 });
+  await device.openParentPage();
+  assert.deepEqual(await device.treatFor(building), { text: treat, state: 'wrapped' });
+});
+
 // ---- Playing
 
 async function landsMission1(tag, name) {

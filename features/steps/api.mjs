@@ -94,6 +94,14 @@ async function syncSkill(device, skillId, tag, state, lastSeen) {
 Given('the {word} has synced {string} for {string} as {string}, last seen at {int}', syncSkill);
 When('the {word} syncs {string} for {string} as {string}, last seen at {int}', syncSkill);
 
+async function syncTreat(device, text, building, updatedAt) {
+  this.told[device] = await sync(this.code, {
+    treats: { items: { [building]: { text, given: false } }, updatedAt },
+  });
+}
+Given('the {word} has synced the treat {string} for {string}, written at {int}', syncTreat);
+When('the {word} syncs the treat {string} for {string}, written at {int}', syncTreat);
+
 Given('the {word} has synced an attempt by {string}', async function (device, tag) {
   this.attempt = attempt(tag);
   this.told[device] = await sync(this.code, { attempts: [this.attempt] });
@@ -131,6 +139,10 @@ Then('the {word} is told {string} for {string} is {string}', function (device, s
   assert.equal(skillOf(this.told[device], tag, skillId).state, state);
 });
 
+Then('the {word} is told the treat for {string} is {string}', function (device, building, text) {
+  assert.deepEqual(this.told[device].treats.items, { [building]: { text, given: false } });
+});
+
 Then('the {word} is told about the players {string} and {string}', async function (device, first, second) {
   this.told[device] = await sync(this.code, {});
   assert.deepEqual(tags(this.told[device]), [first, second]);
@@ -146,6 +158,10 @@ Then('the family has {string} for {string} as {string}', async function (skillId
   // Read whole: a merge that moved only some of the columns would be a bug too.
   const { lastSeen, ...found } = skillOf(await progress(this.code), tag, skillId);
   assert.deepEqual({ lastSeen, ...found }, skill(tag, skillId, state, lastSeen));
+});
+
+Then("the family's treat for {string} is {string}", async function (building, text) {
+  assert.deepEqual((await progress(this.code)).treats.items, { [building]: { text, given: false } });
 });
 
 Then('the family has {int} attempt(s)', async function (count) {

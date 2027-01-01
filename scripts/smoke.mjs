@@ -213,6 +213,8 @@ try {
   await page.click('#back');
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(900);
+  const running = await page.evaluate(() => window.__wallE.game.scene.getScenes(true).map((s) => s.scene.key));
+  check(running.join() === 'Hub', `taps on the parent page do not start a game under it (running: ${running})`);
   await page.screenshot({ path: `${SHOTS}/17-hub-gift-wrapped.png` });
   await page.evaluate(async () => {
     const st = window.__wallE.store;

@@ -1,6 +1,6 @@
 /**
  * What travels between the game and the sync Worker. Both sides import this
- * file, so it stays pure: types, limits and the family code, nothing else.
+ * file, so it stays pure: types, limits and the rules for what people type.
  *
  * Every request carries the family code as "Authorization: Bearer <code>".
  */
@@ -41,11 +41,22 @@ export interface WireAttempt {
   ts: number;
 }
 
+/**
+ * The family's treats, one per Moon Base building, as one record: the newest
+ * write wins whole. No items is a real state too, a parent who cleared them all.
+ */
+export interface WireTreats {
+  items: Record<string, { text: string; given: boolean }>;
+  updatedAt: number;
+}
+
 /** POST /v1/sync. An unknown family code starts a new family. */
 export interface SyncRequest {
   profiles: WireProfile[];
   stars: WireStars;
   skills: WireSkill[];
+  /** null if this device never had any, which changes nothing for the family. */
+  treats: WireTreats | null;
   /** Only the attempts this device has not sent before. */
   attempts: WireAttempt[];
 }
@@ -55,6 +66,7 @@ export interface SyncResponse {
   profiles: WireProfile[];
   stars: WireStars;
   skills: WireSkill[];
+  treats: WireTreats | null;
 }
 
 /** GET /v1/progress. 404 when the family code is unknown. */
@@ -67,6 +79,13 @@ export const MAX_BODY_BYTES = 256 * 1024;
 /** Keeps a full request well under MAX_BODY_BYTES; the rest goes in the next one. */
 export const MAX_ATTEMPTS_PER_SYNC = 500;
 export const PROGRESS_DAYS = 30;
+
+export const TREAT_MAX = 40;
+
+/** The one rule for a treat's text, for the parent page and the service alike. */
+export function cleanTreat(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim().slice(0, TREAT_MAX);
+}
 
 /** No 0/O, 1/I/L: a parent reads this code off one screen and types it on another. */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

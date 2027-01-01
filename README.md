@@ -88,7 +88,8 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 
 - The device's own copy is the one the games use. Sync runs when the hub opens and
   after each level, never blocks play, and sends what it missed next time.
-- The service keeps each child's tag, age, character, stars, skills and attempts.
+- The service keeps each child's tag, age, character, stars, skills and attempts,
+  and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.
 - Anything served from `localhost` uses a local service on port 8797, never real data.
 - `npm run worker:deploy` applies new migrations and deploys. It needs

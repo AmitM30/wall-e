@@ -4,6 +4,7 @@ import {
   type SyncResponse,
   type WireProfile,
   type WireSkill,
+  type WireTreats,
 } from '../../src/core/syncContract';
 import type { CleanSync } from './validate';
 
@@ -42,6 +43,14 @@ const MERGE_SKILLS = `
     review_step = excluded.review_step, state = excluded.state, recent = excluded.recent
   WHERE excluded.last_seen > skills.last_seen`;
 
+/** One record per family, and the newest write wins whole. */
+const MERGE_TREATS = `
+  INSERT INTO treats (family_id, treats, updated_at)
+  SELECT ?1, value -> 'items', value ->> 'updatedAt'
+  FROM json_each(?2) WHERE true
+  ON CONFLICT DO UPDATE SET treats = excluded.treats, updated_at = excluded.updated_at
+  WHERE excluded.updated_at > treats.updated_at`;
+
 /** An attempt never changes, so a resend is simply ignored. */
 const ADD_ATTEMPTS = `
   INSERT INTO attempts (family_id, uid, child_id, skill_id, item_key, correct, first_try, response_ms, game_id, ts)
@@ -58,10 +67,11 @@ export async function mergeFamily(db: D1Database, familyId: string, sync: CleanS
     merge(MERGE_PROFILES, sync.profiles),
     merge(MERGE_STARS, sync.stars),
     merge(MERGE_SKILLS, sync.skills),
+    merge(MERGE_TREATS, sync.treats ? [sync.treats] : []),
     merge(ADD_ATTEMPTS, sync.attempts),
     ...selectState(db, familyId),
   ]);
-  return toState(results.slice(-3));
+  return toState(results.slice(-4));
 }
 
 /** Everything the progress page shows, or null if no device ever synced this family. */
@@ -89,11 +99,13 @@ function selectState(db: D1Database, familyId: string): D1PreparedStatement[] {
     `SELECT child_id AS childId, skill_id AS skillId, theta, attempts, last_seen AS lastSeen,
        next_review AS nextReview, review_step AS reviewStep, state, recent
      FROM skills WHERE family_id = ?1`,
+    'SELECT treats, updated_at AS updatedAt FROM treats WHERE family_id = ?1',
   ].map((sql) => db.prepare(sql).bind(familyId));
 }
 
-/** Reads back the three results of selectState, in its order. */
-function toState([profiles, stars, skills]: D1Result[]): SyncResponse {
+/** Reads back the four results of selectState, in its order. */
+function toState([profiles, stars, skills, treats]: D1Result[]): SyncResponse {
+  const [written] = treats.results as { treats: string; updatedAt: number }[];
   return {
     profiles: profiles.results as WireProfile[],
     // fromEntries, not assignment: a child id of "__proto__" must stay plain data.
@@ -104,5 +116,8 @@ function toState([profiles, stars, skills]: D1Result[]): SyncResponse {
       ...r,
       recent: JSON.parse(r.recent) as number[],
     })),
+    treats: written
+      ? { items: JSON.parse(written.treats) as WireTreats['items'], updatedAt: written.updatedAt }
+      : null,
   };
 }

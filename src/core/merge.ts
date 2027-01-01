@@ -2,8 +2,8 @@ import type { SyncResponse, WireProfile, WireSkill } from './syncContract';
 
 /**
  * Folds the family's state from the sync service into what this device has.
- * It adds and raises, never replaces: a child may have earned something here
- * while the request was on its way. Pure: no storage, no clock.
+ * What a child earned is added and raised, never replaced: they may have earned
+ * something here while the request was on its way. Pure: no storage, no clock.
  */
 export function mergeFamily(
   local: SyncResponse,
@@ -37,5 +37,12 @@ export function mergeFamily(
     changed = true;
   }
 
-  return { merged: { profiles: [...profiles.values()], stars, skills: [...skills.values()] }, changed };
+  // The treats are one record that parents write, so the newest write wins whole.
+  let treats = local.treats;
+  if (server.treats && server.treats.updatedAt > (treats?.updatedAt ?? 0)) {
+    treats = server.treats;
+    changed = true;
+  }
+
+  return { merged: { profiles: [...profiles.values()], stars, skills: [...skills.values()], treats }, changed };
 }

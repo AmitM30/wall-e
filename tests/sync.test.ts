@@ -4,19 +4,26 @@ import { addProfile, listProfiles, loadActive, setActive } from '../src/core/pro
 import { awardStars, getStars } from '../src/core/stars';
 import { FAMILY_CODE, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
 import { familyCode, fetchProgress, joinFamily, lastSyncAt, makeFamilyCode, randomCode, syncNow } from '../src/core/sync';
+import { getTreats, setTreat } from '../src/core/treats';
 import {
   CODE_ALPHABET,
   isFamilyCode,
   type SyncRequest,
   type SyncResponse,
   type WireProfile,
+  type WireTreats,
 } from '../src/core/syncContract';
 
 const CODE = 'ABCDEFGH';
-const EMPTY: SyncResponse = { profiles: [], stars: {}, skills: [] };
+const EMPTY: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 
 const comet: WireProfile = { id: 'p1', tag: 'Comet', age: 5, avatar: 2, createdAt: 1 };
 const orbit: WireProfile = { id: 'p2', tag: 'Orbit', age: 11, avatar: 1, createdAt: 2 };
+
+const treats = (text: string, updatedAt: number): WireTreats => ({
+  items: { 'rocket-pad': { text, given: false } },
+  updatedAt,
+});
 
 const skill = (over: Partial<SkillState> = {}): SkillState => ({
   childId: 'p1',
@@ -66,7 +73,7 @@ function fakeService(answer: (call: Call, n: number) => Response | Promise<Respo
 }
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status });
-const echo = (call: Call) => reply({ profiles: call.body.profiles, stars: call.body.stars, skills: call.body.skills });
+const echo = ({ body: { attempts, ...state } }: Call) => reply(state);
 const unsynced = async () => (await store.allAttempts()).filter((a) => a.synced === 0).length;
 
 beforeEach(async () => {
@@ -112,16 +119,36 @@ describe('merging the family into this device', () => {
   });
 
   it('reports no change when the server only repeats what is here, in any field order', () => {
-    const local = { profiles: [comet], stars: { p1: { a: 2 } }, skills: [skill()] };
+    const local = { profiles: [comet], stars: { p1: { a: 2 } }, skills: [skill()], treats: treats('pizza', 5) };
     const { createdAt, avatar, age, tag, id } = comet;
-    const server = { profiles: [{ createdAt, avatar, age, tag, id }], stars: { p1: { a: 2, b: 0 } }, skills: [skill()] };
+    const server = {
+      profiles: [{ createdAt, avatar, age, tag, id }],
+      stars: { p1: { a: 2, b: 0 } },
+      skills: [skill()],
+      treats: treats('pizza', 5),
+    };
     expect(mergeFamily(local, server)).toEqual({ merged: local, changed: false });
   });
 
+  it('takes the treats only when the server has a strictly newer write, and then whole', () => {
+    const mine = treats('pizza', 1000);
+    const take = (server: WireTreats | null, local: WireTreats | null = mine) => {
+      const { merged, changed } = mergeFamily({ ...EMPTY, treats: local }, { ...EMPTY, treats: server });
+      return { treats: merged.treats, changed };
+    };
+    expect(take(treats('movie', 999))).toEqual({ treats: mine, changed: false });
+    expect(take(treats('movie', 1000))).toEqual({ treats: mine, changed: false });
+    expect(take(treats('movie', 1001))).toEqual({ treats: treats('movie', 1001), changed: true });
+    // A parent who cleared them all wrote that too.
+    expect(take({ items: {}, updatedAt: 1001 })).toEqual({ treats: { items: {}, updatedAt: 1001 }, changed: true });
+    expect(take(null)).toEqual({ treats: mine, changed: false });
+    expect(take(treats('movie', 1), null)).toEqual({ treats: treats('movie', 1), changed: true });
+  });
+
   it('does not touch its inputs', () => {
-    const local = { profiles: [comet], stars: { p1: { a: 1 } }, skills: [] };
+    const local = { ...EMPTY, profiles: [comet], stars: { p1: { a: 1 } } };
     mergeFamily(local, { ...EMPTY, profiles: [orbit], stars: { p1: { a: 3 } } });
-    expect(local).toEqual({ profiles: [comet], stars: { p1: { a: 1 } }, skills: [] });
+    expect(local).toEqual({ ...EMPTY, profiles: [comet], stars: { p1: { a: 1 } } });
   });
 });
 
@@ -201,6 +228,35 @@ describe('sync', () => {
     expect(await listProfiles()).toEqual([orbit]);
     expect(await getStars('p2')).toEqual({ 'lander:1': 3 });
     expect(await syncNow()).toBe(false);
+  });
+
+  it('sends the treats, and brings in a newer write from another device', async () => {
+    const calls = fakeService((call, n) => (n === 1 ? echo(call) : reply({ ...EMPTY, treats: treats('movie', 9e15) })));
+    await store.set(FAMILY_CODE, CODE);
+    await setTreat('rocket-pad', 'pizza');
+    expect(await syncNow()).toBe(false);
+    expect(calls[0].body.treats).toEqual(treats('pizza', expect.any(Number)));
+    expect(await syncNow()).toBe(true);
+    expect(await getTreats()).toEqual(treats('movie', 0).items);
+    expect((await store.familyState()).treats).toEqual(treats('movie', 9e15));
+  });
+
+  it('does not undo a treat written here while an older one was on its way', async () => {
+    await store.set(FAMILY_CODE, CODE);
+    fakeService(async () => {
+      await setTreat('rocket-pad', 'pizza');
+      return reply({ ...EMPTY, treats: treats('movie', 1000) });
+    });
+    await syncNow();
+    expect(await getTreats()).toEqual(treats('pizza', 0).items);
+  });
+
+  it('works with a service from before treats, which does not mention them', async () => {
+    fakeService(() => reply({ profiles: [orbit], stars: {}, skills: [] }));
+    await store.set(FAMILY_CODE, CODE);
+    await setTreat('rocket-pad', 'pizza');
+    expect(await syncNow()).toBe(true);
+    expect(await getTreats()).toEqual(treats('pizza', 0).items);
   });
 
   it.each([

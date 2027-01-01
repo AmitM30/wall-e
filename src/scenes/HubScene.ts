@@ -86,6 +86,8 @@ export class HubScene extends Phaser.Scene {
     }
     const changed = await syncNow();
     if (!changed || visit !== this.visit || !this.scene.isActive()) return;
+    // The parent page is open on top: closing it redraws the hub anyway.
+    if (!this.input.enabled) return;
     // On the scene's own clock, so a game tapped in this very frame wins.
     this.time.delayedCall(0, () => {
       this.redrawing = true;
@@ -314,6 +316,11 @@ export class HubScene extends Phaser.Scene {
     const c = this.add.container(W - 44, 44, [g]);
     c.setSize(56, 56);
     c.setInteractive({ useHandCursor: true });
-    c.on('pointerup', () => openParent(() => this.scene.restart()));
+    c.on('pointerup', () => {
+      // Phaser hears taps anywhere on the page, so without this the tiles under
+      // the parent page would answer too. Restarting turns input back on.
+      this.input.enabled = false;
+      openParent(() => this.scene.restart());
+    });
   }
 }
