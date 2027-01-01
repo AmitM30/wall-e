@@ -3,6 +3,7 @@ import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/
 import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
+import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
 import { MAKE10_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
 import { MISSIONS } from '../src/games/lander/missions';
 import { GENTLE_SPEED, autopilot, starsForFlight } from '../src/games/lander/physics';
@@ -80,16 +81,39 @@ describe('stars and rank', () => {
   });
 
   it('opens Moon Base buildings as the family total crosses each threshold', () => {
-    expect(buildingsOpened(0, 1)).toEqual([]);
-    expect(buildingsOpened(1, 2)).toEqual(['Rocket pad']);
-    expect(buildingsOpened(5, 12)).toEqual(['Fuel depot', 'Landing dock']);
+    expect(buildingsOpened(0, 7)).toEqual([]);
+    expect(buildingsOpened(7, 8)).toEqual(['Rocket pad']);
+    expect(buildingsOpened(10, 26)).toEqual(['Fuel depot', 'Landing dock']);
     expect(nextBuildingAt(0)).toBe(BUILDINGS[0].stars);
     expect(nextBuildingAt(10_000)).toBeNull();
   });
 
-  it('every building can be earned with the levels that exist', () => {
+  it('buildings get steadily harder, and the first takes more than one good level', () => {
+    for (let i = 1; i < BUILDINGS.length; i++) expect(BUILDINGS[i].stars).toBeGreaterThan(BUILDINGS[i - 1].stars);
+    expect(BUILDINGS[0].stars).toBeGreaterThan(3);
+  });
+
+  it('two children can reach every building with the levels that exist', () => {
     const maxPerChild = CATALOG.reduce((sum, g) => sum + g.levels.length * 3, 0);
-    expect(BUILDINGS[BUILDINGS.length - 1].stars).toBeLessThanOrEqual(maxPerChild);
+    expect(BUILDINGS[BUILDINGS.length - 1].stars).toBeLessThanOrEqual(maxPerChild * 2);
+  });
+});
+
+describe('family treats', () => {
+  it('tidies treat text and caps its length', () => {
+    expect(cleanTreat('  pizza    night  ')).toBe('pizza night');
+    expect(cleanTreat('x'.repeat(200))).toHaveLength(TREAT_MAX);
+    expect(cleanTreat('   ')).toBe('');
+  });
+
+  it('stays wrapped until the family earns the building, then waits to be given', () => {
+    const treat = { text: 'pizza night', given: false };
+    expect(treatState(undefined, 8, 50)).toBe('none');
+    expect(treatState({ text: '', given: false }, 8, 50)).toBe('none');
+    expect(treatState(treat, 8, 7)).toBe('wrapped');
+    expect(treatState(treat, 8, 8)).toBe('ready');
+    expect(treatState({ ...treat, given: true }, 8, 8)).toBe('given');
+    expect(treatState({ ...treat, given: true }, 8, 2)).toBe('wrapped');
   });
 });
 

@@ -188,6 +188,34 @@ try {
   const parentText = await page.$eval('#parent', (e) => e.textContent);
   check(parentText.includes('Comet') && parentText.includes('Orbit'), 'the parent page lists both players');
 
+  // ---- Family treats: a parent writes one, it stays wrapped, then the family earns it
+  await page.type('input.treat[data-id="rocket-pad"]', 'Pizza night');
+  await page.keyboard.press('Tab');
+  await waitFor(
+    `document.querySelector('input.treat[data-id="rocket-pad"]').closest('tr').lastElementChild.textContent.trim() === 'wrapped'`,
+    'the parent page shows the new treat as wrapped',
+    5000,
+  );
+  const saved = await page.evaluate(() => window.__wallE.store.get('treats', {}));
+  check(saved['rocket-pad'] && saved['rocket-pad'].text === 'Pizza night', 'a treat written on the parent page is saved');
+  await page.screenshot({ path: `${SHOTS}/15-parent-treats.png`, fullPage: true });
+  await page.click('#back');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+  await sleep(900);
+  await page.screenshot({ path: `${SHOTS}/16-hub-gift-wrapped.png` });
+  await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const p = (await st.get('profiles', [])).find((k) => k.tag === 'Orbit');
+    await st.set('stars.' + p.id, { 'lander:1': 3, 'lander:2': 3, 'lander:3': 2 });
+    window.__wallE.game.scene.start('Hub');
+  });
+  await sleep(1500);
+  await page.mouse.click(171, 494);
+  await sleep(500);
+  await page.screenshot({ path: `${SHOTS}/17-hub-gift-open.png` });
+  await page.mouse.click(512, 522);
+  await sleep(300);
+
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');
 } catch (e) {

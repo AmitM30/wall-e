@@ -102,6 +102,20 @@ body {
   font-weight: 600;
 }
 
+#parent input.treat {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  font-size: 17px;
+  padding: 10px 12px;
+}
+
+#parent button.give {
+  font-size: 15px;
+  padding: 8px 12px;
+  margin: 0;
+}
+
 #parent .row {
   display: flex;
   flex-wrap: wrap;

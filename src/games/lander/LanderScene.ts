@@ -3,7 +3,8 @@ import { gameById, isLevelOpen } from '../../core/catalog';
 import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { getTreats } from '../../core/treats';
 import { C, H, HEX, W, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
 import { hush } from '../../core/voice';
 import { fracText, nearestFraction, pct } from './fractions';
@@ -451,8 +452,12 @@ export class LanderScene extends Phaser.Scene {
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);
     const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
+    if (opened.length > 0) {
+      const id = buildingByName(opened[0])?.id;
+      const treat = id ? (await getTreats())[id]?.text : undefined;
+      return treat ? `New in the Moon Base: ${opened[0]}. A family treat is waiting!` : `New in the Moon Base: ${opened[0]}`;
+    }
     if (after.index > before.index) return `New rank: ${after.name}`;
-    if (opened.length > 0) return `New in the Moon Base: ${opened[0]}`;
     return null;
   }
 

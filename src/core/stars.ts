@@ -72,13 +72,17 @@ export function rankFor(total: number): Rank {
   };
 }
 
-/** Moon Base buildings, each opened by the family's combined stars. */
+/**
+ * Moon Base buildings, each opened by the family's combined stars.
+ * The steps are steep on purpose: a building can carry a family treat, and a
+ * treat should take real progress. Later ones wait for levels still to come.
+ */
 export const BUILDINGS = [
-  { id: 'rocket-pad', name: 'Rocket pad', stars: 2 },
-  { id: 'fuel-depot', name: 'Fuel depot', stars: 6 },
-  { id: 'landing-dock', name: 'Landing dock', stars: 12 },
-  { id: 'mars-hangar', name: 'Mars hangar', stars: 20 },
-  { id: 'cargo-bay', name: 'Cargo bay', stars: 30 },
+  { id: 'rocket-pad', name: 'Rocket pad', stars: 8 },
+  { id: 'fuel-depot', name: 'Fuel depot', stars: 16 },
+  { id: 'landing-dock', name: 'Landing dock', stars: 26 },
+  { id: 'mars-hangar', name: 'Mars hangar', stars: 38 },
+  { id: 'cargo-bay', name: 'Cargo bay', stars: 52 },
 ];
 
 export async function familyStars(): Promise<number> {
@@ -90,6 +94,10 @@ export async function familyStars(): Promise<number> {
 /** Names of buildings opened when the family total moves from `before` to `after`. */
 export function buildingsOpened(before: number, after: number): string[] {
   return BUILDINGS.filter((b) => before < b.stars && after >= b.stars).map((b) => b.name);
+}
+
+export function buildingByName(name: string): (typeof BUILDINGS)[number] | undefined {
+  return BUILDINGS.find((b) => b.name === name);
 }
 
 export function nextBuildingAt(total: number): number | null {
