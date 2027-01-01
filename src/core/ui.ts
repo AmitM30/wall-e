@@ -190,11 +190,3 @@ export function starRow(
   for (let i = 0; i < 3; i++) drawStar(g, x + (i - 1) * r * 2.4, y, r, i < count);
   return g;
 }
-
-/** Player avatar: a space helmet in the player's colour. */
-export function drawAvatar(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number): void {
-  g.fillStyle(color, 1).fillCircle(x, y, r);
-  g.lineStyle(Math.max(2, r / 10), 0xffffff, 0.9).strokeCircle(x, y, r);
-  g.fillStyle(C.skyDeep, 1).fillRoundedRect(x - r * 0.62, y - r * 0.42, r * 1.24, r * 0.8, r * 0.3);
-  g.fillStyle(0xffffff, 0.55).fillRoundedRect(x - r * 0.48, y - r * 0.32, r * 0.36, r * 0.16, r * 0.08);
-}

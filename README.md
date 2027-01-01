@@ -11,7 +11,7 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
-| Player | A tag, an age and an avatar colour, picked on "Who is playing?" | Made once per child; no password, no email |
+| Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child; no password, no email |
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
@@ -47,7 +47,8 @@ src/
     progress.ts           mastery gate, spaced review, attempt recording
     skills.ts             skill graph
     catalog.ts            every game and its levels: add a level here
-    profiles.ts           players (tag, age, avatar)
+    profiles.ts           players (tag, age, character)
+    avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks and Moon Base thresholds
     store.ts              IndexedDB (Dexie), local-first, with export
     sfx.ts  voice.ts      synthesised sound, speech or recorded clips

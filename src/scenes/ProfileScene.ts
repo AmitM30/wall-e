@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
-import { AVATAR_COLORS, MAX_PROFILES, listProfiles, setActive, type Profile } from '../core/profiles';
+import { drawAvatar } from '../core/avatars';
+import { MAX_PROFILES, listProfiles, setActive, type Profile } from '../core/profiles';
 import { sfx, unlockAudio } from '../core/sfx';
 import { getStars, rankFor, totalStars } from '../core/stars';
-import { C, H, HEX, W, drawAvatar, starfield, txt } from '../core/ui';
+import { C, H, HEX, W, starfield, txt } from '../core/ui';
 import { openProfileForm } from '../parent/profileForm';
 
 /** "Who is playing?" The first screen, and the way to switch player. */
@@ -36,7 +37,7 @@ export class ProfileScene extends Phaser.Scene {
   private async card(p: Profile, x: number, y: number): Promise<void> {
     const total = totalStars(await getStars(p.id));
     const g = this.add.graphics();
-    drawAvatar(g, 0, 0, 68, AVATAR_COLORS[p.avatar]);
+    drawAvatar(g, 0, 0, 140, p.avatar);
     const c = this.add.container(x, y, [g]);
     c.setSize(150, 150);
     c.setInteractive({ useHandCursor: true });
@@ -56,7 +57,7 @@ export class ProfileScene extends Phaser.Scene {
 
   private addCard(x: number, y: number): void {
     const g = this.add.graphics();
-    g.lineStyle(4, C.panelEdge, 1).strokeCircle(0, 0, 68);
+    g.lineStyle(4, C.panelEdge, 1).strokeRoundedRect(-70, -70, 140, 140, 25);
     g.fillStyle(C.panelEdge, 1).fillRect(-26, -4, 52, 8);
     g.fillRect(-4, -26, 8, 52);
     const c = this.add.container(x, y, [g]);

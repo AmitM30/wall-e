@@ -50,9 +50,10 @@ try {
     console.log(`ok  ${label}`);
   };
 
-  const makePlayer = async (tag, age) => {
+  const makePlayer = async (tag, age, character) => {
     await page.waitForSelector('#tag');
     await page.type('#tag', tag);
+    await page.click(`.swatch[aria-label="${character}"]`);
     for (let a = 6; a < age; a++) await page.click('#plus');
     for (let a = 6; a > age; a--) await page.click('#minus');
     await page.click('#create');
@@ -73,7 +74,7 @@ try {
   await page.click('#create');
   check((await page.$eval('#err', (e) => e.textContent)).length > 0, 'an empty tag is refused with a message');
   await page.screenshot({ path: `${SHOTS}/1-new-player.png` });
-  await makePlayer('Comet', 5);
+  await makePlayer('Comet', 5, 'Dragon');
   await page.screenshot({ path: `${SHOTS}/2-hub-age-5.png` });
 
   // ---- Make-10: the age-5 player's first tile. One wrong stack, then a whole level.
@@ -129,7 +130,7 @@ try {
   await sleep(700);
   await page.screenshot({ path: `${SHOTS}/8-who-is-playing.png` });
   await page.mouse.click(612, 360);
-  await makePlayer('Orbit', 11);
+  await makePlayer('Orbit', 11, 'Robot');
   await page.screenshot({ path: `${SHOTS}/9-hub-age-11.png` });
   await page.mouse.click(282, 300);
   await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the first tile for age 11 is Lunar Lander');

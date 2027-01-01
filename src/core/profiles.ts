@@ -1,7 +1,8 @@
+import { AVATARS } from './avatars';
 import { store } from './store';
 
 /**
- * Player profiles. A profile is a tag, an age and an avatar colour: no
+ * Player profiles. A profile is a tag, an age and a character: no
  * password, no email, nothing personal. Progress hangs off the profile id.
  */
 
@@ -16,7 +17,6 @@ export interface Profile {
 export const MIN_AGE = 4;
 export const MAX_AGE = 14;
 export const MAX_PROFILES = 6;
-export const AVATAR_COLORS = [0x4fd1a5, 0xff7a59, 0x6cc3ff, 0xf2a93b, 0xc59bff, 0xff8fb8];
 
 const ACTIVE_KEY = 'wall-e.activeProfile';
 let active: Profile | null = null;
@@ -45,7 +45,7 @@ export async function addProfile(tag: string, age: number, avatar: number): Prom
     id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
     tag: cleanTag(tag),
     age: clampAge(age),
-    avatar: avatar % AVATAR_COLORS.length,
+    avatar: avatar % AVATARS.length,
     createdAt: Date.now(),
   };
   await store.set('profiles', [...profiles, profile]);

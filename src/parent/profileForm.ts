@@ -1,5 +1,5 @@
+import { AVATARS, avatarSvg } from '../core/avatars';
 import {
-  AVATAR_COLORS,
   MAX_AGE,
   MIN_AGE,
   addProfile,
@@ -15,8 +15,7 @@ import {
 export function openProfileForm(canCancel: boolean): Promise<Profile | null> {
   const root = document.getElementById('parent') as HTMLElement;
   let age = 6;
-  let avatar = Math.floor(Math.random() * AVATAR_COLORS.length);
-  const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+  let avatar = Math.floor(Math.random() * AVATARS.length);
 
   root.hidden = false;
   root.innerHTML = `
@@ -31,11 +30,11 @@ export function openProfileForm(canCancel: boolean): Promise<Profile | null> {
         <span class="age" id="age" aria-live="polite">${age}</span>
         <button class="step" id="plus" aria-label="Older">+</button>
       </div>
-      <label>Colour</label>
-      <div class="row" id="colors">
-        ${AVATAR_COLORS.map(
-          (c, i) =>
-            `<button class="swatch" data-i="${i}" style="background:${hex(c)}" aria-label="Colour ${i + 1}" aria-pressed="${i === avatar}"></button>`,
+      <label>Pick your character</label>
+      <div class="row" id="characters">
+        ${AVATARS.map(
+          (a, i) =>
+            `<button class="swatch" data-i="${i}" aria-label="${a.name}" aria-pressed="${i === avatar}">${avatarSvg(i, 64)}</button>`,
         ).join('')}
       </div>
       <p class="err" id="err" aria-live="polite"></p>
