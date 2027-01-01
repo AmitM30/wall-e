@@ -37,6 +37,35 @@ Feature: A child's progress follows them between devices
     And the hub reopens on the laptop
     Then the parent page on the laptop shows the treat "Pizza night" for the Rocket pad
 
+  Scenario: A child with a player on two devices becomes one player
+    Given "Comet", age 5, plays on the tablet with a family code
+    And "Comet", age 5, plays on the laptop
+    And "Comet" has landed mission 1 on the laptop
+    When a parent enters the family code on the laptop
+    Then the parent page on the laptop points out that "Comet" is there twice
+    When the parent says they are the same child, and confirms
+    Then the laptop has one "Comet", with the stars earned on the laptop
+    When the hub reopens on the tablet
+    Then the tablet has one "Comet", with the stars earned on the laptop
+
+  Scenario: A parent deletes the online copy
+    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    And "Orbit" has landed mission 1 on the tablet
+    When a parent chooses to delete the online copy on the tablet
+    Then a box warns that the online copy can never be recovered
+    When the parent confirms
+    Then the tablet is no longer linked, and still has the stars "Orbit" earned
+    And the progress page finds no family for that code
+    When the hub reopens on the laptop
+    Then the laptop is no longer linked, and still has the player "Orbit"
+
+  Scenario: A parent changes their mind about deleting
+    Given "Orbit", age 11, plays on the tablet with a family code
+    When a parent chooses to delete the online copy on the tablet
+    And the parent cancels
+    Then the tablet is still linked
+    And the family's online copy is still there
+
   Scenario: A mistyped family code is refused
     Given "Comet", age 5, plays on the tablet
     When a parent enters a code nobody has used on the tablet

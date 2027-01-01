@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
+import { joinedPlayers } from './join';
 import { mergeFamily } from './merge';
-import type { SyncResponse, WireStars, WireTreats } from './syncContract';
+import type { SyncResponse, WireProfile, WireStars, WireTreats } from './syncContract';
 
 /**
  * Local-first storage. Everything lives in IndexedDB on the device.
@@ -47,10 +48,13 @@ interface KV {
 
 /** kv key of the family code. It opens the family's progress, so treat it like a password. */
 export const FAMILY_CODE = 'familyCode';
+/** kv key of when everything here last reached the sync service. */
+export const LAST_SYNC = 'lastSync';
 /** kv keys of the family treats and of the time a parent last changed them. */
 export const TREATS = 'treats';
 export const TREATS_AT = 'treatsAt';
 const STARS_PREFIX = 'stars.';
+const NOTHING: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 
 /** 128 random bits. Not crypto.randomUUID: that is missing when an iPad opens the dev server over plain http. */
 function newUid(): string {
@@ -118,7 +122,8 @@ class Store {
   async atomic<T>(work: () => Promise<T>): Promise<T> {
     await this.ready;
     const db = this.db;
-    return db ? db.transaction('rw', db.attempts, db.skills, db.kv, work) : work();
+    // Dexie keeps the transaction open across awaits only for a function that is itself async.
+    return db ? db.transaction('rw', db.attempts, db.skills, db.kv, async () => work()) : work();
   }
 
   async addAttempt(a: NewAttempt): Promise<void> {
@@ -167,6 +172,12 @@ class Store {
     else this.memKv.set(key, value);
   }
 
+  private async remove(keys: string[]): Promise<void> {
+    await this.ready;
+    if (this.db) await this.db.kv.bulkDelete(keys);
+    else for (const key of keys) this.memKv.delete(key);
+  }
+
   private async allKv(): Promise<KV[]> {
     await this.ready;
     if (this.db) return this.db.kv.toArray();
@@ -203,8 +214,10 @@ class Store {
     for (const { key, value } of await this.allKv()) {
       if (key.startsWith(STARS_PREFIX)) stars[key.slice(STARS_PREFIX.length)] = value as WireStars[string];
     }
+    const profiles = await this.get<WireProfile[]>('profiles', []);
     return {
-      profiles: await this.get('profiles', []),
+      // Players made before joining existed have no mergedInto.
+      profiles: profiles.map((p) => ({ ...p, mergedInto: p.mergedInto ?? null })),
       stars,
       skills: await this.allSkills(),
       treats: await this.treatsRecord(),
@@ -217,10 +230,18 @@ class Store {
    * a parent may have erased everything while the request was on its way.
    */
   async mergeFromServer(code: string, server: SyncResponse): Promise<boolean> {
-    return this.atomic(async () => {
-      if ((await this.get(FAMILY_CODE, '')) !== code) return false;
-      const { merged, changed } = mergeFamily(await this.familyState(), server);
-      if (!changed) return false;
+    return this.atomic(async () => ((await this.get(FAMILY_CODE, '')) === code ? this.merge(server) : false));
+  }
+
+  /** Moves whatever is still under joined players to who they are now. Returns whether anything here changed. */
+  async foldJoined(): Promise<boolean> {
+    return this.atomic(() => this.merge(NOTHING));
+  }
+
+  /** Only inside atomic(). */
+  private async merge(server: SyncResponse): Promise<boolean> {
+    const { merged, changed } = mergeFamily(await this.familyState(), server);
+    if (changed) {
       await this.set('profiles', merged.profiles);
       for (const [childId, levels] of Object.entries(merged.stars)) await this.set(STARS_PREFIX + childId, levels);
       for (const s of merged.skills) await this.putSkill(s);
@@ -228,7 +249,36 @@ class Store {
         await this.set(TREATS, merged.treats.items);
         await this.set(TREATS_AT, merged.treats.updatedAt);
       }
-      return true;
+    }
+    await this.clearJoined(joinedPlayers(merged.profiles));
+    return changed;
+  }
+
+  /** What joined players had is saved under who they are now; this moves their attempts there and removes the rest. */
+  private async clearJoined(joined: Map<string, string>): Promise<void> {
+    if (joined.size === 0) return;
+    const ids = [...joined.keys()];
+    const move = (a: Attempt) => void (a.childId = joined.get(a.childId) ?? a.childId);
+    await this.remove(ids.map((id) => STARS_PREFIX + id));
+    if (this.db) {
+      await this.db.skills.filter((s) => joined.has(s.childId)).delete();
+      await this.db.attempts.where('childId').anyOf(ids).modify(move);
+      return;
+    }
+    for (const [key, s] of this.memSkills) if (joined.has(s.childId)) this.memSkills.delete(key);
+    this.memAttempts.forEach(move);
+  }
+
+  /**
+   * Lets go of a family code whose online copy is gone. All progress stays, and
+   * every attempt counts as unsent again: a code made later starts with none.
+   */
+  async unlink(code: string): Promise<void> {
+    await this.atomic(async () => {
+      if ((await this.get(FAMILY_CODE, '')) !== code) return;
+      await this.remove([FAMILY_CODE, LAST_SYNC]);
+      if (this.db) await this.db.attempts.where('synced').equals(1).modify({ synced: 0 });
+      else for (const a of this.memAttempts) a.synced = 0;
     });
   }
 

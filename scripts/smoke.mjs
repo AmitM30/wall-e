@@ -67,7 +67,7 @@ try {
   const starsOf = (tag) =>
     page.evaluate(async (t) => {
       const st = window.__wallE.store;
-      const p = (await st.get('profiles', [])).find((k) => k.tag === t);
+      const p = (await st.get('profiles', [])).find((k) => k.tag === t && !k.mergedInto);
       const map = await st.get('stars.' + p.id, {});
       return Object.values(map).reduce((a, b) => a + b, 0);
     }, tag);
@@ -181,14 +181,17 @@ try {
   await page.screenshot({ path: `${SHOTS}/13-hub-family.png` });
 
   // ---- Parent page
-  await page.mouse.click(980, 44);
-  await page.waitForSelector('#gate');
-  const sum = await page.$eval('#parent p', (p) => p.textContent);
-  const [a, b] = sum.match(/\d+/g).map(Number);
-  await page.type('#gate', String(a * b));
-  await page.click('#go');
-  await page.waitForSelector('#export');
-  await sleep(200);
+  const openParentPage = async () => {
+    await page.mouse.click(980, 44);
+    await page.waitForSelector('#gate');
+    const sum = await page.$eval('#parent p', (p) => p.textContent);
+    const [a, b] = sum.match(/\d+/g).map(Number);
+    await page.type('#gate', String(a * b));
+    await page.click('#go');
+    await page.waitForSelector('#export');
+    await sleep(200);
+  };
+  await openParentPage();
   await page.screenshot({ path: `${SHOTS}/14-parent.png`, fullPage: true });
   const parentText = await page.$eval('#parent', (e) => e.textContent);
   check(parentText.includes('Comet') && parentText.includes('Orbit'), 'the parent page lists both players');
@@ -229,6 +232,29 @@ try {
   await page.mouse.click(512, 522);
   await sleep(300);
 
+  // ---- A second "Comet", as if made on another device: a parent joins the two
+  await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const twin = { id: 'twin', tag: 'comet', age: 6, avatar: 7, createdAt: Date.now() };
+    await st.set('profiles', [...(await st.get('profiles', [])), twin]);
+    await st.set('stars.twin', { 'make10:2': 3 });
+  });
+  await openParentPage();
+  check((await page.$eval('#join', (e) => e.textContent)).includes('Comet is here twice'), 'the parent page asks about two players with one tag');
+  await page.$eval('#join', (e) => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: `${SHOTS}/19-parent-join.png` });
+  await page.click('#join-go');
+  await page.waitForSelector('#parent dialog[open]');
+  await page.screenshot({ path: `${SHOTS}/20-parent-join-box.png` });
+  await page.keyboard.press('Escape');
+  await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box', 5000);
+  check((await starsOf('comet')) === 3, 'and joins nobody');
+  await page.click('#join-go');
+  await page.click('#box-yes');
+  await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one', 5000);
+  check((await starsOf('Comet')) === 5, 'with the stars of both');
+  await page.click('#back');
+
   // ---- Progress page, as a parent would open it on a phone
   await page.setViewport({ width: 390, height: 844 });
   await page.goto(`${URL}progress.html`, { waitUntil: 'load' });
@@ -237,7 +263,7 @@ try {
   await page.type('#code', 'abc');
   await page.click('#open');
   await waitFor(`document.querySelector('#msg').textContent.includes('8 letters')`, 'the progress page refuses a malformed code');
-  await page.screenshot({ path: `${SHOTS}/19-progress-page.png` });
+  await page.screenshot({ path: `${SHOTS}/21-progress-page.png` });
 
   check(syncCalls.length === 0, 'without a family code nothing was sent to the sync service');
 

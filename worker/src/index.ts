@@ -5,7 +5,7 @@ import {
   type ProgressResponse,
   type SyncResponse,
 } from '../../src/core/syncContract';
-import { mergeFamily, readProgress } from './db';
+import { deleteFamily, mergeFamily, readProgress } from './db';
 import { cleanSyncRequest } from './validate';
 
 /**
@@ -19,6 +19,8 @@ interface Env {
 }
 
 const SITE_ORIGIN = 'https://amitm30.github.io';
+const UNKNOWN = 'No family has this code';
+const DELETED = 'The online copy of this family was deleted';
 
 /** An answer the caller can act on. Anything else that is thrown is a 500. */
 class HttpError extends Error {
@@ -59,12 +61,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   const isSync = pathname === '/v1/sync';
   const isProgress = pathname === '/v1/progress';
+  const isFamily = pathname === '/v1/family';
 
-  if (request.method === 'OPTIONS' && (isSync || isProgress)) {
+  if (request.method === 'OPTIONS' && (isSync || isProgress || isFamily)) {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Methods': 'GET, POST',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
         'Access-Control-Max-Age': '86400',
       },
@@ -73,12 +76,19 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (request.method === 'POST' && isSync) {
     const familyId = await authenticate(request);
     const clean = cleanSyncRequest(await readJsonObject(request));
-    return Response.json((await mergeFamily(env.DB, familyId, clean)) satisfies SyncResponse);
+    const merged = await mergeFamily(env.DB, familyId, clean);
+    if (merged === 'deleted') throw new HttpError(410, DELETED);
+    return Response.json(merged satisfies SyncResponse);
   }
   if (request.method === 'GET' && isProgress) {
     const progress = await readProgress(env.DB, await authenticate(request));
-    if (!progress) throw new HttpError(404, 'No family has this code');
+    if (progress === 'deleted') throw new HttpError(410, DELETED);
+    if (!progress) throw new HttpError(404, UNKNOWN);
     return Response.json(progress satisfies ProgressResponse);
+  }
+  if (request.method === 'DELETE' && isFamily) {
+    if (!(await deleteFamily(env.DB, await authenticate(request)))) throw new HttpError(404, UNKNOWN);
+    return new Response(null, { status: 204 });
   }
   throw new HttpError(404, 'Not found');
 }

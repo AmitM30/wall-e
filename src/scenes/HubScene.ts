@@ -4,6 +4,7 @@ import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
+import { store } from '../core/store';
 import { syncNow } from '../core/sync';
 import { getTreats, treatState, type Treats } from '../core/treats';
 import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/ui';
@@ -49,6 +50,8 @@ export class HubScene extends Phaser.Scene {
   }
 
   private async build(): Promise<void> {
+    // A game may have gone on as a player who was joined into another.
+    await store.foldJoined();
     const profile = await loadActive();
     if (!profile) {
       this.scene.start('Profile');

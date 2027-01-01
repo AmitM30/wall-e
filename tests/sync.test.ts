@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeFamily } from '../src/core/merge';
-import { addProfile, listProfiles, loadActive, setActive } from '../src/core/profiles';
+import { addProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
 import { awardStars, getStars } from '../src/core/stars';
 import { FAMILY_CODE, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
-import { familyCode, fetchProgress, joinFamily, lastSyncAt, makeFamilyCode, randomCode, syncNow } from '../src/core/sync';
+import {
+  deleteOnlineCopy,
+  familyCode,
+  fetchProgress,
+  joinFamily,
+  lastSyncAt,
+  makeFamilyCode,
+  randomCode,
+  syncNow,
+} from '../src/core/sync';
 import { getTreats, setTreat } from '../src/core/treats';
 import {
   CODE_ALPHABET,
@@ -17,8 +26,8 @@ import {
 const CODE = 'ABCDEFGH';
 const EMPTY: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 
-const comet: WireProfile = { id: 'p1', tag: 'Comet', age: 5, avatar: 2, createdAt: 1 };
-const orbit: WireProfile = { id: 'p2', tag: 'Orbit', age: 11, avatar: 1, createdAt: 2 };
+const comet: WireProfile = { id: 'p1', tag: 'Comet', age: 5, avatar: 2, createdAt: 1, mergedInto: null };
+const orbit: WireProfile = { id: 'p2', tag: 'Orbit', age: 11, avatar: 1, createdAt: 2, mergedInto: null };
 
 const treats = (text: string, updatedAt: number): WireTreats => ({
   items: { 'rocket-pad': { text, given: false } },
@@ -120,9 +129,9 @@ describe('merging the family into this device', () => {
 
   it('reports no change when the server only repeats what is here, in any field order', () => {
     const local = { profiles: [comet], stars: { p1: { a: 2 } }, skills: [skill()], treats: treats('pizza', 5) };
-    const { createdAt, avatar, age, tag, id } = comet;
+    const { mergedInto, createdAt, avatar, age, tag, id } = comet;
     const server = {
-      profiles: [{ createdAt, avatar, age, tag, id }],
+      profiles: [{ mergedInto, createdAt, avatar, age, tag, id }],
       stars: { p1: { a: 2, b: 0 } },
       skills: [skill()],
       treats: treats('pizza', 5),
@@ -334,6 +343,45 @@ describe('sync', () => {
   });
 });
 
+describe('joined players', () => {
+  const twin: WireProfile = { ...comet, id: 'p9', createdAt: 9 };
+  const joined: WireProfile = { ...twin, mergedInto: 'p1' };
+
+  it('takes in a join made on another device, with everything this device has', async () => {
+    await store.set('profiles', [comet, twin]);
+    await awardStars('p9', 'make10:1', 3);
+    await store.addAttempt({ ...attempt(), childId: 'p9' });
+    await store.set(FAMILY_CODE, CODE);
+    fakeService(() => reply({ ...EMPTY, profiles: [comet, joined], stars: { p1: { 'make10:2': 1 } } }));
+    expect(await syncNow()).toBe(true);
+    expect(await listProfiles()).toEqual([comet]);
+    expect((await store.familyState()).stars).toEqual({ p1: { 'make10:1': 3, 'make10:2': 1 } });
+    expect((await store.allAttempts()).map((a) => a.childId)).toEqual(['p1']);
+    expect(await syncNow()).toBe(false);
+  });
+
+  it('sends a join made here, and keeps it when the answer has not heard of it', async () => {
+    await store.set('profiles', [comet, twin]);
+    await store.set(FAMILY_CODE, CODE);
+    await joinPlayers('p1', 'p9');
+    const calls = fakeService(() => reply({ ...EMPTY, profiles: [comet, twin], stars: { p9: { 'make10:1': 2 } } }));
+    await syncNow();
+    expect(calls[0].body.profiles).toEqual([comet, joined]);
+    expect(await listProfiles()).toEqual([comet]);
+    expect((await store.familyState()).stars).toEqual({ p1: { 'make10:1': 2 } });
+  });
+
+  it('sends players from before joining existed as not joined', async () => {
+    const { mergedInto, ...old } = comet;
+    await store.set('profiles', [old]);
+    await store.set(FAMILY_CODE, CODE);
+    const calls = fakeService(echo);
+    expect(await syncNow()).toBe(false);
+    expect(calls[0].body.profiles).toEqual([comet]);
+    expect(await store.get('profiles', [])).toEqual([old]);
+  });
+});
+
 describe('making a family code', () => {
   it('draws valid codes from the whole alphabet', () => {
     const codes = Array.from({ length: 2000 }, randomCode);
@@ -413,6 +461,109 @@ describe('joining a family', () => {
     fakeService((call) => (call.method === 'GET' ? reply(family) : reply({}, 500)));
     expect(await joinFamily(CODE)).toBe('ok');
     expect(await listProfiles()).toEqual([orbit]);
+  });
+});
+
+describe('a family whose online copy was deleted', () => {
+  const gone = () => reply({ error: 'x' }, 410);
+  /** What the progress page remembers, in the browser's own storage. */
+  let remembered: Map<string, string>;
+
+  beforeEach(async () => {
+    remembered = new Map([['wall-e.progressCode', CODE]]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => remembered.get(key) ?? null,
+      setItem: (key: string, value: string) => remembered.set(key, value),
+      removeItem: (key: string) => remembered.delete(key),
+    });
+    await store.set('profiles', [comet]);
+    await awardStars('p1', 'make10:1', 3);
+    await store.addAttempt(attempt(1));
+    await store.set(FAMILY_CODE, CODE);
+    fakeService(echo);
+    await syncNow();
+    await store.addAttempt(attempt(2));
+    expect(await unsynced()).toBe(1);
+  });
+
+  /** Unlinked, and with everything still here, ready to go to a family made later. */
+  const expectOnItsOwn = async () => {
+    expect(await familyCode()).toBeNull();
+    expect(await lastSyncAt()).toBeNull();
+    expect(remembered.size).toBe(0);
+    expect(await listProfiles()).toEqual([comet]);
+    expect(await getStars('p1')).toEqual({ 'make10:1': 3 });
+    const calls = fakeService(echo);
+    await syncNow();
+    expect(calls).toHaveLength(0);
+    await makeFamilyCode();
+    expect(calls.at(-1)!.body.attempts.map((a) => a.itemKey)).toEqual(['item-1', 'item-2']);
+  };
+
+  it('lets go of the code when a sync is told so, and keeps all progress', async () => {
+    const calls = fakeService(gone);
+    expect(await syncNow()).toBe(false);
+    expect(calls).toHaveLength(1);
+    await expectOnItsOwn();
+  });
+
+  it('keeps the code of another family that the progress page remembers', async () => {
+    remembered.set('wall-e.progressCode', 'HGFEDCBA');
+    fakeService(gone);
+    await syncNow();
+    expect([...remembered.values()]).toEqual(['HGFEDCBA']);
+  });
+
+  it('is unknown to whoever joins or looks', async () => {
+    await store.resetAll();
+    const calls = fakeService(gone);
+    expect(await joinFamily(CODE)).toBe('unknown');
+    expect(await familyCode()).toBeNull();
+    expect(await fetchProgress(CODE)).toBeNull();
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+  });
+
+  it('is deleted only after one more sync has brought the latest stars here', async () => {
+    const calls = fakeService((call) =>
+      call.method === 'DELETE'
+        ? new Response(null, { status: 204 })
+        : reply({ ...EMPTY, profiles: [comet], stars: { p1: { 'make10:2': 2 } } }),
+    );
+    expect(await deleteOnlineCopy()).toBe('ok');
+    expect(calls.map((c) => `${c.method} ${c.url.split('8797')[1]} ${c.auth}`)).toEqual([
+      `POST /v1/sync Bearer ${CODE}`,
+      `DELETE /v1/family Bearer ${CODE}`,
+    ]);
+    expect(await getStars('p1')).toEqual({ 'make10:1': 3, 'make10:2': 2 });
+    await store.set('stars.p1', { 'make10:1': 3 });
+    await expectOnItsOwn();
+  });
+
+  it.each([
+    ['the service cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the service has a fault', () => reply({}, 500)],
+  ])('is not deleted when %s', async (_name, answer) => {
+    const calls = fakeService(answer);
+    expect(await deleteOnlineCopy()).toBe('unreachable');
+    expect(calls.map((c) => c.method)).toEqual(['POST']);
+    expect(await familyCode()).toBe(CODE);
+  });
+
+  it('is not deleted while this device is offline', async () => {
+    const calls = fakeService(echo);
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(await deleteOnlineCopy()).toBe('unreachable');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('stays linked when no answer to the delete comes back, and finds out at the next try', async () => {
+    fakeService((call) => (call.method === 'DELETE' ? Promise.reject(new TypeError('Failed to fetch')) : echo(call)));
+    expect(await deleteOnlineCopy()).toBe('unsure');
+    expect(await familyCode()).toBe(CODE);
+    const calls = fakeService(gone);
+    expect(await deleteOnlineCopy()).toBe('ok');
+    expect(calls.map((c) => c.method)).toEqual(['POST']);
+    await expectOnItsOwn();
   });
 });
 

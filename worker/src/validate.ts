@@ -85,13 +85,15 @@ function complete<T>(row: { [K in keyof T]: T[K] | null }): T | null {
 }
 
 function cleanProfile(raw: Raw): WireProfile | null {
-  return complete<WireProfile>({
+  const row = complete<Omit<WireProfile, 'mergedInto'>>({
     id: key(raw.id),
     tag: cleanTag(raw.tag) || null,
     age: whole(raw.age, 1, 99),
     avatar: whole(raw.avatar, 0, 999),
     createdAt: time(raw.createdAt),
   });
+  // null is a real value here ("not joined"), so it stays out of complete().
+  return row && { ...row, mergedInto: key(raw.mergedInto) };
 }
 
 function cleanStars(stars: unknown): StarRow[] {

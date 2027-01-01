@@ -57,6 +57,56 @@ Feature: The sync service merges what each device knows
     When the laptop syncs 2 stars for "Comet" on "make10:1"
     Then the laptop is told the treat for "rocket-pad" is "pizza night"
 
+  Scenario: Two players who are the same child become one
+    Given the tablet has synced 3 stars for "Comet" on "make10:1"
+    And the laptop has synced a newer player "Comet 2" with 2 stars on "make10:2"
+    And the laptop has synced an attempt by "Comet 2"
+    When the laptop joins "Comet 2" into "Comet"
+    Then the laptop is told that "Comet 2" is now "Comet"
+    And the family has 3 stars for "Comet" on "make10:1"
+    And the family has 2 stars for "Comet" on "make10:2"
+    And every attempt belongs to "Comet"
+    And nothing is kept under "Comet 2"
+
+  Scenario: Progress made under the old player still reaches the child
+    Given the newer player "Comet 2" has been joined into "Comet"
+    When the tablet syncs 3 stars for "Comet 2" on "make10:3"
+    Then the family has 3 stars for "Comet" on "make10:3"
+    And nothing is kept under "Comet 2"
+
+  Scenario: A device that has not heard about the join does not undo it
+    Given the newer player "Comet 2" has been joined into "Comet"
+    When the tablet syncs "Comet 2" as a player of their own
+    Then the tablet is told that "Comet 2" is now "Comet"
+
+  Scenario: Only the newer player can be joined into the older one
+    Given the laptop has synced a newer player "Comet 2" with 2 stars on "make10:2"
+    When the laptop joins "Comet" into "Comet 2"
+    Then the family still has "Comet" and "Comet 2" as two players
+
+  Scenario: Deleting removes everything the service holds about a family
+    Given the tablet has synced 3 stars for "Comet" on "make10:1"
+    And the tablet has synced an attempt by "Comet"
+    And the tablet has synced the treat "pizza night" for "rocket-pad", written at 1000
+    When the tablet deletes the family's online copy
+    Then asking for the family's progress is answered with 410
+    And no table holds anything about the family except that its code was deleted
+
+  Scenario: A device that still has the code cannot bring a deleted family back
+    Given the tablet has deleted the family's online copy
+    When the laptop tries to sync 3 stars for "Comet" on "make10:1"
+    Then the answer is 410
+    And no table holds anything about the family except that its code was deleted
+
+  Scenario: Deleting with a code nobody has used deletes nothing
+    When someone deletes with a code nobody has used
+    Then the answer is 404
+
+  Scenario: Deleting one family leaves the others alone
+    Given another family with the child "Nova"
+    When the tablet deletes the family's online copy
+    Then the other family still has "Nova"
+
   Scenario: One bad record does not block the rest
     When the laptop syncs 2 stars for "Comet" on "make10:1" along with a broken attempt
     Then the family has 2 stars for "Comet" on "make10:1"

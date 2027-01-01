@@ -1,4 +1,5 @@
 import { AVATARS } from './avatars';
+import { joinedPlayers, olderFirst } from './join';
 import { store } from './store';
 
 /**
@@ -12,6 +13,8 @@ export interface Profile {
   age: number;
   avatar: number;
   createdAt: number;
+  /** The older player this one was joined into. Players made before joining existed have none. */
+  mergedInto?: string | null;
 }
 
 export const MIN_AGE = 4;
@@ -35,20 +38,49 @@ export function clampAge(age: number): number {
   return Math.max(MIN_AGE, Math.min(MAX_AGE, Math.round(age)));
 }
 
+/** The stored list, with the players who were joined into another. Whoever writes the list keeps those. */
+const allProfiles = (): Promise<Profile[]> => store.get<Profile[]>('profiles', []);
+
+/** The players people see. Ones joined into another player are left out. */
 export async function listProfiles(): Promise<Profile[]> {
-  return store.get<Profile[]>('profiles', []);
+  return (await allProfiles()).filter((p) => !p.mergedInto);
+}
+
+/**
+ * Who a player is now: themselves, or whoever they were joined into. A game can
+ * still be running as a joined player, and must go on with the child's progress.
+ */
+export async function currentId(id: string): Promise<string> {
+  return joinedPlayers(await allProfiles()).get(id) ?? id;
+}
+
+/** Makes two players one: the newer joins the older, who gets everything both have earned. */
+export async function joinPlayers(one: string, other: string): Promise<void> {
+  await store.atomic(async () => {
+    // A sync may have joined either of them since the parent picked them.
+    const ids = [await currentId(one), await currentId(other)];
+    const profiles = await allProfiles();
+    const [stays, goes] = profiles.filter((p) => ids.includes(p.id)).sort(olderFirst);
+    if (!goes) return;
+    await store.set(
+      'profiles',
+      profiles.map((p) => (p === goes ? { ...p, mergedInto: stays.id } : p)),
+    );
+    await store.foldJoined();
+  });
 }
 
 export async function addProfile(tag: string, age: number, avatar: number): Promise<Profile> {
-  const profiles = await listProfiles();
   const profile: Profile = {
     id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
     tag: cleanTag(tag),
     age: clampAge(age),
     avatar: avatar % AVATARS.length,
     createdAt: Date.now(),
+    mergedInto: null,
   };
-  await store.set('profiles', [...profiles, profile]);
+  // In one go, so that players a sync brings at this moment are not written over.
+  await store.atomic(async () => store.set('profiles', [...(await allProfiles()), profile]));
   return profile;
 }
 
@@ -70,8 +102,10 @@ export async function loadActive(): Promise<Profile | null> {
     // No stored choice to restore.
   }
   if (!id) return null;
-  // Always from the store: the player may have been erased, or updated by a sync.
-  active = (await listProfiles()).find((p) => p.id === id) ?? null;
+  // Always from the store: the player may have been erased, updated by a sync, or joined into another.
+  const now = await currentId(id);
+  active = (await listProfiles()).find((p) => p.id === now) ?? null;
+  if (active && now !== id) setActive(active);
   return active;
 }
 

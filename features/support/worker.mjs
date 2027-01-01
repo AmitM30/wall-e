@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { unstable_startWorker } from 'wrangler';
 
@@ -43,6 +45,7 @@ export async function startWorker(port = 0) {
     const { origin } = await worker.url;
     return {
       url: origin,
+      readDatabase: () => readDatabase(join(data, 'v3/d1/miniflare-D1DatabaseObject')),
       async stop() {
         await worker.dispose();
         await removeData();
@@ -52,6 +55,26 @@ export async function startWorker(port = 0) {
     await worker?.dispose();
     await removeData();
     throw e;
+  }
+}
+
+/**
+ * Every row of every table of ours, by table name, read from the file behind the
+ * local D1 without the Worker in between. The names come from the database, so a
+ * table added by a later migration is in here by itself.
+ */
+function readDatabase(dir) {
+  const [file] = readdirSync(dir).filter((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
+  const db = new DatabaseSync(join(dir, file), { readOnly: true });
+  try {
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map(({ name }) => name)
+      .filter((name) => !/^(sqlite_|_cf_|d1_migrations$)/.test(name));
+    return Object.fromEntries(tables.map((name) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]));
+  } finally {
+    db.close();
   }
 }
 

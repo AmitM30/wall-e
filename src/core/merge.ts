@@ -1,3 +1,4 @@
+import { foldJoined, joinedPlayers } from './join';
 import type { SyncResponse, WireProfile, WireSkill } from './syncContract';
 
 /**
@@ -12,15 +13,23 @@ export function mergeFamily(
   let changed = false;
 
   const profiles = new Map(local.profiles.map((p) => [p.id, p]));
-  for (const p of server.profiles) {
-    const mine = profiles.get(p.id);
+  for (const sent of server.profiles) {
+    const mine = profiles.get(sent.id);
+    // A join is never undone: the service may not have heard yet of one made here.
+    const p: WireProfile = { ...sent, mergedInto: sent.mergedInto ?? mine?.mergedInto ?? null };
     if (mine && (Object.keys(p) as (keyof WireProfile)[]).every((k) => p[k] === mine[k])) continue;
     profiles.set(p.id, p);
     changed = true;
   }
 
-  const stars = { ...local.stars };
-  for (const [childId, levels] of Object.entries(server.stars)) {
+  // Either side may still have something under a player who has become another.
+  const joined = joinedPlayers([...profiles.values()]);
+  const mine = foldJoined(local, joined);
+  const theirs = foldJoined(server, joined);
+  if (mine !== local) changed = true;
+
+  const stars = { ...mine.stars };
+  for (const [childId, levels] of Object.entries(theirs.stars)) {
     for (const [level, count] of Object.entries(levels)) {
       if (count <= (stars[childId]?.[level] ?? 0)) continue;
       stars[childId] = { ...stars[childId], [level]: count };
@@ -29,10 +38,10 @@ export function mergeFamily(
   }
 
   const id = (s: WireSkill) => `${s.childId}/${s.skillId}`;
-  const skills = new Map(local.skills.map((s) => [id(s), s]));
-  for (const s of server.skills) {
-    const mine = skills.get(id(s));
-    if (mine && s.lastSeen <= mine.lastSeen) continue;
+  const skills = new Map(mine.skills.map((s) => [id(s), s]));
+  for (const s of theirs.skills) {
+    const here = skills.get(id(s));
+    if (here && s.lastSeen <= here.lastSeen) continue;
     skills.set(id(s), s);
     changed = true;
   }

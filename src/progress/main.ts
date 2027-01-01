@@ -2,11 +2,11 @@ import { avatarSvg } from '../core/avatars';
 import { escapeHtml, whenText } from '../core/html';
 import { minutesPerDay } from '../core/minutes';
 import { stateLabel } from '../core/progress';
+import { forgetCode, saveCode, savedCode } from '../core/savedCode';
 import { SKILLS } from '../core/skills';
 import { rankFor, totalStars } from '../core/stars';
 import { fetchProgress } from '../core/sync';
 import { formatCode, isFamilyCode, normaliseCode, type ProgressResponse, type WireProfile } from '../core/syncContract';
-import { forgetCode, saveCode, savedCode } from './savedCode';
 
 /**
  * Progress page: how every child in the family is doing, on any device with a
@@ -48,12 +48,14 @@ async function show(raw: string): Promise<void> {
       return;
     }
     const now = Date.now();
-    children.innerHTML = family.profiles.map((p) => childHtml(p, family, now)).join('');
+    // A player joined into another is the same child, and all they earned is there.
+    const players = family.profiles.filter((p) => !p.mergedInto);
+    children.innerHTML = players.map((p) => childHtml(p, family, now)).join('');
     saveCode(code);
     form.hidden = true;
     more.hidden = false;
     say(
-      family.profiles.length > 0
+      players.length > 0
         ? 'New results arrive when a child finishes a level with the internet on.'
         : 'No players yet. Make one in the game and it will show here.',
     );

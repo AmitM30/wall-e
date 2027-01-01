@@ -1,4 +1,4 @@
-import { listProfiles } from './profiles';
+import { currentId, listProfiles } from './profiles';
 import { store } from './store';
 
 /**
@@ -15,7 +15,7 @@ export type StarMap = Record<string, number>;
 export const totalStars = (m: StarMap): number => Object.values(m).reduce((a, b) => a + b, 0);
 
 export async function getStars(childId: string): Promise<StarMap> {
-  return store.get<StarMap>(`stars.${childId}`, {});
+  return store.get<StarMap>(`stars.${await currentId(childId)}`, {});
 }
 
 /** Keep the better of the old and new result for a level. */
@@ -31,12 +31,15 @@ export interface Award {
   total: number;
 }
 
-export async function awardStars(childId: string, levelKey: string, stars: number): Promise<Award> {
-  const before = await getStars(childId);
-  const map = mergeStars(before, levelKey, stars);
-  await store.set(`stars.${childId}`, map);
-  const total = totalStars(map);
-  return { map, gained: total - totalStars(before), total };
+export function awardStars(childId: string, levelKey: string, stars: number): Promise<Award> {
+  // In one go, so that a sync or a join cannot land between the reading and the writing.
+  return store.atomic(async () => {
+    const before = await getStars(childId);
+    const map = mergeStars(before, levelKey, stars);
+    await store.set(`stars.${await currentId(childId)}`, map);
+    const total = totalStars(map);
+    return { map, gained: total - totalStars(before), total };
+  });
 }
 
 export interface Rank {

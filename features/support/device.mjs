@@ -18,7 +18,7 @@ export function startChrome() {
   return puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server'],
+    args: ['--no-sandbox', '--disable-3d-apis', '--mute-audio', '--no-proxy-server'],
   });
 }
 
@@ -156,6 +156,20 @@ export class Device {
     await this.makePlayer(tag, age);
   }
 
+  /** From the hub and back to it: the tags on "Who is playing?". */
+  async whoIsPlaying() {
+    // A sync can redraw the hub once more.
+    await this.page.waitForNetworkIdle({ idleTime: 300 });
+    const { tag } = await this.hub();
+    await this.tap(await this.shown('Hub', tag));
+    // The last card drawn.
+    await this.shown('Profile', 'New player');
+    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|.*★.*)$/.test(t));
+    await this.tapCard(tag);
+    await this.hub();
+    return tags;
+  }
+
   /** Taps a picture on "Who is playing?". Its name is written 104 pixels below it. */
   async tapCard(name) {
     const { x, y } = await this.shown('Profile', name);
@@ -216,8 +230,24 @@ export class Device {
     }));
   }
 
-  closeParentPage() {
-    return this.page.click('#back');
+  /** On the parent page: taps something that asks first, and returns the box: its words, and the button in focus. */
+  async askedAfter(button) {
+    await this.page.click(button);
+    await this.page.waitForSelector('#parent dialog[open]');
+    return this.page.$eval('#parent dialog', (box) => ({
+      text: box.innerText,
+      focus: document.activeElement.textContent,
+    }));
+  }
+
+  /**
+   * Closing it redraws the screen underneath. Waits for that: for a few milliseconds
+   * the old screen is still there to be read, and a tap on it is lost.
+   */
+  async closeParentPage() {
+    const old = await this.page.evaluateHandle(() => window.__wallE.game.scene.getScenes(true)[0].children.list[0]);
+    await this.page.click('#back');
+    await this.page.waitForFunction((drawn) => !drawn.scene, {}, old);
   }
 
   // ---- Playing
@@ -228,15 +258,27 @@ export class Device {
     await this.shown('Lander', 'Pick a mission');
     await this.tap(await this.shown('Lander', '1'));
     await this.tap(await this.shown('Lander', 'Launch'));
-    // A "brake late" pilot, holding the same switch the child's finger does.
+    // A "brake late" pilot on the same switch the child's finger holds. The lander reads
+    // that switch at every physics step, so answering there lands softly even on a machine
+    // that draws only a few frames a second. Extra flight time per frame keeps it short.
     await this.page.evaluate(() => {
       const lander = window.__wallE.game.scene.getScene('Lander');
-      const pilot = setInterval(() => {
-        if (lander.phase === 'landing' || lander.phase === 'debrief') return clearInterval(pilot);
-        const { thrust, mass, g } = lander.mission;
-        const fall = -lander.s.v;
-        lander.wantBurn = fall > 0.7 && (fall * fall - 0.49) / (2 * (thrust / mass - g)) >= lander.s.h - 0.4;
-      }, 4);
+      Object.defineProperty(lander, 'wantBurn', {
+        configurable: true,
+        set() {},
+        get() {
+          const { thrust, mass, g } = lander.mission;
+          const fall = -lander.s.v;
+          return fall > 0.7 && (fall * fall - 0.49) / (2 * (thrust / mass - g)) >= lander.s.h - 0.4;
+        },
+      });
+      const hurry = setInterval(() => {
+        if (lander.phase === 'flying') lander.acc += 0.2;
+        if (lander.phase !== 'landing' && lander.phase !== 'debrief') return;
+        clearInterval(hurry);
+        // Hand the switch back, so that the next flight is the child's own.
+        Object.defineProperty(lander, 'wantBurn', { value: false, writable: true, configurable: true, enumerable: true });
+      }, 50);
     });
     await eventually(async () => {
       const phase = await this.page.evaluate(() => window.__wallE.game.scene.getScene('Lander').phase);
@@ -271,7 +313,7 @@ export class Device {
   /** A child's stars, added up from what this device has kept. */
   async starsOf(tag) {
     const kv = new Map((await this.saved('kv')).map((row) => [row.key, row.value]));
-    const { id } = kv.get('profiles').find((p) => p.tag === tag);
+    const { id } = kv.get('profiles').find((p) => p.tag === tag && !p.mergedInto);
     return Object.values(kv.get(`stars.${id}`) ?? {}).reduce((a, b) => a + b, 0);
   }
 }

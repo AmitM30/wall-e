@@ -2,7 +2,7 @@
 // locally. "The tablet" and "the laptop" are two callers with one family code.
 
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { AfterAll, Before, Given, Then, When } from '@cucumber/cucumber';
 import { MAX_BODY_BYTES } from '../../src/core/syncContract.ts';
 import { askProgress, bearer, newCode } from '../support/service.mjs';
@@ -21,12 +21,15 @@ AfterAll({ timeout: 30_000 }, async () => {
 
 // ---- Talking to the service
 
-async function sync(code, changes) {
-  const response = await fetch(`${worker.url}/v1/sync`, {
+const postSync = (code, changes) =>
+  fetch(`${worker.url}/v1/sync`, {
     method: 'POST',
     headers: { ...bearer(code), 'Content-Type': 'application/json' },
     body: JSON.stringify({ profiles: [], stars: {}, skills: [], attempts: [], ...changes }),
   });
+
+async function sync(code, changes) {
+  const response = await postSync(code, changes);
   assert.equal(response.status, 200, await response.clone().text());
   return response.json();
 }
@@ -37,11 +40,21 @@ async function progress(code) {
   return response.json();
 }
 
+/** Every row the local database holds about a family, by table. The service knows a family by the hash of its code. */
+function heldAbout(code) {
+  const familyId = createHash('sha256').update(code).digest('hex');
+  const tables = Object.entries(worker.readDatabase());
+  return Object.fromEntries(
+    tables.map(([table, rows]) => [table, rows.filter((row) => Object.values(row).includes(familyId))]),
+  );
+}
+
 // ---- What the devices send
 
 const childId = (tag) => `child-${tag}`;
 const tags = (state) => state.profiles.map((p) => p.tag);
-const player = (tag, age = 5) => ({ id: childId(tag), tag, age, avatar: 3, createdAt: 1_000 });
+const player = (tag, age = 5) => ({ id: childId(tag), tag, age, avatar: 3, createdAt: 1_000, mergedInto: null });
+const newerPlayer = (tag) => ({ ...player(tag), createdAt: 2_000 });
 const skill = (tag, skillId, state, lastSeen) => ({
   childId: childId(tag),
   skillId,
@@ -64,6 +77,14 @@ const attempt = (tag) => ({
   gameId: 'make10',
   ts: Date.now(),
 });
+/** A device that has used everything there is. Each table of the service gets something from this. */
+const everythingOf = (tag) => ({
+  profiles: [player(tag)],
+  stars: { [childId(tag)]: { 'make10:1': 3 } },
+  skills: [skill(tag, 'bonds-10', 'practising', 1_000)],
+  treats: { items: { 'rocket-pad': { text: 'pizza night', given: false } }, updatedAt: 1_000 },
+  attempts: [attempt(tag)],
+});
 const skillOf = (state, tag, skillId) =>
   state.skills.find((s) => s.childId === childId(tag) && s.skillId === skillId);
 
@@ -77,7 +98,8 @@ Given('a family with the child {string}', async function (tag) {
 });
 
 Given('another family with the child {string}', async function (tag) {
-  await sync(newCode(), { profiles: [player(tag)] });
+  this.otherCode = newCode();
+  await sync(this.otherCode, { profiles: [player(tag)] });
 });
 
 // ---- Syncing. "has synced" sets the scene, "syncs" is the event; both do the same.
@@ -112,7 +134,7 @@ When('the {word} syncs the same attempt again', async function (device) {
 });
 
 When('the {word} syncs a new player {string}', async function (device, tag) {
-  this.told[device] = await sync(this.code, { profiles: [{ ...player(tag), createdAt: 2_000 }] });
+  this.told[device] = await sync(this.code, { profiles: [newerPlayer(tag)] });
 });
 
 When('the {word} syncs {string} with age {int}', async function (device, tag, age) {
@@ -129,7 +151,73 @@ When(
   },
 );
 
+// ---- Joining two players who are the same child
+
+Given(
+  'the {word} has synced a newer player {string} with {int} star(s) on {string}',
+  async function (device, tag, stars, level) {
+    this.told[device] = await sync(this.code, {
+      profiles: [newerPlayer(tag)],
+      stars: { [childId(tag)]: { [level]: stars } },
+    });
+  },
+);
+
+When('the {word} joins {string} into {string}', async function (device, tag, into) {
+  this.told[device] = await sync(this.code, { profiles: [{ ...player(tag), mergedInto: childId(into) }] });
+});
+
+Given('the newer player {string} has been joined into {string}', async function (tag, into) {
+  await sync(this.code, { profiles: [{ ...newerPlayer(tag), mergedInto: childId(into) }] });
+});
+
+When('the {word} syncs {string} as a player of their own', async function (device, tag) {
+  this.told[device] = await sync(this.code, { profiles: [newerPlayer(tag)] });
+});
+
+// ---- Deleting the online copy
+
+async function deleteFamily() {
+  // Something in every table first, or finding nothing afterwards would prove little.
+  await sync(this.code, everythingOf('Comet'));
+  const { deleted_families, ...tables } = heldAbout(this.code);
+  for (const [table, rows] of Object.entries(tables)) {
+    assert.ok(rows.length > 0, `"${table}" holds nothing of a family that used everything: add it to everythingOf()`);
+  }
+  // A second time too: a parent may try again after losing the connection.
+  for (const time of ['first', 'second']) {
+    const response = await fetch(`${worker.url}/v1/family`, { method: 'DELETE', headers: bearer(this.code) });
+    assert.equal(response.status, 204, `The ${time} delete`);
+  }
+}
+Given("the tablet has deleted the family's online copy", deleteFamily);
+When("the tablet deletes the family's online copy", deleteFamily);
+
+When('the {word} tries to sync {int} star(s) for {string} on {string}', async function (_device, stars, tag, level) {
+  // Everything it has, as a device does at every sync.
+  this.answer = await postSync(this.code, { ...everythingOf(tag), stars: { [childId(tag)]: { [level]: stars } } });
+});
+
+Then("asking for the family's progress is answered with {int}", async function (status) {
+  assert.equal((await askProgress(worker.url, this.code)).status, status);
+});
+
+Then('no table holds anything about the family except that its code was deleted', function () {
+  const { deleted_families: marks, ...tables } = heldAbout(this.code);
+  assert.deepEqual(tables, Object.fromEntries(Object.keys(tables).map((table) => [table, []])));
+  assert.deepEqual(marks.map((mark) => Object.keys(mark)), [['id', 'deleted_at']]);
+});
+
+Then('the other family still has {string}', async function (tag) {
+  assert.deepEqual(tags(await progress(this.otherCode)), [tag]);
+});
+
 // ---- What a device is told when it syncs
+
+Then('the {word} is told that {string} is now {string}', function (device, tag, now) {
+  const { profiles } = this.told[device];
+  assert.equal(profiles.find((p) => p.id === childId(tag)).mergedInto, childId(now));
+});
 
 Then('the {word} is told {string} has {int} star(s) on {string}', function (device, tag, stars, level) {
   assert.equal(this.told[device].stars[childId(tag)][level], stars);
@@ -172,6 +260,28 @@ Then('the family has {int} player(s)', async function (count) {
   assert.equal((await progress(this.code)).profiles.length, count);
 });
 
+Then('the family still has {string} and {string} as two players', async function (first, second) {
+  const { profiles } = await progress(this.code);
+  assert.deepEqual(
+    profiles.map(({ tag, mergedInto }) => ({ tag, mergedInto })),
+    [first, second].map((tag) => ({ tag, mergedInto: null })),
+  );
+});
+
+Then('every attempt belongs to {string}', async function (tag) {
+  const { attempts } = await progress(this.code);
+  assert.ok(attempts.length > 0);
+  for (const a of attempts) assert.equal(a.childId, childId(tag));
+});
+
+Then('nothing is kept under {string}', function (tag) {
+  // The player themselves stays, to point at who they are now.
+  const { profiles, ...tables } = heldAbout(this.code);
+  for (const [table, rows] of Object.entries(tables)) {
+    assert.deepEqual(rows.filter((row) => Object.values(row).includes(childId(tag))), [], table);
+  }
+});
+
 Then('{string} is {int} years old', async function (tag, age) {
   const { profiles } = await progress(this.code);
   assert.equal(profiles.find((p) => p.tag === tag).age, age);
@@ -182,6 +292,10 @@ Then('the family does not include {string}', async function (tag) {
 });
 
 // ---- Single requests, allowed and refused
+
+When('someone deletes with a code nobody has used', async function () {
+  this.answer = await fetch(`${worker.url}/v1/family`, { method: 'DELETE', headers: bearer(newCode()) });
+});
 
 When('someone asks for progress with a code nobody has used', async function () {
   this.answer = await askProgress(worker.url, newCode());
@@ -225,6 +339,6 @@ Then('permission is granted to {string}', function (origin) {
   const { headers } = this.answer;
   assert.ok(this.answer.ok);
   assert.equal(headers.get('Access-Control-Allow-Origin'), origin);
-  assert.match(headers.get('Access-Control-Allow-Methods'), /POST/);
+  assert.match(headers.get('Access-Control-Allow-Methods'), /GET.*POST.*DELETE/);
   assert.match(headers.get('Access-Control-Allow-Headers'), /Authorization.*Content-Type/i);
 });

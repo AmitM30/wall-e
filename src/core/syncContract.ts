@@ -3,6 +3,8 @@
  * file, so it stays pure: types, limits and the rules for what people type.
  *
  * Every request carries the family code as "Authorization: Bearer <code>".
+ * DELETE /v1/family removes the online copy and has no body either way: 204,
+ * also when repeated, or 404 when the code is unknown.
  */
 
 export interface WireProfile {
@@ -11,6 +13,11 @@ export interface WireProfile {
   age: number;
   avatar: number;
   createdAt: number;
+  /**
+   * Set once a parent said this player is the same child as an older one: the
+   * older one's id. Such a player is kept only to point there, and never shown.
+   */
+  mergedInto: string | null;
 }
 
 /** Best stars per level, per child: { childId: { levelKey: 0..3 } }. */
@@ -50,7 +57,7 @@ export interface WireTreats {
   updatedAt: number;
 }
 
-/** POST /v1/sync. An unknown family code starts a new family. */
+/** POST /v1/sync. An unknown family code starts a new family; 410 once its online copy was deleted. */
 export interface SyncRequest {
   profiles: WireProfile[];
   stars: WireStars;
@@ -61,7 +68,7 @@ export interface SyncRequest {
   attempts: WireAttempt[];
 }
 
-/** The family's merged state after the request was folded in. */
+/** The family's merged state after the request was folded in, with nothing left under joined players. */
 export interface SyncResponse {
   profiles: WireProfile[];
   stars: WireStars;
@@ -69,7 +76,7 @@ export interface SyncResponse {
   treats: WireTreats | null;
 }
 
-/** GET /v1/progress. 404 when the family code is unknown. */
+/** GET /v1/progress. 404 when the family code is unknown, 410 once its online copy was deleted. */
 export interface ProgressResponse extends SyncResponse {
   /** The last PROGRESS_DAYS days, trimmed to what the progress page needs. */
   attempts: { childId: string; ts: number; responseMs: number }[];

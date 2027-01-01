@@ -162,6 +162,134 @@ Then('the {word} is not linked', async function (name) {
   assert.equal((await askProgress(this.service, this.code)).status, 404);
 });
 
+When('a parent enters the family code on the {word}', async function (name) {
+  const device = await this.device(name);
+  // Someone may still be in a game there.
+  await device.reopenHub();
+  await device.openParentPage();
+  assert.equal(await device.enterFamilyCode(this.code), 'This device is linked.');
+  this.parentAt = device;
+});
+
+// ---- One child with two players
+
+Then('the parent page on the {word} points out that {string} is there twice', async function (name, tag) {
+  const { page } = await this.device(name);
+  const question = await page.waitForSelector('#join.ask');
+  assert.ok(await question.isIntersectingViewport({ threshold: 1 }), 'The parent should not have to look for it');
+  const { text, picked } = await question.evaluate((e) => ({
+    text: e.innerText,
+    picked: [...e.querySelectorAll('.pick[aria-pressed="true"] b')].map((b) => b.textContent),
+  }));
+  assert.ok(text.includes(`${tag} is here twice. Is it the same child?`), text);
+  assert.deepEqual(picked, [tag, tag]);
+});
+
+When('the parent says they are the same child, and confirms', async function () {
+  const { page } = this.parentAt;
+  const box = await this.parentAt.askedAfter('#join-go');
+  assert.match(box.text, /cannot be undone/);
+  assert.equal(box.focus, 'Cancel');
+  await page.click('#box-yes');
+  // Only one player is left, so there is nobody to join any more.
+  await page.waitForFunction(() => !document.querySelector('#join'));
+  await this.parentAt.closeParentPage();
+});
+
+Then('the {word} has one {string}, with the stars earned on the {word}', async function (name, tag, other) {
+  const device = await this.device(name);
+  assert.equal(this.playedOn.name, other);
+  assert.ok(this.earned > 0, 'A soft landing should earn stars');
+  await eventually(async () => {
+    const hub = await device.hub();
+    assert.deepEqual({ tag: hub.tag, stars: hub.stars }, { tag, stars: this.earned });
+  });
+  assert.deepEqual(await device.whoIsPlaying(), [tag]);
+  const kept = await device.saved('attempts');
+  const { id } = (await device.saved('kv')).find((row) => row.key === 'profiles').value.find((p) => !p.mergedInto);
+  for (const attempt of kept) assert.equal(attempt.childId, id);
+});
+
+// ---- Deleting the online copy
+
+When('a parent chooses to delete the online copy on the {word}', async function (name) {
+  const device = await this.device(name);
+  // Someone may still be in a game there.
+  await device.reopenHub();
+  await device.openParentPage();
+  this.box = await device.askedAfter('#family-delete');
+  this.parentAt = device;
+});
+
+Then('a box warns that the online copy can never be recovered', function () {
+  assert.match(this.box.text, /can never be recovered/);
+  assert.match(this.box.text, /Delete for ever/);
+  assert.equal(this.box.focus, 'Keep it');
+});
+
+When('the parent confirms', async function () {
+  await this.parentAt.page.click('#box-yes');
+  assert.match(await this.parentAt.familyAnswer(), /^The online copy is deleted/);
+  await this.parentAt.closeParentPage();
+});
+
+When('the parent cancels', async function () {
+  await this.parentAt.page.keyboard.press('Escape');
+  await this.parentAt.page.waitForFunction(() => !document.querySelector('#parent dialog'));
+});
+
+/** From the hub: no code is kept or shown, and every attempt waits for a family made later. */
+async function isOnItsOwn(device) {
+  await eventually(async () => {
+    const keys = (await device.saved('kv')).map((row) => row.key);
+    assert.ok(!keys.includes('familyCode') && !keys.includes('lastSync'), `The ${device.name} keeps ${keys}`);
+  });
+  for (const attempt of await device.saved('attempts')) assert.equal(attempt.synced, 0);
+  await device.openParentPage();
+  assert.ok(await device.page.$('#family-make'), 'The parent page should offer to make a new code');
+  assert.ok(!(await device.page.$('#family-code')), 'The parent page should show no family code');
+  await device.closeParentPage();
+}
+
+Then(
+  'the {word} is no longer linked, and still has the stars {string} earned',
+  async function (name, tag) {
+    const device = await this.device(name);
+    await isOnItsOwn(device);
+    const hub = await device.hub();
+    assert.ok(this.earned > 0, 'A soft landing should earn stars');
+    assert.deepEqual({ tag: hub.tag, stars: hub.stars }, { tag, stars: this.earned });
+  },
+);
+
+Then('the {word} is no longer linked, and still has the player {string}', async function (name, tag) {
+  const device = await this.device(name);
+  await isOnItsOwn(device);
+  assert.equal((await device.hub()).tag, tag);
+});
+
+Then('the progress page finds no family for that code', async function () {
+  const phone = await this.device('phone');
+  await phone.open('progress.html');
+  await phone.page.waitForSelector('#code', { visible: true });
+  await phone.page.type('#code', this.code);
+  await phone.page.click('#open');
+  await eventually(async () =>
+    assert.match(await phone.page.$eval('#msg', (e) => e.textContent), /^No family has that code/),
+  );
+});
+
+Then('the {word} is still linked', async function (name) {
+  const device = await this.device(name);
+  assert.equal(await device.page.$eval('#family-code', (e) => e.textContent), this.code);
+});
+
+Then("the family's online copy is still there", async function () {
+  const response = await askProgress(this.service, this.code);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).profiles.length, 1);
+});
+
 // ---- Family treats
 
 When(/^a parent writes the treat "(.+)" for the (.+) on the (\w+)$/, async function (treat, building, name) {
@@ -187,6 +315,7 @@ async function landsMission1(tag, name) {
   assert.equal((await device.hub()).tag, tag);
   await device.landMission1();
   this.playedOn = device;
+  this.earned = await device.starsOf(tag);
 }
 Given('{string} has landed mission 1 on the {word}', landsMission1);
 When('{string} lands mission 1 on the {word}', landsMission1);
