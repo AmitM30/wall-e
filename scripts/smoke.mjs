@@ -43,33 +43,52 @@ try {
   await page.goto(URL, { waitUntil: 'load' });
 
   const scene = (key) => `window.__wallE.game.scene.getScene('${key}')`;
-  const active = (key) => page.evaluate(`window.__wallE.game.scene.isActive('${key}')`);
-  const waitFor = async (expr, label, ms = 15000) => {
+    const waitFor = async (expr, label, ms = 15000) => {
     await page.waitForFunction(expr, { timeout: ms }).catch(() => {
       throw new Error(`FAILED (timeout): ${label}`);
     });
     console.log(`ok  ${label}`);
   };
 
-  // ---- Hub
-  await waitFor(`window.__wallE && window.__wallE.game.scene.isActive('Hub')`, 'hub opens');
-  await sleep(600);
-  await page.screenshot({ path: `${SHOTS}/1-hub.png` });
+  const makePlayer = async (tag, age) => {
+    await page.waitForSelector('#tag');
+    await page.type('#tag', tag);
+    for (let a = 6; a < age; a++) await page.click('#plus');
+    for (let a = 6; a > age; a--) await page.click('#minus');
+    await page.click('#create');
+    await waitFor(`window.__wallE.game.scene.isActive('Hub')`, `player "${tag}" (age ${age}) reaches the hub`);
+    await sleep(700);
+  };
+  const starsOf = (tag) =>
+    page.evaluate(async (t) => {
+      const st = window.__wallE.store;
+      const p = (await st.get('profiles', [])).find((k) => k.tag === t);
+      const map = await st.get('stars.' + p.id, {});
+      return Object.values(map).reduce((a, b) => a + b, 0);
+    }, tag);
 
-  // ---- Make-10: one wrong stack, then the right one
-  await page.mouse.click(282, 290);
-  await waitFor(`${scene('Make10')}.busy === false`, 'make-10 round is ready');
-  check(await active('Make10'), 'make-10 scene is active');
-  const round = await page.evaluate(`(() => {
-    const s = ${scene('Make10')};
-    return { have: s.round.item.have, need: s.round.item.need, target: s.round.item.target,
-             stacks: s.stacks.map((k) => ({ n: k.n, x: k.homeX, y: k.homeY })) };
-  })()`);
-  check(round.have + round.need === round.target, `round is a bond: ${round.have} + ${round.need} = ${round.target}`);
-  check(round.stacks.some((k) => k.n === round.need), 'the right stack is on offer');
-  await sleep(700);
-  await page.screenshot({ path: `${SHOTS}/2-make10-round.png` });
+  // ---- First launch: making a player is step one
+  await waitFor(`window.__wallE && window.__wallE.game.scene.isActive('Profile')`, 'first launch opens "Who is playing?"');
+  await page.waitForSelector('#tag');
+  await page.click('#create');
+  check((await page.$eval('#err', (e) => e.textContent)).length > 0, 'an empty tag is refused with a message');
+  await page.screenshot({ path: `${SHOTS}/1-new-player.png` });
+  await makePlayer('Comet', 5);
+  await page.screenshot({ path: `${SHOTS}/2-hub-age-5.png` });
 
+  // ---- Make-10: the age-5 player's first tile. One wrong stack, then a whole level.
+  await page.mouse.click(282, 300);
+  await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'the first tile for age 5 is Make 10');
+  await sleep(500);
+  await page.screenshot({ path: `${SHOTS}/3-make10-levels.png` });
+  await page.mouse.click(150, 400);
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 1 starts');
+  const readRound = () =>
+    page.evaluate(`(() => {
+      const s = ${scene('Make10')};
+      return { have: s.round.item.have, need: s.round.item.need, target: s.round.item.target,
+               stacks: s.stacks.map((k) => ({ n: k.n, x: k.homeX, y: k.homeY })) };
+    })()`);
   const drag = async (st) => {
     await page.mouse.move(st.x, st.y);
     await page.mouse.down();
@@ -77,32 +96,46 @@ try {
     await page.mouse.move(300, 480, { steps: 8 });
     await page.mouse.up();
   };
-  const wrong = round.stacks.find((k) => k.n !== round.need);
-  await drag(wrong);
+  let round = await readRound();
+  check(round.target === 5 && round.have + round.need === 5, `level 1 is a bond to 5: ${round.have} + ${round.need}`);
+  await sleep(600);
+  await drag(round.stacks.find((k) => k.n !== round.need));
   await sleep(900);
-  await page.screenshot({ path: `${SHOTS}/3-make10-wrong.png` });
+  await page.screenshot({ path: `${SHOTS}/4-make10-wrong.png` });
   check((await page.evaluate(`${scene('Make10')}.launches`)) === 0, 'a wrong stack does not launch');
-  await waitFor(`${scene('Make10')}.busy === false`, 'wrong stack bounces back');
+  await waitFor(`${scene('Make10')}.busy === false`, 'the wrong stack bounces back');
+  for (let n = 0; n < 10; n++) {
+    await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.launches === ${n}`, `launch ${n + 1} is ready`);
+    round = await readRound();
+    await sleep(150);
+    await drag(round.stacks.find((k) => k.n === round.need));
+    if (n === 0) {
+      await sleep(1300);
+      await page.screenshot({ path: `${SHOTS}/5-make10-right.png` });
+    }
+  }
+  await waitFor(`${scene('Make10')}.launches === 10`, 'ten launches finish the level', 20000);
+  await sleep(2600);
+  await page.screenshot({ path: `${SHOTS}/6-make10-stars.png` });
+  check((await starsOf('Comet')) === 2, 'nine of ten right first time earns 2 stars');
+  await page.mouse.click(512, 610);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the tick returns to the hub');
+  await sleep(1200);
+  await page.screenshot({ path: `${SHOTS}/7-hub-after-level.png` });
 
-  await drag(round.stacks.find((k) => k.n === round.need));
-  await sleep(1300);
-  await page.screenshot({ path: `${SHOTS}/4-make10-right.png` });
-  await waitFor(`${scene('Make10')}.launches === 1`, 'the right stack launches the rocket');
-  await sleep(2200);
-  await page.screenshot({ path: `${SHOTS}/5-make10-next.png` });
-
-  // ---- Lander: input path, then a full landing
-  await page.mouse.click(48, 48);
-  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'home button returns to the hub');
+  // ---- Second player, age 11: the hub reorders
+  await page.mouse.click(160, 60);
+  await waitFor(`window.__wallE.game.scene.isActive('Profile')`, 'the badge opens "Who is playing?"');
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/8-who-is-playing.png` });
+  await page.mouse.click(612, 360);
+  await makePlayer('Orbit', 11);
+  await page.screenshot({ path: `${SHOTS}/9-hub-age-11.png` });
+  await page.mouse.click(282, 300);
+  await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the first tile for age 11 is Lunar Lander');
   await sleep(300);
-  await page.mouse.click(742, 290);
-  await waitFor(`${scene('Lander')}.phase === 'select'`, 'lander mission select opens');
-  await sleep(300);
-  await page.screenshot({ path: `${SHOTS}/6-lander-select.png` });
   await page.mouse.click(170, 390);
   await waitFor(`${scene('Lander')}.phase === 'brief'`, 'mission brief opens');
-  await sleep(200);
-  await page.screenshot({ path: `${SHOTS}/7-lander-brief.png` });
   await page.mouse.click(512, 520);
   await waitFor(`${scene('Lander')}.phase === 'flying'`, 'flight starts');
 
@@ -111,7 +144,7 @@ try {
   await page.mouse.down();
   await sleep(350);
   check(await page.evaluate(`${scene('Lander')}.s.burning`), 'holding the screen fires the engine');
-  await page.screenshot({ path: `${SHOTS}/8-lander-burning.png` });
+  await page.screenshot({ path: `${SHOTS}/10-lander-burning.png` });
   await page.mouse.up();
   await sleep(100);
   check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
@@ -123,19 +156,23 @@ try {
       if (sc.phase !== 'flying') { clearInterval(id); sc.wantBurn = false; return; }
       const m = sc.mission, st = sc.s, fall = -st.v;
       const a = m.thrust / m.mass - m.g;
-      sc.wantBurn = fall > 1 && (fall * fall - 1) / (2 * a) >= st.h - 0.6;
+      sc.wantBurn = fall > 0.7 && (fall * fall - 0.49) / (2 * a) >= st.h - 0.4;
     }, 4);
   })()`);
   await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'flight ends in a debrief', 30000);
   await sleep(300);
-  await page.screenshot({ path: `${SHOTS}/9-lander-debrief.png` });
-  const done = await page.evaluate(`${scene('Lander')}.completed`);
-  check(done.includes(1), 'a soft landing completes mission 1');
+  await page.screenshot({ path: `${SHOTS}/11-lander-debrief.png` });
+  const landerStars = await starsOf('Orbit');
+  check(landerStars >= 1, `a soft landing earns stars (${landerStars})`);
+  await page.mouse.click(724, 654);
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'back to the mission list');
+  await sleep(300);
+  await page.screenshot({ path: `${SHOTS}/12-lander-missions.png` });
 
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(1200);
-  await page.screenshot({ path: `${SHOTS}/10-hub-after.png` });
+  await page.screenshot({ path: `${SHOTS}/13-hub-family.png` });
 
   // ---- Parent page
   await page.mouse.click(980, 44);
@@ -146,8 +183,9 @@ try {
   await page.click('#go');
   await page.waitForSelector('#export');
   await sleep(200);
-  await page.screenshot({ path: `${SHOTS}/11-parent.png` });
-  console.log('ok  parent page opens behind the maths gate');
+  await page.screenshot({ path: `${SHOTS}/14-parent.png`, fullPage: true });
+  const parentText = await page.$eval('#parent', (e) => e.textContent);
+  check(parentText.includes('Comet') && parentText.includes('Orbit'), 'the parent page lists both players');
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');

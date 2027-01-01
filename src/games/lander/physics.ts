@@ -23,6 +23,8 @@ export interface Mission {
   safeSpeed: number;
   /** Optional budget: use at most this fraction of the tank. */
   fuelLimit?: number;
+  /** Three-star target: use at most this fraction of the tank. */
+  par: number;
   goal: string;
   hint: string;
   /** A paper question for after the landing, and its answer. */
@@ -79,6 +81,20 @@ export type Outcome = 'landed' | 'overfuel' | 'crash';
 
 export function fuelUsedFrac(m: Mission, s: LanderState): number {
   return (m.tank - s.fuel) / m.tank;
+}
+
+/** Land more gently than this (m/s) for the second star. */
+export const GENTLE_SPEED = 1;
+
+/**
+ * Stars for a flight: one for a safe landing inside the rules, a second for
+ * a gentle touchdown, a third for also beating the fuel target.
+ */
+export function starsForFlight(m: Mission, outcome: Outcome, speed: number, usedFrac: number): number {
+  if (outcome !== 'landed') return 0;
+  const gentle = speed <= GENTLE_SPEED;
+  const thrifty = usedFrac <= m.par + 1e-9;
+  return 1 + (gentle ? 1 : 0) + (gentle && thrifty ? 1 : 0);
 }
 
 export function judge(m: Mission, touchdownSpeed: number, usedFrac: number): Outcome {

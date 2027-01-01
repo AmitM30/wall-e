@@ -1,14 +1,19 @@
 import * as Phaser from 'phaser';
-import { unlockedBuildings } from '../core/base';
+import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
+import { AVATAR_COLORS, clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
-import { BUILDINGS } from '../core/skills';
-import { C, H, HEX, W, starfield, txt } from '../core/ui';
+import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
+import { C, H, HEX, W, drawAvatar, drawStar, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
 
 const GROUND_Y = 650;
+const TILE_X = [W / 2 - 230, W / 2 + 230];
 
-/** Home screen: two games to pick from, and the Moon Base they feed. */
+/**
+ * Home screen: who is playing and their rank, every game with the ones for
+ * this player's age first, and the Moon Base the whole family is building.
+ */
 export class HubScene extends Phaser.Scene {
   constructor() {
     super('Hub');
@@ -17,12 +22,7 @@ export class HubScene extends Phaser.Scene {
   create(): void {
     hush();
     starfield(this, 110, GROUND_Y);
-    txt(this, W / 2, 70, 'Space-Block Academy', 46);
 
-    this.tile(W / 2 - 230, 290, 'Make 10', 'Ages 5-6', 'Make10', (g) => this.drawRocketArt(g));
-    this.tile(W / 2 + 230, 290, 'Lunar Lander', 'Ages 10-12', 'Lander', (g) => this.drawLanderArt(g));
-
-    // Moon surface and the base that grows on it.
     const ground = this.add.graphics();
     ground.fillStyle(C.ground, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
     ground.fillStyle(C.groundDark, 1);
@@ -35,32 +35,87 @@ export class HubScene extends Phaser.Scene {
     ]) {
       ground.fillEllipse(x, GROUND_Y + 60, w, w * 0.32);
     }
-    txt(this, 24, GROUND_Y - 170, 'Moon Base', 22, HEX.dim).setOrigin(0, 0.5);
-
-    void unlockedBuildings().then((open) => this.drawBase(open));
 
     this.gear();
     this.input.once('pointerdown', unlockAudio);
+    void this.build();
   }
 
-  private tile(
-    x: number,
-    y: number,
-    title: string,
-    sub: string,
-    sceneKey: string,
-    art: (g: Phaser.GameObjects.Graphics) => void,
-  ): void {
+  private async build(): Promise<void> {
+    const profile = await loadActive();
+    if (!profile) {
+      this.scene.start('Profile');
+      return;
+    }
+    const stars = await getStars(profile.id);
+    this.badge(profile, totalStars(stars));
+
+    gamesFor(profile.age)
+      .slice(0, TILE_X.length)
+      .forEach((game, i) => this.tile(TILE_X[i], 300, game, profile, stars));
+
+    const family = await familyStars();
+    const next = nextBuildingAt(family);
+    txt(this, 24, GROUND_Y - 170, 'Moon Base', 22, HEX.dim).setOrigin(0, 0.5);
+    txt(
+      this,
+      W - 24,
+      GROUND_Y - 170,
+      next === null ? `Family stars: ${family}` : `Family stars: ${family}   next building at ${next}`,
+      20,
+      HEX.dim,
+      false,
+    ).setOrigin(1, 0.5);
+    this.drawBase(family);
+  }
+
+  /** Top-left badge: avatar, tag, rank and the bar to the next rank. Tap to switch player. */
+  private badge(profile: Profile, total: number): void {
+    const rank = rankFor(total);
+    const g = this.add.graphics();
+    g.fillStyle(C.panel, 0.9).fillRoundedRect(0, 0, 300, 92, 20);
+    g.lineStyle(2, C.panelEdge, 1).strokeRoundedRect(0, 0, 300, 92, 20);
+    drawAvatar(g, 46, 46, 30, AVATAR_COLORS[profile.avatar]);
+    g.fillStyle(C.slot, 1).fillRoundedRect(90, 68, 190, 10, 5);
+    g.fillStyle(C.fuelLight, 1).fillRoundedRect(90, 68, Math.max(10, 190 * rank.progress), 10, 5);
+    drawStar(g, 100, 48, 9, true);
+    const tag = txt(this, 90, 24, profile.tag, 24).setOrigin(0, 0.5);
+    const line = txt(this, 116, 48, `${total}   ${rank.name}`, 18, HEX.fuel, false).setOrigin(0, 0.5);
+    const c = this.add.container(16, 16, [g, tag, line]);
+    c.setSize(300, 92);
+    // Containers hit-test around their centre, so shift the box to match.
+    c.setInteractive(new Phaser.Geom.Rectangle(150, 46, 300, 92), Phaser.Geom.Rectangle.Contains);
+    c.on('pointerup', () => {
+      sfx.tap();
+      clearActive();
+      this.scene.start('Profile');
+    });
+  }
+
+  private tile(x: number, y: number, game: GameEntry, profile: Profile, stars: StarMap): void {
     const w = 400;
     const h = 330;
+    const fit = fitsAge(game, profile.age);
     const g = this.add.graphics();
-    g.fillStyle(C.panelEdge, 1).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 28);
+    g.fillStyle(fit ? C.freshDark : C.panelEdge, 1).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 28);
     g.fillStyle(C.panel, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 28);
+    if (fit) g.lineStyle(4, C.fresh, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
     const artG = this.add.graphics();
-    art(artG);
-    const t = txt(this, 0, 96, title, 38);
-    const s = txt(this, 0, 136, sub, 22, HEX.dim, false);
-    const c = this.add.container(x, y, [g, artG, t, s]);
+    if (game.id === 'make10') this.drawRocketArt(artG);
+    else this.drawLanderArt(artG);
+    const t = txt(this, 0, 92, game.title, 38);
+    const earned = gameStars(game, stars);
+    const sg = this.add.graphics();
+    drawStar(sg, -52, 134, 11, true);
+    const s = txt(this, -34, 134, `${earned} / ${game.levels.length * 3}`, 22, HEX.fuel, false).setOrigin(0, 0.5);
+    const ages = txt(this, w / 2 - 24, -h / 2 + 30, `Ages ${game.minAge}-${game.maxAge}`, 18, HEX.dim, false).setOrigin(1, 0.5);
+    const parts: Phaser.GameObjects.GameObject[] = [g, artG, t, sg, s, ages];
+    if (fit) {
+      const pill = this.add.graphics();
+      pill.fillStyle(C.fresh, 1).fillRoundedRect(-w / 2 + 18, -h / 2 + 14, 104, 32, 16);
+      parts.push(pill, txt(this, -w / 2 + 70, -h / 2 + 30, 'For you', 18, HEX.dark));
+    }
+    const c = this.add.container(x, y, parts);
     c.setSize(w, h);
     c.setInteractive({ useHandCursor: true });
     c.on('pointerdown', () => {
@@ -71,7 +126,7 @@ export class HubScene extends Phaser.Scene {
     c.on('pointerout', () => c.setScale(1));
     c.on('pointerup', () => {
       c.setScale(1);
-      this.scene.start(sceneKey);
+      this.scene.start(game.scene);
     });
     this.tweens.add({ targets: artG, y: -6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
@@ -112,22 +167,27 @@ export class HubScene extends Phaser.Scene {
     g.fillStyle(C.weight, 1).fillTriangle(66, y + 28, 86, y + 28, 76, y + 46);
   }
 
-  private drawBase(open: Set<string>): void {
+  private drawBase(family: number): void {
     const gap = W / (BUILDINGS.length + 1);
     BUILDINGS.forEach((b, i) => {
       const x = gap * (i + 1);
-      const on = open.has(b.id);
+      const on = family >= b.stars;
       const g = this.add.graphics();
       this.drawBuilding(g, x, GROUND_Y, b.id, on);
       txt(this, x, GROUND_Y + 40, b.name, 20, on ? HEX.ink : HEX.dim, on);
       if (on) {
         g.setAlpha(0);
         this.tweens.add({ targets: g, alpha: 1, duration: 500, delay: i * 120 });
+      } else {
+        // What it costs, in the one number the family shares.
+        const sg = this.add.graphics();
+        drawStar(sg, x - 14, GROUND_Y - 108, 9, false);
+        txt(this, x + 2, GROUND_Y - 108, String(b.stars), 18, HEX.dim, false).setOrigin(0, 0.5);
       }
     });
   }
 
-  /** Simple block buildings. Locked ones are dashed outlines waiting to be earned. */
+  /** Simple block buildings. Locked ones are outlines waiting to be earned. */
   private drawBuilding(g: Phaser.GameObjects.Graphics, x: number, gy: number, id: string, on: boolean): void {
     if (!on) {
       g.lineStyle(3, C.panelEdge, 1);

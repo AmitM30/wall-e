@@ -7,7 +7,17 @@ Maths and physics learning games for kids, built as one installable web app.
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank | Counting, number bonds to 5 and 10 |
 | Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
 
-Both feed one **Moon Base**: mastering a skill or finishing a mission unlocks a building.
+## How progress works
+
+| Layer | What the child sees | Where it comes from |
+| --- | --- | --- |
+| Player | A tag, an age and an avatar colour, picked on "Who is playing?" | Made once per child; no password, no email |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10), gentle and thrifty landings (Lander) |
+| Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
+| Moon Base | Buildings appear on the hub | The family's stars added together |
+
+Every game is always visible; the ones that fit the player's age come first.
+There are no coins, shops, streaks or leaderboards.
 
 ## Design rules
 
@@ -35,21 +45,30 @@ src/
   core/                   shared spine
     elo.ts                mastery model (pure functions)
     progress.ts           mastery gate, spaced review, attempt recording
-    skills.ts             skill graph and Moon Base buildings
+    skills.ts             skill graph
+    catalog.ts            every game and its levels: add a level here
+    profiles.ts           players (tag, age, avatar)
+    stars.ts              stars, ranks and Moon Base thresholds
     store.ts              IndexedDB (Dexie), local-first, with export
     sfx.ts  voice.ts      synthesised sound, speech or recorded clips
     ui.ts                 colours, text, buttons
-  scenes/                 Boot (textures) and Hub (game picker + Moon Base)
+  scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base)
   games/
     make10/               one folder per game
     lander/
-  parent/                 parent page: progress, backup, switches
+  parent/                 parent page (progress, backup, switches) and the new-player form
 tests/                    vitest unit tests
 scripts/smoke.mjs         end-to-end smoke test
 ```
 
-A new game is a new folder under `src/games/`, a scene registered in `main.ts`,
-a tile in `HubScene`, and skill nodes in `core/skills.ts`.
+A new level is a line in `core/catalog.ts` plus its definition in the game's folder.
+A new game is a folder under `src/games/`, a scene registered in `main.ts`, an
+entry in `core/catalog.ts`, and skill nodes in `core/skills.ts`.
+
+## Working on it
+
+`main` is protected. Every change goes on a branch and a pull request, and is
+squash-merged once the `build` check (tests and build) is green.
 
 ## Play on an iPad
 
@@ -68,5 +87,8 @@ in `public/voice/` and list them in `CLIPS` in `src/core/voice.ts`.
 
 ## Status
 
-v0: both games playable, mastery tracking, Moon Base as an unlock strip.
-Not yet: placeable base, spaced review across games, cloud sync, recorded voice.
+Live at https://amitm30.github.io/wall-e/
+
+Done: two games with five levels each, players, stars, ranks, shared Moon Base,
+mastery tracking, parent page.
+Not yet: progress sync across devices, badges, placeable base, recorded voice.

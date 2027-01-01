@@ -1,13 +1,16 @@
 import * as Phaser from 'phaser';
-import { buildingFor } from '../../core/base';
+import { gameById, isLevelOpen } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
-import { REVIEW_DAYS, getSkillState, recordAttempt } from '../../core/progress';
+import { currentProfile } from '../../core/profiles';
+import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { store, type SkillState } from '../../core/store';
-import { C, H, HEX, W, button, homeButton, starfield, txt } from '../../core/ui';
+import { awardStars, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import type { SkillState } from '../../core/store';
+import { C, H, HEX, W, button, drawStar, homeButton, starRow, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
-import { bondItems, makeOptions, type BondItem } from './items';
+import { makeOptions, type BondItem } from './items';
+import { MAKE10_LEVELS, levelItems, starsForLaunches } from './levels';
 
 /**
  * Make-10 Block Builder (ages 5-6).
@@ -18,8 +21,8 @@ import { bondItems, makeOptions, type BondItem } from './items';
  * and no reading; a voice says each number sentence.
  */
 
-const CHILD = 'junior';
 const GAME = 'make10';
+const ENTRY = gameById(GAME);
 const SESSION_LAUNCHES = 10;
 
 const S = BLOCK;
@@ -53,6 +56,10 @@ interface Round {
 }
 
 export class Make10Scene extends Phaser.Scene {
+  private childId = '';
+  private levelIndex = 0;
+  private firstTryRight = 0;
+  private stars: StarMap = {};
   private launches = 0;
   private busy = true;
   private round!: Round;
@@ -65,11 +72,8 @@ export class Make10Scene extends Phaser.Scene {
   private eq!: Phaser.GameObjects.Text;
   private glow!: Phaser.GameObjects.Graphics;
   private recentKeys: string[] = [];
-  private streak = 0;
   private states: Record<string, SkillState> = {};
-  private unlockedNow: string[] = [];
   private firstEver = false;
-  private reviewPending = false;
   private roundObjects: Phaser.GameObjects.GameObject[] = [];
 
   constructor() {
@@ -77,19 +81,69 @@ export class Make10Scene extends Phaser.Scene {
   }
 
   create(): void {
+    this.childId = currentProfile().id;
     this.launches = 0;
+    this.firstTryRight = 0;
     this.busy = true;
     this.stacks = [];
     this.dragging = null;
     this.pips = [];
     this.recentKeys = [];
-    this.streak = 0;
-    this.unlockedNow = [];
     this.roundObjects = [];
 
     starfield(this, 90, GROUND_Y);
     const ground = this.add.graphics();
     ground.fillStyle(C.ground, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    homeButton(this, () => this.goHome());
+    this.input.once('pointerdown', unlockAudio);
+
+    void getStars(this.childId).then((stars) => {
+      this.stars = stars;
+      this.showLevels();
+    });
+  }
+
+  // ---------------------------------------------------------------- levels
+
+  /** The level path: five stops, each with its stars. Pictures, not words. */
+  private showLevels(): void {
+    const shown: Phaser.GameObjects.GameObject[] = [];
+    const title = txt(this, W / 2, 110, ENTRY.title, 44);
+    const path = this.add.graphics();
+    shown.push(title, path);
+    const spot = (i: number) => ({ x: 150 + i * 181, y: i % 2 === 0 ? 400 : 310 });
+    path.lineStyle(6, C.panelEdge, 1);
+    for (let i = 0; i < ENTRY.levels.length - 1; i++) {
+      const a = spot(i);
+      const b = spot(i + 1);
+      path.lineBetween(a.x, a.y, b.x, b.y);
+    }
+    ENTRY.levels.forEach((level, i) => {
+      const { x, y } = spot(i);
+      const open = isLevelOpen(ENTRY, this.stars, i);
+      const earned = this.stars[level.key] ?? 0;
+      const g = this.add.graphics();
+      g.fillStyle(open ? C.sky : C.panel, 1).fillCircle(0, 0, 62);
+      g.lineStyle(6, earned >= ENTRY.unlockStars ? C.good : open ? C.fresh : C.panelEdge, 1).strokeCircle(0, 0, 62);
+      const num = txt(this, 0, -2, String(i + 1), 56, open ? HEX.ink : HEX.dim);
+      const node = this.add.container(x, y, [g, num]);
+      node.setSize(132, 132);
+      shown.push(node, starRow(this, x, y + 92, earned, 15));
+      shown.push(txt(this, x, y + 130, level.name, 20, open ? HEX.ink : HEX.dim, false));
+      if (open) {
+        node.setInteractive({ useHandCursor: true });
+        node.on('pointerup', () => {
+          sfx.tap();
+          shown.forEach((o) => o.destroy());
+          this.startLevel(i);
+        });
+      }
+    });
+  }
+
+  private startLevel(index: number): void {
+    this.levelIndex = index;
+    const ground = this.add.graphics();
     ground.fillStyle(C.hullDark, 1).fillRect(ROCKET_X - 130, GROUND_Y - 8, 260, 12);
     ground.fillStyle(C.groundDark, 1).fillRoundedRect(540, STACK_BASE_Y + 6, 460, 18, 8);
 
@@ -101,36 +155,27 @@ export class Make10Scene extends Phaser.Scene {
     }
 
     this.eq = txt(this, ROCKET_X, 150, '', 72).setAlpha(0).setDepth(30);
-    homeButton(this, () => this.goHome());
 
     this.input.on('dragstart', this.onDragStart, this);
     this.input.on('drag', this.onDrag, this);
     this.input.on('dragend', this.onDragEnd, this);
-    this.input.once('pointerdown', unlockAudio);
 
     void this.loadStates().then(() => this.nextRound());
   }
 
   private async loadStates(): Promise<void> {
-    const s5 = await getSkillState(CHILD, 'bonds-5');
-    const s10 = await getSkillState(CHILD, 'bonds-10');
+    const s5 = await getSkillState(this.childId, 'bonds-5');
+    const s10 = await getSkillState(this.childId, 'bonds-10');
     this.states = { 'bonds-5': s5, 'bonds-10': s10 };
     this.firstEver = s5.attempts === 0 && s10.attempts === 0;
-    // Spaced review: if Making 5 is due, it comes back as today's warm-up.
-    this.reviewPending =
-      s5.state === 'mastered' && s5.nextReview !== null && Date.now() >= s5.nextReview;
   }
 
   // ---------------------------------------------------------------- rounds
 
+  /** Pick from this level's pool, aiming for about an 80% chance of success. */
   private pickRound(): Round {
-    let target: 5 | 10 = this.states['bonds-5'].state === 'mastered' ? 10 : 5;
-    if (this.reviewPending) {
-      target = 5;
-      this.reviewPending = false;
-    }
-    const skillId = target === 5 ? 'bonds-5' : 'bonds-10';
-    const item = pickItem(this.states[skillId].theta, bondItems(target), this.recentKeys);
+    const pool = levelItems(MAKE10_LEVELS[this.levelIndex]);
+    const item = pickItem(this.states[pool[0].skillId].theta, pool, this.recentKeys);
     this.recentKeys = [...this.recentKeys, item.key].slice(-2);
     return { item, options: makeOptions(item), tries: 0, startedAt: this.time.now };
   }
@@ -261,7 +306,7 @@ export class Make10Scene extends Phaser.Scene {
     const correct = n === item.need;
 
     void recordAttempt({
-      childId: CHILD,
+      childId: this.childId,
       skillId: item.skillId,
       itemKey: item.key,
       difficulty: item.difficulty,
@@ -269,7 +314,8 @@ export class Make10Scene extends Phaser.Scene {
       firstTry,
       responseMs: this.time.now - round.startedAt,
       gameId: GAME,
-    }).then((r) => this.afterRecord(r.state, r.newlyMastered, firstTry, correct));
+    }).then((r) => (this.states[r.state.skillId] = r.state));
+    if (firstTry && correct) this.firstTryRight += 1;
 
     // Break the stack into loose blocks that fly to the tank one by one.
     const localY = (k: number) => stack.height / 2 - S / 2 - k * (S + GAP);
@@ -300,28 +346,6 @@ export class Make10Scene extends Phaser.Scene {
       if (correct) this.celebrate(flyers);
       else this.reject(stack, flyers, localY);
     });
-  }
-
-  private afterRecord(state: SkillState, newlyMastered: boolean, firstTry: boolean, correct: boolean): void {
-    this.states[state.skillId] = state;
-    if (firstTry) this.streak = correct ? this.streak + 1 : 0;
-    let mastered = newlyMastered;
-    // Skip-ahead: five first-try wins in a row on Making 5 is proof enough.
-    if (state.skillId === 'bonds-5' && state.state !== 'mastered' && this.streak >= 5) {
-      const skipped: SkillState = {
-        ...state,
-        state: 'mastered',
-        reviewStep: 0,
-        nextReview: Date.now() + REVIEW_DAYS[0] * 86_400_000,
-      };
-      this.states['bonds-5'] = skipped;
-      void store.putSkill(skipped);
-      mastered = true;
-    }
-    if (mastered) {
-      const b = buildingFor({ skillId: state.skillId });
-      if (b) this.unlockedNow.push(b.name);
-    }
   }
 
   private reject(stack: Stack, flyers: Phaser.GameObjects.Image[], localY: (k: number) => number): void {
@@ -473,34 +497,49 @@ export class Make10Scene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- finish
 
-  /** The session ends on purpose: a small ceremony, then one way out. */
+  /** The level ends on purpose: stars, one spoken line, then one way out. */
   private finish(): void {
     this.busy = true;
     const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
-    this.tweens.add({ targets: shade, fillAlpha: 0.82, duration: 600 });
-    sfx.fanfare();
+    this.tweens.add({ targets: shade, fillAlpha: 0.85, duration: 600 });
+    void this.award().then(({ stars, rankUp, opened }) => {
+      sfx.fanfare();
+      for (let i = 0; i < 3; i++) {
+        const g = this.add.graphics().setDepth(61);
+        drawStar(g, 0, 0, 70, i < stars);
+        g.setPosition(W / 2 + (i - 1) * 170, i === 1 ? 230 : 260).setScale(0);
+        this.tweens.add({ targets: g, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
+        if (i < stars) this.time.delayedCall(300 + i * 260, () => sfx.snap(i * 2));
+      }
+      let line = `You earned ${stars} ${stars === 1 ? 'star' : 'stars'}!`;
+      let y = 400;
+      if (rankUp) {
+        txt(this, W / 2, y, `New rank: ${rankUp}`, 38, HEX.good).setDepth(61);
+        line += ` You are now a ${rankUp}!`;
+        y += 56;
+      }
+      if (opened.length > 0) {
+        txt(this, W / 2, y, `New in the Moon Base: ${opened[0]}`, 32, HEX.fuel).setDepth(61);
+        line += ` And the Moon Base has a new ${opened[0]}!`;
+      }
+      say(`${line} See you next time.`);
+      const done = button(this, W / 2, 610, 220, 96, '\u2713', () => this.goHome(), { size: 64 });
+      done.setDepth(62).setAlpha(0);
+      this.tweens.add({ targets: done, alpha: 1, duration: 400, delay: 1300 });
+    });
+  }
 
-    const big = txt(this, W / 2, 250, String(this.launches), 180, HEX.fuel).setDepth(61).setScale(0);
-    this.tweens.add({ targets: big, scale: 1, duration: 500, ease: 'Back.easeOut' });
-    const row = this.add.graphics().setDepth(61);
-    for (let i = 0; i < this.launches; i++) {
-      const x = W / 2 - ((this.launches - 1) * 44) / 2 + i * 44;
-      row.fillStyle(C.accent, 1).fillTriangle(x - 12, 392, x, 374, x + 12, 392);
-      row.fillStyle(C.hull, 1).fillRect(x - 12, 392, 24, 28);
-      row.fillStyle(C.fuel, 1).fillRect(x - 7, 397, 14, 18);
-    }
-
-    let line = `You launched ${this.launches} rockets today. Great flying! See you tomorrow.`;
-    if (this.unlockedNow.length > 0) {
-      const name = this.unlockedNow[0];
-      txt(this, W / 2, 480, `New in the Moon Base: ${name}`, 34, HEX.good).setDepth(61);
-      line = `You launched ${this.launches} rockets, and you unlocked the ${name} for the Moon Base! See you tomorrow.`;
-    }
-    say(line);
-
-    const done = button(this, W / 2, 600, 220, 96, '\u2713', () => this.goHome(), { size: 64 });
-    done.setDepth(62).setAlpha(0);
-    this.tweens.add({ targets: done, alpha: 1, duration: 400, delay: 900 });
+  private async award(): Promise<{ stars: number; rankUp: string | null; opened: string[] }> {
+    const stars = starsForLaunches(this.firstTryRight, this.launches);
+    const familyBefore = await familyStars();
+    const award = await awardStars(this.childId, ENTRY.levels[this.levelIndex].key, stars);
+    const before = rankFor(award.total - award.gained);
+    const after = rankFor(award.total);
+    return {
+      stars,
+      rankUp: after.index > before.index ? after.name : null,
+      opened: buildingsOpened(familyBefore, familyBefore + award.gained),
+    };
   }
 
   private goHome(): void {

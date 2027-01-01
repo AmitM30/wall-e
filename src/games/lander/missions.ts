@@ -17,6 +17,7 @@ export const MISSIONS: Mission[] = [
     v0: 0,
     tank: 12,
     safeSpeed: 2,
+    par: 3 / 8,
     goal: 'Touch down slower than 2 m/s.',
     hint: 'Thrust pushes up. Weight pulls down. Burn before it is too late.',
     paper: {
@@ -37,6 +38,7 @@ export const MISSIONS: Mission[] = [
     v0: -6,
     tank: 12,
     safeSpeed: 2,
+    par: 1 / 2,
     goal: 'You start already falling at 6 m/s. Land slower than 2 m/s.',
     hint: 'More speed to lose means a longer burn.',
     paper: {
@@ -57,6 +59,7 @@ export const MISSIONS: Mission[] = [
     v0: 0,
     tank: 10,
     safeSpeed: 2,
+    par: 3 / 8,
     fuelLimit: 1 / 2,
     goal: 'Land slower than 2 m/s and use no more than 1/2 of the fuel.',
     hint: 'One late, strong burn uses less fuel than many early ones.',
@@ -78,6 +81,7 @@ export const MISSIONS: Mission[] = [
     v0: 0,
     tank: 10,
     safeSpeed: 2,
+    par: 1 / 2,
     goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 m/s.',
     hint: 'Same mass, bigger weight. Watch the weight arrow.',
     paper: {
@@ -98,6 +102,7 @@ export const MISSIONS: Mission[] = [
     v0: 0,
     tank: 14,
     safeSpeed: 2,
+    par: 5 / 8,
     fuelLimit: 3 / 4,
     goal: 'The lander is 600 kg heavier. Land slower than 2 m/s using no more than 3/4 of the fuel.',
     hint: 'Same engine, more mass: it slows down gently. Start the burn early.',
