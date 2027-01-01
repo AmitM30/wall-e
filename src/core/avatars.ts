@@ -159,16 +159,11 @@ export const AVATARS: Avatar[] = [
 
 export const avatarAt = (index: number): Avatar => AVATARS[((index % AVATARS.length) + AVATARS.length) % AVATARS.length];
 
-/** Draw a character tile centred on (x, y), `size` pixels square. */
-export function drawAvatar(g: Phaser.GameObjects.Graphics, x: number, y: number, size: number, index: number): void {
-  const a = avatarAt(index);
-  const half = size / 2;
-  g.fillStyle(a.bg, 1).fillRoundedRect(x - half, y - half, size, size, size * 0.18);
-  g.lineStyle(Math.max(2, size / 28), 0xffffff, 0.9).strokeRoundedRect(x - half, y - half, size, size, size * 0.18);
-  const cell = (size * 0.76) / AVATAR_GRID;
+/** Paint a picture's filled cells, centred on (x, y), each `cell` pixels square. */
+export function drawGrid(g: Phaser.GameObjects.Graphics, x: number, y: number, cell: number, rows: string[]): void {
   const x0 = x - (cell * AVATAR_GRID) / 2;
   const y0 = y - (cell * AVATAR_GRID) / 2;
-  a.rows.forEach((row, r) => {
+  rows.forEach((row, r) => {
     for (let c = 0; c < AVATAR_GRID; c++) {
       const color = PALETTE[row[c]];
       if (color === undefined) continue;
@@ -176,6 +171,15 @@ export function drawAvatar(g: Phaser.GameObjects.Graphics, x: number, y: number,
       g.fillStyle(color, 1).fillRect(x0 + c * cell, y0 + r * cell, cell + 0.6, cell + 0.6);
     }
   });
+}
+
+/** Draw a character tile centred on (x, y), `size` pixels square. */
+export function drawAvatar(g: Phaser.GameObjects.Graphics, x: number, y: number, size: number, index: number): void {
+  const a = avatarAt(index);
+  const half = size / 2;
+  g.fillStyle(a.bg, 1).fillRoundedRect(x - half, y - half, size, size, size * 0.18);
+  g.lineStyle(Math.max(2, size / 28), 0xffffff, 0.9).strokeRoundedRect(x - half, y - half, size, size, size * 0.18);
+  drawGrid(g, x, y, (size * 0.76) / AVATAR_GRID, a.rows);
 }
 
 /** The same character as inline SVG, for HTML screens such as the new-player form. */

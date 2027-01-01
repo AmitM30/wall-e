@@ -177,7 +177,7 @@ describe('joining on this device', () => {
     await joinPlayers('a', 'b');
 
     const award = await awardStars('b', 'y', 3);
-    expect(award).toEqual({ map: { x: 2, y: 3 }, gained: 3, total: 5 });
+    expect(award).toEqual({ before: { x: 2 }, map: { x: 2, y: 3 }, gained: 3, total: 5 });
     // Starting this skill from nothing would replace nine attempts with one, as the newest wins.
     expect((await play('b')).state).toMatchObject({ childId: 'a', attempts: 10 });
     expect((await store.allSkills()).map((s) => [s.childId, s.attempts])).toEqual([['a', 10]]);

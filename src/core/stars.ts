@@ -25,6 +25,8 @@ export function mergeStars(map: StarMap, levelKey: string, stars: number): StarM
 }
 
 export interface Award {
+  /** The stars before this result. */
+  before: StarMap;
   map: StarMap;
   /** Stars added to the child's total by this result (0 if not a new best). */
   gained: number;
@@ -38,7 +40,7 @@ export function awardStars(childId: string, levelKey: string, stars: number): Pr
     const map = mergeStars(before, levelKey, stars);
     await store.set(`stars.${await currentId(childId)}`, map);
     const total = totalStars(map);
-    return { map, gained: total - totalStars(before), total };
+    return { before, map, gained: total - totalStars(before), total };
   });
 }
 

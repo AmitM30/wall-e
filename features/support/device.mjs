@@ -54,14 +54,19 @@ export class Device {
     const page = await context.newPage();
     await page.setViewport(SCREENS[name]);
     page.setDefaultTimeout(15_000);
-    const device = new Device(name, context, page, gameUrl);
+    const device = new Device(name, context, page, gameUrl, syncUrl);
     page.on('request', (r) => r.url().startsWith(syncUrl) && device.sent.push(`${r.method()} ${r.url()}`));
     page.on('pageerror', (e) => device.crashes.push(String(e)));
+    // Written down instead of said: a test run has nobody to talk to.
+    await page.evaluateOnNewDocument(() => {
+      window.spoken = [];
+      window.speechSynthesis.speak = (words) => window.spoken.push(words.text);
+    });
     return device;
   }
 
-  constructor(name, context, page, gameUrl) {
-    Object.assign(this, { name, context, page, gameUrl });
+  constructor(name, context, page, gameUrl, syncUrl) {
+    Object.assign(this, { name, context, page, gameUrl, syncUrl });
   }
 
   switchOff() {
@@ -87,6 +92,21 @@ export class Device {
 
   goOnline() {
     return this.page.setOfflineMode(false);
+  }
+
+  /** Makes what is asked of the sync service wait, until the function this returns lets it through. */
+  async holdBackSync() {
+    const { page, syncUrl } = this;
+    const waiting = [];
+    const sort = (request) => (request.url().startsWith(syncUrl) ? waiting.push(request) : request.continue());
+    await page.setRequestInterception(true);
+    page.on('request', sort);
+    return async () => {
+      assert.ok(waiting.length > 0, `The ${this.name} should have asked the sync service for news`);
+      page.off('request', sort);
+      await Promise.all(waiting.map((request) => request.continue()));
+      await page.setRequestInterception(false);
+    };
   }
 
   // ---- The canvas. Phaser draws it, so its text is read from the running scene.
@@ -135,7 +155,42 @@ export class Device {
     });
   }
 
+  /** Waits until the voice has said this, word for word. */
+  hears(line) {
+    return eventually(async () => {
+      const spoken = await this.page.evaluate(() => window.spoken);
+      assert.ok(spoken.includes(line), `The ${this.name} should say "${line}", but said: ${spoken.join(' | ')}`);
+    });
+  }
+
+  /** The badge patches a scene shows now: each with its name, its place, and whether it is earned or an outline. */
+  badges(scene) {
+    return this.page.evaluate((key) => {
+      const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+      return all(window.__wallE.game.scene.getScene(key).children.list)
+        .filter((o) => o.getData?.('earned') !== undefined)
+        .map((o) => ({ name: o.list.find((part) => part.type === 'Text').text, earned: o.getData('earned'), x: o.x, y: o.y }));
+    }, scene);
+  }
+
   // ---- Players
+
+  /** From the hub: opens the card of whoever is playing. */
+  async openPlayerCard() {
+    await this.tap(await this.shown('Hub', (await this.hub()).tag));
+    await this.shown('Hub', 'Switch player');
+  }
+
+  async closePlayerCard() {
+    await this.tap({ x: 898, y: 78 });
+    await eventually(async () => assert.deepEqual(await this.badges('Hub'), [], 'The card should close'));
+  }
+
+  /** From the hub: back to "Who is playing?", through the player's card. */
+  async switchPlayer() {
+    await this.openPlayerCard();
+    await this.tap(await this.shown('Hub', 'Switch player'));
+  }
 
   /** Makes a player from the "New player" form, which a new device opens by itself. */
   async makePlayer(tag, age) {
@@ -151,7 +206,7 @@ export class Device {
 
   /** From the hub: back to "Who is playing?" and on to the form. */
   async makeAnotherPlayer(tag, age) {
-    await this.tap(await this.shown('Hub', (await this.hub()).tag));
+    await this.switchPlayer();
     await this.tapCard('New player');
     await this.makePlayer(tag, age);
   }
@@ -161,7 +216,7 @@ export class Device {
     // A sync can redraw the hub once more.
     await this.page.waitForNetworkIdle({ idleTime: 300 });
     const { tag } = await this.hub();
-    await this.tap(await this.shown('Hub', tag));
+    await this.switchPlayer();
     // The last card drawn.
     await this.shown('Profile', 'New player');
     const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|.*★.*)$/.test(t));
@@ -285,6 +340,12 @@ export class Device {
       assert.equal(phase, 'debrief', 'The flight should end');
     }, 30_000);
     await this.shown('Lander', 'Soft landing');
+  }
+
+  /** From a game: the round button with the little house. */
+  async goHome() {
+    await this.tap({ x: 48, y: 48 });
+    await this.hub();
   }
 
   // ---- What is really kept on the device
