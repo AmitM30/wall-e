@@ -1,0 +1,28 @@
+{
+  "name": "wall-e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Space-Block Academy: maths and physics learning games for kids",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "phaser": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "puppeteer-core": "^25.19.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

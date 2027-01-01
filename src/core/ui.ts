@@ -1,0 +1,161 @@
+import * as Phaser from 'phaser';
+import { sfx } from './sfx';
+
+export const W = 1024;
+export const H = 768;
+
+export const C = {
+  sky: 0x0b1026,
+  skyDeep: 0x060918,
+  ground: 0x4a5078,
+  groundDark: 0x343a5c,
+  fuel: 0xf2a93b,
+  fuelDark: 0xb8741a,
+  fuelLight: 0xffd27a,
+  fresh: 0x4fd1a5,
+  freshDark: 0x1f8f6c,
+  freshLight: 0xa6f0d4,
+  slot: 0x141a3a,
+  slotEdge: 0x5b66a8,
+  hull: 0xe9edf5,
+  hullDark: 0xaeb6c9,
+  accent: 0xff7a59,
+  accentDark: 0xc2553b,
+  panel: 0x151b3d,
+  panelEdge: 0x3a4480,
+  good: 0x6ee7a8,
+  bad: 0xff6b6b,
+  weight: 0xff8a6b,
+  thrust: 0x4fd1a5,
+} as const;
+
+export const HEX = {
+  ink: '#ffffff',
+  dim: '#9aa3c7',
+  good: '#6ee7a8',
+  bad: '#ff8f8f',
+  fuel: '#ffd27a',
+  dark: '#06251b',
+} as const;
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+export function txt(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  s: string,
+  size = 32,
+  color: string = HEX.ink,
+  bold = true,
+): Phaser.GameObjects.Text {
+  return scene.add
+    .text(x, y, s, {
+      fontFamily: FONT,
+      fontSize: `${size}px`,
+      color,
+      fontStyle: bold ? 'bold' : 'normal',
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+    })
+    .setOrigin(0.5);
+}
+
+/** A field of stars, a few of them twinkling. */
+export function starfield(scene: Phaser.Scene, count = 90, maxY = H): void {
+  const g = scene.add.graphics();
+  const rnd = new Phaser.Math.RandomDataGenerator(['wall-e-stars']);
+  for (let i = 0; i < count; i++) {
+    const x = rnd.between(0, W);
+    const y = rnd.between(0, maxY);
+    const s = rnd.pick([2, 2, 2, 3, 4]);
+    g.fillStyle(0xffffff, rnd.realInRange(0.35, 0.95));
+    g.fillRect(x, y, s, s);
+  }
+  for (let i = 0; i < 8; i++) {
+    const star = scene.add.rectangle(rnd.between(0, W), rnd.between(0, maxY * 0.7), 4, 4, 0xffffff);
+    scene.tweens.add({
+      targets: star,
+      alpha: 0.15,
+      duration: rnd.between(900, 2200),
+      yoyo: true,
+      repeat: -1,
+      delay: rnd.between(0, 1500),
+    });
+  }
+}
+
+export interface ButtonOpts {
+  fill?: number;
+  edge?: number;
+  color?: string;
+  size?: number;
+  radius?: number;
+}
+
+/** A big, chunky button with a pressed state. Returns its container. */
+export function button(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  onClick: () => void,
+  opts: ButtonOpts = {},
+): Phaser.GameObjects.Container {
+  const fill = opts.fill ?? C.fresh;
+  const edge = opts.edge ?? C.freshDark;
+  const r = opts.radius ?? 18;
+  const g = scene.add.graphics();
+  g.fillStyle(edge, 1).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, r);
+  g.fillStyle(fill, 1).fillRoundedRect(-w / 2, -h / 2, w, h, r);
+  const t = txt(scene, 0, 0, label, opts.size ?? 30, opts.color ?? HEX.dark);
+  const c = scene.add.container(x, y, [g, t]);
+  c.setSize(w, h + 6);
+  c.setInteractive({ useHandCursor: true });
+  c.on('pointerdown', () => {
+    c.setScale(0.96);
+    sfx.tap();
+  });
+  c.on('pointerout', () => c.setScale(1));
+  c.on('pointerup', () => {
+    c.setScale(1);
+    onClick();
+  });
+  return c;
+}
+
+/** Round home button: a little house, no words. */
+export function homeButton(scene: Phaser.Scene, onClick: () => void): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  g.fillStyle(C.panel, 0.9).fillCircle(0, 0, 30);
+  g.lineStyle(2, C.panelEdge, 1).strokeCircle(0, 0, 30);
+  g.fillStyle(0xffffff, 1);
+  g.fillTriangle(-16, -2, 0, -17, 16, -2);
+  g.fillRect(-11, -2, 22, 15);
+  g.fillStyle(C.panel, 1).fillRect(-4, 4, 8, 9);
+  const c = scene.add.container(48, 48, [g]);
+  c.setSize(64, 64);
+  c.setInteractive({ useHandCursor: true });
+  c.on('pointerup', () => {
+    sfx.tap();
+    onClick();
+  });
+  c.setDepth(50);
+  return c;
+}
+
+/** Rounded panel used for cards and the HUD. */
+export function panel(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  alpha = 0.94,
+): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics();
+  g.fillStyle(C.panel, alpha).fillRoundedRect(x, y, w, h, 20);
+  g.lineStyle(2, C.panelEdge, 1).strokeRoundedRect(x, y, w, h, 20);
+  return g;
+}

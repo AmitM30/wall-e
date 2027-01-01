@@ -1,0 +1,84 @@
+/**
+ * The skill graph. One node per teachable skill; games reference nodes by id.
+ * Add nodes here as new games arrive. `ncert` is an approximate placement:
+ * check it against the child's actual textbook.
+ */
+
+export type Band = 'junior' | 'senior';
+
+export interface Skill {
+  id: string;
+  band: Band;
+  name: string;
+  prereqs: string[];
+  ncert: string;
+  games: string[];
+  startTheta: number;
+  masteryTheta: number;
+}
+
+export const SKILLS: Skill[] = [
+  {
+    id: 'bonds-5',
+    band: 'junior',
+    name: 'Making 5',
+    prereqs: [],
+    ncert: 'Class 1, Joyful Mathematics',
+    games: ['make10'],
+    startTheta: 900,
+    masteryTheta: 960,
+  },
+  {
+    id: 'bonds-10',
+    band: 'junior',
+    name: 'Making 10',
+    prereqs: ['bonds-5'],
+    ncert: 'Class 1, Joyful Mathematics: Making 10',
+    games: ['make10'],
+    startTheta: 950,
+    masteryTheta: 1100,
+  },
+  {
+    id: 'forces-thrust',
+    band: 'senior',
+    name: 'Forces: thrust against weight',
+    prereqs: [],
+    ncert: 'Class 8 science (forces); enrichment for Classes 5-7',
+    games: ['lander'],
+    startTheta: 950,
+    masteryTheta: 1150,
+  },
+  {
+    id: 'fractions-fuel',
+    band: 'senior',
+    name: 'Fractions of a whole (fuel budgets)',
+    prereqs: [],
+    ncert: 'Class 6, Ganita Prakash: Fractions',
+    games: ['lander'],
+    startTheta: 950,
+    masteryTheta: 1150,
+  },
+];
+
+export function skillById(id: string): Skill {
+  const s = SKILLS.find((k) => k.id === id);
+  if (!s) throw new Error(`Unknown skill: ${id}`);
+  return s;
+}
+
+/** Moon Base buildings and what earns them. */
+export interface Building {
+  id: string;
+  name: string;
+  /** Either a mastered skill or a completed lander mission unlocks it. */
+  skillId?: string;
+  landerMission?: number;
+}
+
+export const BUILDINGS: Building[] = [
+  { id: 'rocket-pad', name: 'Rocket pad', skillId: 'bonds-5' },
+  { id: 'fuel-depot', name: 'Fuel depot', skillId: 'bonds-10' },
+  { id: 'landing-dock', name: 'Landing dock', landerMission: 1 },
+  { id: 'mars-hangar', name: 'Mars hangar', landerMission: 4 },
+  { id: 'cargo-bay', name: 'Cargo bay', landerMission: 5 },
+];
