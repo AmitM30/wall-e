@@ -1,0 +1,85 @@
+/**
+ * What travels between the game and the sync Worker. Both sides import this
+ * file, so it stays pure: types, limits and the family code, nothing else.
+ */
+
+export interface WireProfile {
+  id: string;
+  tag: string;
+  age: number;
+  avatar: number;
+  createdAt: number;
+}
+
+/** Best stars per level, per child: { childId: { levelKey: 0..3 } }. */
+export type WireStars = Record<string, Record<string, number>>;
+
+export interface WireSkill {
+  childId: string;
+  skillId: string;
+  theta: number;
+  attempts: number;
+  lastSeen: number;
+  nextReview: number | null;
+  reviewStep: number;
+  state: 'new' | 'practising' | 'mastered';
+  recent: number[];
+}
+
+export interface WireAttempt {
+  /** Made on the device that recorded it, so a resend is never counted twice. */
+  uid: string;
+  childId: string;
+  skillId: string;
+  itemKey: string;
+  correct: boolean;
+  firstTry: boolean;
+  responseMs: number;
+  gameId: string;
+  ts: number;
+}
+
+/** POST /v1/sync. An unknown family code starts a new family. */
+export interface SyncRequest {
+  profiles: WireProfile[];
+  stars: WireStars;
+  skills: WireSkill[];
+  /** Only the attempts this device has not sent before. */
+  attempts: WireAttempt[];
+}
+
+/** The family's merged state after the request was folded in. */
+export interface SyncResponse {
+  profiles: WireProfile[];
+  stars: WireStars;
+  skills: WireSkill[];
+}
+
+/** GET /v1/progress. 404 when the family code is unknown. */
+export interface ProgressResponse extends SyncResponse {
+  /** The last PROGRESS_DAYS days, trimmed to what the progress page needs. */
+  attempts: { childId: string; ts: number; responseMs: number }[];
+}
+
+export const MAX_BODY_BYTES = 256 * 1024;
+/** Keeps a full request well under MAX_BODY_BYTES; the rest goes in the next one. */
+export const MAX_ATTEMPTS_PER_SYNC = 500;
+export const PROGRESS_DAYS = 30;
+
+/** No 0/O, 1/I/L: a parent reads this code off one screen and types it on another. */
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 8;
+
+/** Accepts what people really type: lower case, spaces, a dash in the middle. */
+export function normaliseCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function isFamilyCode(code: string): boolean {
+  return code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c));
+}
+
+/** ABCD-EFGH, for showing on screen. */
+export function formatCode(code: string): string {
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
