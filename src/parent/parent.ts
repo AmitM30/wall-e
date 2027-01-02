@@ -111,7 +111,7 @@ async function render(close: () => void, news = ''): Promise<void> {
       </table>`
           : '<p>No games played yet.</p>'
       }
-      ${weekHtml('This week on this device, by game', mine, Date.now())}`);
+      ${rows || mine.length > 0 ? weekHtml(mine, Date.now(), true) : ''}`);
   }
 
   const treats = await getTreats();

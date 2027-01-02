@@ -88,12 +88,48 @@ describe('this week, by game', () => {
   it('shows no table when the sync service sends no game', () => {
     const old = [{ ts: at(10, 9), responseMs: MIN }];
     expect(gameWeek(old, NOW)).toBeNull();
-    expect(weekHtml('This week, by game', old, NOW)).toBe('');
+    expect(weekHtml(old, NOW)).toBe('');
   });
 
   it('is written as a table and the line of games not played', () => {
-    const html = weekHtml('This week, by game', [make10(at(10, 9), SEC)], NOW);
+    const html = weekHtml([make10(at(10, 9), SEC)], NOW);
     expect(html).toContain('<td>Make 10</td><td>1</td><td>1</td><td>1 different question</td>');
     expect(html).toContain('Not played this week: Lunar Lander.');
+  });
+
+  it('says on the parent page that it only knows about this device', () => {
+    const html = weekHtml([make10(at(10, 9), SEC)], NOW, true);
+    expect(html).toContain('This week on this device, by game');
+    expect(html).toContain('Not played on this device this week: Lunar Lander.');
+  });
+
+  it('shares the minutes over the week, so a short game each day still shows', () => {
+    const attempts = [4, 5, 6, 7, 8, 9, 10].flatMap((day) => [
+      make10(at(day, 10, 0, 25), 25 * SEC),
+      lander(at(day, 10, 5, 25), 5 * MIN),
+      lander(at(day, 10, 10, 25), 5 * MIN),
+    ]);
+    expect(gameWeek(attempts, NOW)!.rows.map((r) => [r.days, r.minutes])).toEqual([
+      [7, 3],
+      [7, 67],
+    ]);
+  });
+
+  it('gives no extra day for the pause before a game that starts after midnight', () => {
+    // Make 10 ends at 23:59:30. Lunar Lander runs from 00:01, so the pause before it starts the day before.
+    const week = gameWeek([make10(at(8, 23, 59, 30)), lander(at(9, 0, 2))], NOW)!;
+    expect(week.rows.map((r) => r.days)).toEqual([1, 1]);
+  });
+
+  it('is not upset by a game id that every object has', () => {
+    for (const gameId of ['constructor', '__proto__']) {
+      const week = gameWeek([{ ts: at(10, 9), responseMs: MIN, gameId, itemKey: 'x' }], NOW)!;
+      expect(week.rows).toEqual([{ title: 'Another game', days: 1, minutes: 1, tried: '-' }]);
+    }
+  });
+
+  it('counts any Make 10 question', () => {
+    const week = gameWeek([make10(at(10, 9), SEC, 'make7:have3'), make10(at(10, 9, 1), SEC, 'take9:gone4')], NOW)!;
+    expect(week.rows[0].tried).toBe('2 different questions');
   });
 });

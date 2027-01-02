@@ -98,7 +98,7 @@ function childHtml(p: WireProfile, family: ProgressResponse, now: number): strin
           )
           .join('')}
       </ol>
-      ${weekHtml('This week, by game', attempts, now)}
+      ${lastPlayed ? weekHtml(attempts, now) : ''}
       ${
         skills.length > 0
           ? `<h3>Skills</h3>

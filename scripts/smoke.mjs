@@ -317,7 +317,7 @@ try {
   const byGame = await page.$$eval('#parent .by-game tbody tr', (rows) => rows.map((r) => r.cells[0].textContent));
   check(byGame.join() === 'Make 10,Lunar Lander', `and what each played this week, by game: ${byGame}`);
   const notPlayed = await page.$$eval('#parent .not-played', (lines) => lines.map((l) => l.textContent));
-  check(notPlayed.join(' ') === 'Not played this week: Lunar Lander. Not played this week: Make 10.', 'and what they did not');
+  check(notPlayed.join(' ') === 'Not played on this device this week: Lunar Lander. Not played on this device this week: Make 10.', 'and what they did not');
   const version = await page.$eval('#parent .version', (e) => e.textContent);
   check(VERSION.test(version), `the parent page shows the version: "${version}"`);
   check((await page.$eval('#new-version', (e) => e.textContent)) === '', 'and no news of another one');
@@ -436,7 +436,10 @@ try {
       const ts = Date.now() - 1000;
       const attempt = (gameId, itemKey) => ({ childId: 'a', ts, responseMs: 900, ...(games ? { gameId, itemKey } : {}) });
       const family = {
-        profiles: [{ id: 'a', tag: 'Comet', age: 6, avatar: 0, createdAt: 1, mergedInto: null }],
+        profiles: [
+          { id: 'a', tag: 'Comet', age: 6, avatar: 0, createdAt: 1, mergedInto: null },
+          { id: 'b', tag: 'Nova', age: 5, avatar: 1, createdAt: 2, mergedInto: null },
+        ],
         stars: {},
         skills: [],
         treats: null,
@@ -453,6 +456,7 @@ try {
   };
   const phone = await showFamily(true);
   check((await phone.$$('.by-game tbody tr')).length === 2, 'the progress page shows a row for each game played');
+  check((await phone.$$('.not-played')).length === 0, 'and no list of games for a child who has never played');
   check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'and it fits a phone');
   await phone.screenshot({ path: `${SHOTS}/24-progress-by-game.png`, fullPage: true });
   // Forget the code, so the next page asks for it again.
