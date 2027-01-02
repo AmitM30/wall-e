@@ -137,6 +137,8 @@ async function syncOnce(): Promise<Outcome> {
       complete = isLast;
     }
   } catch (e) {
+    // A run that failed, as when the service says there were too many requests, is not followed at once.
+    more = false;
     // Should unlinking fail, the next sync is told the same and tries again.
     if (e instanceof FamilyDeleted) await unlink(e.code).catch(() => {});
     // Otherwise offline, too slow, or a fault at the service. Unsent attempts stay unsynced and go next time.

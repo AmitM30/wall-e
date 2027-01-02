@@ -23,7 +23,9 @@ beforeEach(() => {
     lose = null;
     if (fault === 'request') throw new TypeError('Failed to fetch');
     if (init.body) posted = JSON.parse(init.body).profiles;
-    const response = await service.fetch(new Request(url, init), { DB: db });
+    // The limit on requests has tests of its own.
+    const env = { DB: db, LIMITER: { limit: async () => ({ success: true }) } };
+    const response = await service.fetch(new Request(url, init), env);
     if (fault === 'answer') throw new TypeError('Failed to fetch');
     return response;
   });
