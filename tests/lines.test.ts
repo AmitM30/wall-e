@@ -3,8 +3,8 @@ import { BADGES, badgeLine, badgeNews, howLine } from '../src/core/badges';
 import { BUILDINGS, RANKS } from '../src/core/stars';
 import type { Line } from '../src/core/voice';
 import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/items';
-import { MAKE10_LEVELS, levelItems } from '../src/games/make10/levels';
-import { countLines, endLines, lineGroups, roundLines, sumLines, type LevelEnd } from '../src/games/make10/lines';
+import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from '../src/games/make10/levels';
+import { countGoneLines, countLines, endLines, heavyLines, lineGroups, roundLines, sumLines, takeLines, type LevelEnd } from '../src/games/make10/lines';
 
 const words = (lines: Line[]) => lines.map((l) => l.text).join(' ');
 const bond = (have: number, target: number) => bondItems(target).find((i) => i.have === have) as BondItem;
@@ -72,6 +72,12 @@ describe('the list of lines to record', () => {
       ...roundLines(item, false),
       ...possibleOptions(item).flatMap((n) => sumLines(item, n)),
       ...countLines(item.need),
+    ]),
+    ...Object.keys(TAKE_LEVELS).flatMap((key) => levelPlan(key).items).flatMap((item) => [
+      ...heavyLines(item, true),
+      ...heavyLines(item, false),
+      ...possibleOptions(item).flatMap((n) => takeLines(item, n)),
+      ...countGoneLines(item.need),
     ]),
     ...[1, 2, 3].flatMap((stars) => endLines({ ...plainEnd, stars })),
     ...RANKS.slice(1).flatMap((r) => endLines({ ...plainEnd, rankUp: r.name })),

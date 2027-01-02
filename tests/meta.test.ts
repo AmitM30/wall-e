@@ -4,7 +4,7 @@ import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOp
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, PLACES, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
-import { MAKE10_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
+import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
 import { MISSIONS } from '../src/games/lander/missions';
 import { GENTLE_SPEED, autopilot, starsForFlight } from '../src/games/lander/physics';
 
@@ -149,6 +149,7 @@ describe('catalogue', () => {
       'make10:3',
       'make10:4',
       'make10:5',
+      'make10:8',
     ]);
     expect(levelNumber('make10:1')).toBe(1);
     expect(levelNumber('make10:6')).toBe(2);
@@ -212,7 +213,7 @@ describe('catalogue', () => {
 
 describe('make-10 levels', () => {
   it('has one level definition per catalogue entry, each with items to play', () => {
-    expect(Object.keys(MAKE10_LEVELS).sort()).toEqual(gameById('make10').levels.map((l) => l.key).sort());
+    expect(Object.keys({ ...MAKE10_LEVELS, ...TAKE_LEVELS }).sort()).toEqual(gameById('make10').levels.map((l) => l.key).sort());
     for (const [key, level] of Object.entries(MAKE10_LEVELS)) {
       // Three of a size, so that a rocket need not be one of the last two.
       for (const target of level.targets) {
