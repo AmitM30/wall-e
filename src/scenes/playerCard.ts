@@ -48,7 +48,10 @@ export function openPlayerCard(
   g.fillStyle(C.fuelLight, 1).fillRoundedRect(270, 156, Math.max(14, 280 * rank.progress), 14, 7);
   const tag = txt(scene, 270, 82, profile.tag, 42).setOrigin(0, 0.5);
   tag.setScale(Math.min(1, 300 / tag.width));
-  card.add([g, tag, txt(scene, 308, 128, `${total}   ${rank.name}`, 26, HEX.fuel, false).setOrigin(0, 0.5)]);
+  const line = txt(scene, 308, 128, `${total}   ${rank.name}`, 26, HEX.fuel, false).setOrigin(0, 0.5);
+  // A long rank name stops short of "Switch player".
+  line.setScale(Math.min(1, 272 / line.width));
+  card.add([g, tag, line]);
 
   const swap = button(scene, 726, 148, 276, 72, '', onSwitch, { fill: C.panelEdge, edge: C.sky });
   swap.add([twoPlayers(scene, -92), txt(scene, 34, 0, 'Switch player', 25)]);

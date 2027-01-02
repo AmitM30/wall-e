@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { endLines, type LevelEnd } from './endLines';
 import { sfx } from './sfx';
+import { placeOf } from './stars';
 import { C, H, HEX, W, badgePatch, button, drawStar, txt } from './ui';
 import { say } from './voice';
 
@@ -39,7 +40,7 @@ export function starsScreen(scene: Phaser.Scene, ending: Promise<LevelEnd>, onDo
       y += 56;
     }
     if (opened) {
-      txt(scene, W / 2, y, `New in the Moon Base: ${opened.name}`, 32, HEX.fuel).setDepth(61);
+      txt(scene, W / 2, y, `New in ${placeOf(opened.id).called}: ${opened.name}`, 32, HEX.fuel).setDepth(61);
       if (treat) txt(scene, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
     }
     say(...endLines(end));

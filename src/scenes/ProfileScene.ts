@@ -31,12 +31,12 @@ export class ProfileScene extends Phaser.Scene {
     const gap = Math.min(200, (W - 120) / slots);
     const x0 = W / 2 - ((slots - 1) * gap) / 2;
     for (let i = 0; i < profiles.length; i++) {
-      await this.card(profiles[i], x0 + i * gap, 360);
+      await this.card(profiles[i], x0 + i * gap, 360, gap - 8);
     }
     if (profiles.length < MAX_PROFILES) this.addCard(x0 + profiles.length * gap, 360);
   }
 
-  private async card(p: Profile, x: number, y: number): Promise<void> {
+  private async card(p: Profile, x: number, y: number, room: number): Promise<void> {
     const total = totalStars(await getStars(p.id));
     const g = this.add.graphics();
     drawAvatar(g, 0, 0, 140, p.avatar);
@@ -54,7 +54,10 @@ export class ProfileScene extends Phaser.Scene {
       this.scene.start('Hub');
     });
     txt(this, x, y + 104, p.tag, 28);
-    txt(this, x, y + 138, `${rankFor(total).name}  \u2605 ${total}`, 20, HEX.dim, false);
+    // Two lines: with six players there is no room for a long rank name and the stars side by side.
+    const rank = txt(this, x, y + 136, rankFor(total).name, 20, HEX.dim, false);
+    rank.setScale(Math.min(1, room / rank.width));
+    txt(this, x, y + 164, `\u2605 ${total}`, 20, HEX.dim, false);
   }
 
   private addCard(x: number, y: number): void {

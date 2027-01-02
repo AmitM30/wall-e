@@ -547,7 +547,7 @@ export class LanderScene extends Phaser.Scene {
     });
   }
 
-  /** Bank the stars; report new badges, and a new rank or a new Moon Base building, if any. */
+  /** Bank the stars; report new badges, and a new rank or a new building, if any. */
   private async award(m: Mission, earned: number): Promise<News> {
     if (earned === 0) return { badges: [], rankUp: null, opened: null, treat: false };
     const { map, badges, rankUp, opened, treat } = await bankStars(this.childId, ENTRY.levels[m.id - 1].key, earned);

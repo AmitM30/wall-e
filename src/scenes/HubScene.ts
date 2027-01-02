@@ -3,22 +3,30 @@ import { drawAvatar } from '../core/avatars';
 import { CATALOG, fitsAge, gameStars, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
-import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
-import { store } from '../core/store';
+import { PLACES, familyStars, getStars, hubPlace, nextBuildingAt, placeAt, rankFor, totalStars, type StarMap } from '../core/stars';
+import { PLACE_SEEN, store } from '../core/store';
 import { syncNow } from '../core/sync';
-import { getTreats, treatState, type Treats } from '../core/treats';
+import { getTreats, readyPlaces, treatState, type Treats } from '../core/treats';
 import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
+import { drawBuilding } from './buildings';
 import { openPlayerCard } from './playerCard';
 
 const GROUND_Y = 650;
 const TILE_W = 312;
 const TILE_X = [W / 2 - 330, W / 2, W / 2 + 330];
 
+/** The ground of each place, its craters or deck plates, and the colour of a locked building's name on it. */
+const GROUNDS: Record<string, { top: number; mark: number; dim: string }> = {
+  'moon-base': { top: C.ground, mark: C.groundDark, dim: HEX.dim },
+  'mars-camp': { top: 0x7a3b2a, mark: 0x5c2a1e, dim: '#e8bfae' },
+  'ring-station': { top: 0x23515c, mark: 0x17383f, dim: '#a9cdd4' },
+};
+
 /**
  * Home screen: who is playing and their rank, every game with the ones for
- * this player's age marked, and the Moon Base the whole family is building.
+ * this player's age marked, and the place the whole family is building.
  */
 export class HubScene extends Phaser.Scene {
   private visit = 0;
@@ -27,6 +35,12 @@ export class HubScene extends Phaser.Scene {
   /** True while a card is open over the hub. A redraw would close it in the child's face, so it waits. */
   private cardOpen = false;
   private redrawDue = false;
+  /** The place on show, which a redraw keeps, or null on a new visit. */
+  private onShow: number | null = null;
+  /** True while the arrow on from a just completed place pulses. */
+  private pulsing = false;
+  /** Everything drawn of the place on show. */
+  private strip: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('Hub');
@@ -36,21 +50,13 @@ export class HubScene extends Phaser.Scene {
     hush();
     this.cardOpen = false;
     this.redrawDue = false;
-    starfield(this, 110, GROUND_Y);
-
-    const ground = this.add.graphics();
-    ground.fillStyle(C.ground, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
-    ground.fillStyle(C.groundDark, 1);
-    for (const [x, w] of [
-      [90, 70],
-      [330, 44],
-      [560, 90],
-      [800, 56],
-      [940, 40],
-    ]) {
-      ground.fillEllipse(x, GROUND_Y + 60, w, w * 0.32);
+    this.strip = null;
+    // A redraw after a sync leaves the child where they were looking.
+    if (!this.redrawing) {
+      this.onShow = null;
+      this.pulsing = false;
     }
-
+    starfield(this, 110, GROUND_Y);
     this.gear();
     this.input.once('pointerdown', unlockAudio);
     void this.build();
@@ -70,18 +76,11 @@ export class HubScene extends Phaser.Scene {
     CATALOG.forEach((game, i) => this.tile(TILE_X[i], 300, game, profile, stars));
 
     const family = await familyStars();
-    const next = nextBuildingAt(family);
-    txt(this, 24, GROUND_Y - 170, 'Moon Base', 22, HEX.dim).setOrigin(0, 0.5);
-    txt(
-      this,
-      W - 24,
-      GROUND_Y - 170,
-      next === null ? `Family stars: ${family}` : `Family stars: ${family}   next building at ${next}`,
-      20,
-      HEX.dim,
-      false,
-    ).setOrigin(1, 0.5);
-    this.drawBase(family, await getTreats());
+    const treats = await getTreats();
+    const place = hubPlace(placeAt(family), await store.get<number | null>(PLACE_SEEN, null), this.onShow);
+    await store.set(PLACE_SEEN, place.seen);
+    this.pulsing ||= place.justDone;
+    this.drawPlace(family, treats, place.show);
     void this.sync();
   }
 
@@ -128,6 +127,8 @@ export class HubScene extends Phaser.Scene {
     drawStar(g, 100, 48, 9, true);
     const tag = txt(this, 90, 24, profile.tag, 24).setOrigin(0, 0.5);
     const line = txt(this, 116, 48, `${total}   ${rank.name}`, 18, HEX.fuel, false).setOrigin(0, 0.5);
+    // A long rank name stays inside the badge.
+    line.setScale(Math.min(1, 172 / line.width));
     const c = this.add.container(16, 16, [g, tag, line]);
     c.setSize(300, 92);
     // Containers hit-test around their centre, so shift the box to match.
@@ -237,32 +238,125 @@ export class HubScene extends Phaser.Scene {
     g.fillStyle(C.weight, 1).fillTriangle(66, y + 28, 86, y + 28, 76, y + 46);
   }
 
-  private drawBase(family: number, treats: Treats): void {
-    const gap = W / (BUILDINGS.length + 1);
-    BUILDINGS.forEach((b, i) => {
+  /** The strip along the bottom: one place, and the arrows to the others the family has reached. */
+  private drawPlace(family: number, treats: Treats, index: number): void {
+    if (this.strip) {
+      for (const o of this.strip.list) this.tweens.killTweensOf(o);
+      this.strip.destroy();
+    }
+    this.onShow = index;
+    const strip = (this.strip = this.add.container(0, 0));
+    const put = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      strip.add(o);
+      return o;
+    };
+    const place = PLACES[index];
+    const colours = GROUNDS[place.id];
+    const building = placeAt(family);
+
+    if (place.id === 'ring-station') {
+      // The station's own ring, faint, behind everything: where this is, without a word.
+      const ring = put(this.add.graphics());
+      ring.lineStyle(22, C.hull, 0.1).strokeEllipse(W / 2, GROUND_Y, W - 60, 270, 64);
+      ring.lineStyle(3, C.hull, 0.25).strokeEllipse(W / 2, GROUND_Y, W - 38, 292, 64);
+    }
+
+    const ground = put(this.add.graphics());
+    ground.fillStyle(colours.top, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    ground.fillStyle(colours.mark, 1);
+    if (place.id === 'ring-station') {
+      // Deck plates in orbit, not craters.
+      ground.fillRect(0, GROUND_Y + 62, W, 6);
+      for (let x = 85; x < W; x += 171) ground.fillRect(x, GROUND_Y, 5, H - GROUND_Y);
+    } else {
+      for (const [x, w] of [
+        [90, 70],
+        [330, 44],
+        [560, 90],
+        [800, 56],
+        [940, 40],
+      ]) {
+        ground.fillEllipse(x, GROUND_Y + 60, w, w * 0.32);
+      }
+    }
+
+    // What the next building costs is said where it will stand, and nowhere else.
+    const next = index === building ? nextBuildingAt(family) : null;
+    put(txt(this, 24, GROUND_Y - 170, place.name, 22, HEX.dim).setOrigin(0, 0.5));
+    const stars = next === null ? `Family stars: ${family}` : `Family stars: ${family}   next building at ${next}`;
+    put(txt(this, W - 24, GROUND_Y - 170, stars, 20, HEX.dim, false).setOrigin(1, 0.5));
+
+    const gap = W / (place.buildings.length + 1);
+    place.buildings.forEach((b, i) => {
       const x = gap * (i + 1);
       const on = family >= b.stars;
-      const g = this.add.graphics();
-      this.drawBuilding(g, x, GROUND_Y, b.id, on);
-      txt(this, x, GROUND_Y + 40, b.name, 20, on ? HEX.ink : HEX.dim, on);
+      const g = put(this.add.graphics());
+      drawBuilding(g, x, GROUND_Y, b.id, on);
+      put(txt(this, x, GROUND_Y + 40, b.name, 20, on ? HEX.ink : colours.dim, on));
       const state = treatState(treats[b.id], b.stars, family);
-      if (state === 'wrapped') this.drawGift(this.add.graphics(), x - 40, GROUND_Y - 110, 22);
-      if (state === 'ready') this.readyGift(x, GROUND_Y - 150, b.name, treats[b.id].text);
+      if (state === 'wrapped') this.drawGift(put(this.add.graphics()), x - 40, GROUND_Y - 110, 22);
+      if (state === 'ready') put(this.readyGift(x, GROUND_Y - 150, b.name, treats[b.id].text));
       if (state === 'given') {
-        const tick = this.add.graphics();
+        const tick = put(this.add.graphics());
         tick.fillStyle(C.good, 1).fillCircle(x + 44, GROUND_Y - 96, 13);
-        txt(this, x + 44, GROUND_Y - 96, '\u2713', 18, HEX.dark);
+        put(txt(this, x + 44, GROUND_Y - 96, '\u2713', 18, HEX.dark));
       }
       if (on) {
         g.setAlpha(0);
         this.tweens.add({ targets: g, alpha: 1, duration: 500, delay: i * 120 });
       } else {
         // What it costs, in the one number the family shares.
-        const sg = this.add.graphics();
+        const sg = put(this.add.graphics());
         drawStar(sg, x - 14, GROUND_Y - 108, 9, false);
-        txt(this, x + 2, GROUND_Y - 108, String(b.stars), 18, HEX.dim, false).setOrigin(0, 0.5);
+        put(txt(this, x + 2, GROUND_Y - 108, String(b.stars), 18, HEX.dim, false).setOrigin(0, 0.5));
       }
     });
+
+    const to = (other: number) => {
+      sfx.tap();
+      this.pulsing = false;
+      this.drawPlace(family, treats, other);
+    };
+    const ready = readyPlaces(treats, family);
+    if (index > 0) {
+      const gift = ready.some((i) => i < index);
+      put(this.arrow(40, -1, gift, () => to(index - 1))).setName('place-back');
+    }
+    if (index < building) {
+      const gift = ready.some((i) => i > index);
+      const next = put(this.arrow(W - 40, 1, gift, () => to(index + 1))).setName('place-next');
+      if (this.pulsing) {
+        this.tweens.add({ targets: next, scale: 1.16, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    }
+  }
+
+  /** A round button at the edge of the strip, pointing the way it leads, with a gift if one waits that way. */
+  private arrow(x: number, way: 1 | -1, gift: boolean, onTap: () => void): Phaser.GameObjects.Container {
+    const g = this.add.graphics();
+    g.fillStyle(C.panel, 0.95).fillCircle(0, 0, 30);
+    g.lineStyle(3, C.panelEdge, 1).strokeCircle(0, 0, 30);
+    g.fillStyle(0xffffff, 1).fillTriangle(-9 * way, -15, -9 * way, 15, 14 * way, 0);
+    const c = this.add.container(x, GROUND_Y - 44, [g]);
+    if (gift) {
+      const present = this.add.graphics().setName('arrow-gift');
+      this.drawGift(present, 14 * way, -30, 28);
+      c.add(present);
+    }
+    c.setSize(76, 96);
+    c.setInteractive({ useHandCursor: true });
+    // Only a press that began here counts, as with button() in ui.ts.
+    let pressedBy: Phaser.Input.Pointer | null = null;
+    c.on('pointerdown', (p: Phaser.Input.Pointer) => (pressedBy = p));
+    c.on('pointerout', (p: Phaser.Input.Pointer) => {
+      if (p === pressedBy) pressedBy = null;
+    });
+    c.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p !== pressedBy) return;
+      pressedBy = null;
+      onTap();
+    });
+    return c;
   }
 
   /** A wrapped present: box, ribbon and bow. */
@@ -276,7 +370,7 @@ export class HubScene extends Phaser.Scene {
   }
 
   /** An earned treat: a bouncing gift the family opens together. */
-  private readyGift(x: number, y: number, building: string, treat: string): void {
+  private readyGift(x: number, y: number, building: string, treat: string): Phaser.GameObjects.Container {
     const g = this.add.graphics();
     this.drawGift(g, 0, 0, 48);
     const c = this.add.container(x, y, [g]);
@@ -288,6 +382,7 @@ export class HubScene extends Phaser.Scene {
       sfx.chime();
       this.treatCard(building, treat);
     });
+    return c;
   }
 
   private treatCard(building: string, treat: string): void {
@@ -308,52 +403,6 @@ export class HubScene extends Phaser.Scene {
     const close = button(this, W / 2, 522, 160, 60, '\u2713', shut, { size: 36 });
     close.setDepth(83);
     parts.push(close);
-  }
-
-  /** Simple block buildings. Locked ones are outlines waiting to be earned. */
-  private drawBuilding(g: Phaser.GameObjects.Graphics, x: number, gy: number, id: string, on: boolean): void {
-    if (!on) {
-      g.lineStyle(3, C.panelEdge, 1);
-      g.strokeRoundedRect(x - 44, gy - 84, 88, 84, 10);
-      g.fillStyle(C.panelEdge, 1);
-      g.fillRoundedRect(x - 14, gy - 50, 28, 24, 5);
-      g.lineStyle(5, C.panelEdge, 1);
-      g.beginPath();
-      g.arc(x, gy - 50, 10, Math.PI, 0, false);
-      g.strokePath();
-      return;
-    }
-    const block = (bx: number, by: number, w: number, h: number, color: number) =>
-      g.fillStyle(color, 1).fillRect(x + bx, gy + by, w, h);
-    switch (id) {
-      case 'rocket-pad':
-        block(-50, -12, 100, 12, C.hullDark);
-        block(-14, -76, 28, 64, C.hull);
-        g.fillStyle(C.accent, 1).fillTriangle(x - 14, gy - 76, x, gy - 104, x + 14, gy - 76);
-        block(-8, -62, 16, 16, C.fuel);
-        break;
-      case 'fuel-depot':
-        block(-46, -70, 40, 70, C.fuel);
-        block(6, -54, 40, 54, C.fuelDark);
-        block(-46, -70, 40, 10, C.fuelLight);
-        block(6, -54, 40, 10, C.fuel);
-        break;
-      case 'landing-dock':
-        block(-52, -16, 104, 16, C.fresh);
-        block(-52, -16, 104, 5, C.freshLight);
-        block(-40, -56, 8, 40, C.hullDark);
-        block(-44, -66, 16, 10, C.bad);
-        break;
-      case 'mars-hangar':
-        g.fillStyle(C.accentDark, 1).fillRoundedRect(x - 50, gy - 76, 100, 76, { tl: 40, tr: 40, bl: 0, br: 0 });
-        block(-26, -44, 52, 44, C.slot);
-        break;
-      default:
-        block(-46, -36, 44, 36, C.fresh);
-        block(2, -36, 44, 36, C.fuel);
-        block(-22, -72, 44, 36, C.accent);
-        break;
-    }
   }
 
   private gear(): void {

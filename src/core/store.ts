@@ -55,6 +55,8 @@ export const TREATS = 'treats';
 export const TREATS_AT = 'treatsAt';
 /** kv key of the ids of the players still to be sent to the sync service: made or changed here, or unknown to it. */
 export const UNSENT_PLAYERS = 'unsentPlayers';
+/** kv key of the place last shown on the hub as being built, as an index into PLACES. Stays on this device. */
+export const PLACE_SEEN = 'placeSeen';
 const STARS_PREFIX = 'stars.';
 const NOTHING: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 

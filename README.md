@@ -14,9 +14,9 @@ Maths and physics learning games for kids, built as one installable web app.
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads), gentle and thrifty landings (Lander) |
-| Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
+| Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
 | Badges | Ten round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
-| Moon Base | Buildings appear on the hub | The family's stars added together |
+| Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
 In Make 10 a wrong stack bounces back. After a second miss the empty spaces are counted
@@ -86,13 +86,13 @@ src/
     catalog.ts            every game and its levels: add a level here
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
-    stars.ts              stars, ranks and Moon Base thresholds
+    stars.ts              stars, ranks, and the places with their buildings
     glow.ts               the light on the right answer after a second miss
     levelPath.ts          a game's level path, drawn; pathLayout.ts says where each stop goes
     levelEnd.ts           saves a level's stars and says what they brought
     starsScreen.ts        the end of a level: stars, what is new, a tick; endLines.ts is what is said
     badges.ts             the badges, their pictures, and which stars earn them
-    treats.ts             family treats tied to Moon Base buildings
+    treats.ts             family treats tied to the buildings
     store.ts              IndexedDB (Dexie), local-first, with export
     syncContract.ts       what travels between the game and the sync service
     sync.ts  merge.ts     talks to the sync service and folds in its answer
@@ -102,8 +102,8 @@ src/
     sfx.ts                synthesised sound effects, and the one audio context
     voice.ts              says lines: a parent's recording of each, or the device's speech
     ui.ts                 colours, text, buttons, badge patches
-  scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base),
-                          and the player's card with the sash of badges
+  scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built),
+                          the building pictures, and the player's card with the sash of badges
   games/
     allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
@@ -210,7 +210,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: three games (Make 10 with eight levels, Push and Roll with five, Lunar Lander with five), players, stars, ranks, badges, shared Moon Base,
+Done: three games (Make 10 with eight levels, Push and Roll with five, Lunar Lander with five), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

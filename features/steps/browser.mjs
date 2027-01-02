@@ -430,7 +430,8 @@ Then('the saved player, stars and attempts are still there', async function () {
   for (const table of ['kv', 'skills', 'attempts']) {
     // Attempts gain two fields for syncing; everything else stays as it was.
     const rows = (await device.saved(table)).map(({ uid, synced, ...row }) => row);
-    assert.deepEqual(rows, this.previous[table]);
+    // The hub notes which place it showed last, which an older version did not. Nothing else is new.
+    assert.deepEqual(rows.filter((row) => row.key !== 'placeSeen'), this.previous[table]);
   }
 });
 

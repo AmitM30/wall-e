@@ -1,10 +1,11 @@
+import { PLACES } from './stars';
 import { TREATS, TREATS_AT, store } from './store';
 import { cleanTreat } from './syncContract';
 
 export { TREAT_MAX, cleanTreat } from './syncContract';
 
 /**
- * Family treats. A parent writes one treat per Moon Base building ("pizza
+ * Family treats. A parent writes one treat per building ("pizza
  * night"). The children see a wrapped gift until the family's stars open the
  * building; then the gift can be opened, and a parent marks it as given.
  * Treats are earned together and only by learning: never per child, never
@@ -25,6 +26,13 @@ export function treatState(treat: Treat | undefined, buildingStars: number, fami
   if (!treat || treat.text === '') return 'none';
   if (familyStars < buildingStars) return 'wrapped';
   return treat.given ? 'given' : 'ready';
+}
+
+/** The places, as indexes into PLACES, where a treat is ready to open. */
+export function readyPlaces(treats: Treats, familyStars: number): number[] {
+  return PLACES.flatMap((p, i) =>
+    p.buildings.some((b) => treatState(treats[b.id], b.stars, familyStars) === 'ready') ? [i] : [],
+  );
 }
 
 export async function getTreats(): Promise<Treats> {
