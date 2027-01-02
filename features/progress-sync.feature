@@ -10,13 +10,13 @@ Feature: A child's progress follows them between devices
     Then "Comet" is on the laptop's "Who is playing?" screen
 
   Scenario: Stars earned on one device show on the other
-    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    Given "Orbit", age 13, plays on the tablet and the laptop with one family code
     When "Orbit" lands mission 1 on the tablet
     And the hub reopens on the laptop
     Then the laptop's hub shows the stars "Orbit" earned
 
   Scenario: The progress page shows every child from a third device
-    Given "Comet", age 5, and "Orbit", age 11, play on the tablet with a family code
+    Given "Comet", age 5, and "Orbit", age 13, play on the tablet with a family code
     And "Orbit" has landed mission 1 on the tablet
     When a parent opens the progress page on a phone and enters the family code
     Then the page shows "Comet" and "Orbit"
@@ -24,7 +24,7 @@ Feature: A child's progress follows them between devices
     And it shows what "Orbit" played this week, by game
 
   Scenario: Playing offline still works, and the attempts arrive later
-    Given "Orbit", age 11, plays on the tablet with a family code
+    Given "Orbit", age 13, plays on the tablet with a family code
     And the tablet goes offline
     When "Orbit" lands mission 1 on the tablet
     Then "Orbit" still gets stars on the tablet
@@ -33,7 +33,7 @@ Feature: A child's progress follows them between devices
     Then the family's progress has every attempt from the tablet
 
   Scenario: A device that is turned away for asking too often loses nothing
-    Given "Orbit", age 11, plays on the tablet with a family code
+    Given "Orbit", age 13, plays on the tablet with a family code
     And the tablet goes offline
     And "Orbit" has landed mission 1 on the tablet
     And the family's network has used up its requests for this minute
@@ -45,7 +45,7 @@ Feature: A child's progress follows them between devices
     Then the family's progress has every attempt from the tablet
 
   Scenario: A long spell offline is not undone by one later try on another device
-    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    Given "Orbit", age 13, plays on the tablet and the laptop with one family code
     And the tablet goes offline
     And "Orbit" has practised 30 tries on the tablet
     And "Orbit" has practised 1 try on the laptop
@@ -66,7 +66,7 @@ Feature: A child's progress follows them between devices
     Then the tablet, the laptop and the family all have the 30 tries
 
   Scenario: A treat written on one device waits on the other
-    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    Given "Orbit", age 13, plays on the tablet and the laptop with one family code
     When a parent writes the treat "Pizza night" for the Rocket pad on the tablet
     And the hub reopens on the laptop
     Then the parent page on the laptop shows the treat "Pizza night" for the Rocket pad
@@ -85,7 +85,7 @@ Feature: A child's progress follows them between devices
 
   Scenario: A device with its own player links to the family
     Given "Comet", age 5, plays on the tablet with a family code
-    And "Orbit", age 11, plays on the laptop
+    And "Orbit", age 13, plays on the laptop
     When a parent enters the family code on the laptop
     And the hub reopens on the tablet
     Then the tablet has the players "Comet" and "Orbit"
@@ -93,7 +93,7 @@ Feature: A child's progress follows them between devices
 
   Scenario: A join reaches the other device, also when the first sync after it fails
     Given "Comet", age 5, plays on the tablet and the laptop with one family code
-    And "Orbit", age 11, is made on the tablet as well
+    And "Orbit", age 13, is made on the tablet as well
     And the hub reopens on the laptop
     And the laptop has the players "Comet" and "Orbit"
     When a parent joins "Orbit" into "Comet" on the tablet, while the sync service cannot be reached
@@ -104,13 +104,13 @@ Feature: A child's progress follows them between devices
   Scenario: A player made offline arrives
     Given "Comet", age 5, plays on the tablet and the laptop with one family code
     And the tablet goes offline
-    And "Orbit", age 11, is made on the tablet as well
+    And "Orbit", age 13, is made on the tablet as well
     When the tablet comes back online and the hub reopens
     And the hub reopens on the laptop
     Then the laptop has the players "Comet" and "Orbit"
 
   Scenario: A parent deletes the online copy
-    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    Given "Orbit", age 13, plays on the tablet and the laptop with one family code
     And "Orbit" has landed mission 1 on the tablet
     When a parent chooses to delete the online copy on the tablet
     Then a box warns that the online copy can never be recovered
@@ -121,7 +121,7 @@ Feature: A child's progress follows them between devices
     Then the laptop is no longer linked, and still has the player "Orbit"
 
   Scenario: A parent changes their mind about deleting
-    Given "Orbit", age 11, plays on the tablet with a family code
+    Given "Orbit", age 13, plays on the tablet with a family code
     When a parent chooses to delete the online copy on the tablet
     And the parent cancels
     Then the tablet is still linked
@@ -134,7 +134,7 @@ Feature: A child's progress follows them between devices
     And the tablet is not linked
 
   Scenario: Without a family code, nothing leaves the device
-    Given "Orbit", age 11, plays on the tablet
+    Given "Orbit", age 13, plays on the tablet
     When "Orbit" lands mission 1 on the tablet
     And the hub reopens on the tablet
     Then the tablet has sent nothing to the sync service

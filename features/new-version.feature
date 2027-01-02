@@ -5,7 +5,7 @@ Feature: A new version never interrupts a child
 
   Scenario: A new version comes out while the game is open
     Given "Comet", age 5, plays on the tablet
-    And "Orbit", age 11, plays on the laptop
+    And "Orbit", age 13, plays on the laptop
     And "Comet" starts Make 10 on the tablet
     And a parent has the parent page open on the laptop
     When a new version comes out, and both devices download it

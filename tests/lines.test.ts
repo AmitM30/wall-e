@@ -7,6 +7,7 @@ import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/i
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from '../src/games/make10/levels';
 import { lineGroups } from '../src/games/allLines';
 import { countGoneLines, countLines, heavyLines, roundLines, sumLines, takeLines } from '../src/games/make10/lines';
+import { START_LINES as PLOT_LINES } from '../src/games/plotter/lines';
 import { START_LINES } from '../src/games/pushroll/lines';
 
 const words = (lines: Line[]) => lines.map((l) => l.text).join(' ');
@@ -83,6 +84,7 @@ describe('the list of lines to record', () => {
       ...countGoneLines(item.need),
     ]),
     ...Object.values(START_LINES),
+    ...Object.values(PLOT_LINES),
     ...[1, 2, 3].flatMap((stars) => endLines({ ...plainEnd, stars })),
     ...RANKS.slice(1).flatMap((r) => endLines({ ...plainEnd, rankUp: r.name })),
     ...BUILDINGS.flatMap((opened) => endLines({ ...plainEnd, opened, treat: true })),

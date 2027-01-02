@@ -13,6 +13,8 @@ describe('badges', () => {
       'Making 5',
       'Making 10',
       'Perfect ten',
+      'Plotter',
+      'Four quarters',
       'First roll',
       'Perfect stop',
       'First landing',
@@ -68,6 +70,8 @@ describe('earning badges', () => {
   it.each([
     ['making-5', 'make10:1', 2],
     ['making-10', 'make10:5', 2],
+    ['plotter', 'pixel-plotter:1', 2],
+    ['four-quarters', 'pixel-plotter:3', 2],
     ['first-roll', 'push-roll:1', 1],
     ['first-landing', 'lander:1', 1],
     ['mars-pilot', 'lander:4', 1],

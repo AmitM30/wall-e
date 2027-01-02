@@ -289,7 +289,17 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 13. Push and Roll (5)
+## 13. Pixel Plotter (5)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| plot-point | A point is two numbers. First across, then up. | `plot-point.m4a` |
+| plot-run | Drag along a row or a column, from one point to the other. | `plot-run.m4a` |
+| plot-negative | Negative numbers are left of zero, and below it. | `plot-negative.m4a` |
+| plot-scale | Twice as wide and twice as tall. That is a scale of 2. | `plot-scale.m4a` |
+| plot-slide | Slide the picture. Every block moves the same way. | `plot-slide.m4a` |
+
+## 14. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -299,10 +309,12 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-slope | From higher up the slope, the cart gets more speed. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
-## 14. The badges of the other games, and how to earn each badge (17)
+## 15. The badges of the other games, and how to earn each badge (21)
 
 | Key | Say this | File name |
 | --- | --- | --- |
+| badge-plotter | Plotter. | `badge-plotter.m4a` |
+| badge-four-quarters | Four quarters. | `badge-four-quarters.m4a` |
 | badge-first-roll | First roll. | `badge-first-roll.m4a` |
 | badge-perfect-stop | Perfect stop. | `badge-perfect-stop.m4a` |
 | badge-first-landing | First landing. | `badge-first-landing.m4a` |
@@ -313,6 +325,8 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | how-making-5 | Get 2 stars on Make 10, level 1. | `how-making-5.m4a` |
 | how-making-10 | Get 2 stars on Make 10, level 7. | `how-making-10.m4a` |
 | how-perfect-ten | Get 3 stars on any Make 10 level. | `how-perfect-ten.m4a` |
+| how-plotter | Get 2 stars on Pixel Plotter, level 1. | `how-plotter.m4a` |
+| how-four-quarters | Get 2 stars on Pixel Plotter, level 3. | `how-four-quarters.m4a` |
 | how-first-roll | Get 1 star on Push and Roll, level 1. | `how-first-roll.m4a` |
 | how-perfect-stop | Get 3 stars on any Push and Roll level. | `how-perfect-stop.m4a` |
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |

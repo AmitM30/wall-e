@@ -99,13 +99,18 @@ describe('ideas', () => {
     for (const idea of IDEAS) {
       for (const key of idea.levels) expect(CATALOG.find((g) => g.id === key.split(':')[0])?.path, key).toBe(idea.path);
     }
-    expect(ideaPaths().map((p) => p.name)).toEqual(['Numbers', 'Physics']);
+    expect(ideaPaths().map((p) => p.name)).toEqual(['Numbers', 'Art', 'Physics']);
     expect(ideaPaths().flatMap((p) => p.ideas.map((i) => i.name))).toEqual([
       'Making 5',
       'Making 6 to 9',
       'Making 10',
       'Take away',
       'Making 20',
+      'Across then up',
+      'Rows and columns',
+      'Below zero',
+      'Twice the size',
+      'Slide it',
       'Push',
       'Friction',
       'Heavy and light',
@@ -139,7 +144,8 @@ describe('ideas', () => {
     expect(html).toContain('<li class="learned"><i aria-hidden="true"></i><span>Making 5</span><em>learned</em></li>');
     expect(html).toContain('<span>Push</span><em>practising</em>');
     expect(html).toContain('<span>Friction</span><em>not met</em>');
-    expect(html).not.toContain('Art');
+    expect(html).toContain('<h4>Art</h4>');
+    expect(html).toContain('<span>Across then up</span><em>not met</em>');
   });
 });
 

@@ -21,7 +21,7 @@ const gate = (age: number, stars: StarMap = {}, more: Partial<Facts> = {}): Gate
 const open = (g: Gate, games = CATALOG) => games.filter((x) => g.open.has(x.id)).map((x) => x.id);
 
 describe('children who have stars from before', () => {
-  // Every mix of none, one star, just enough and all, on each of the three games.
+  // Every mix of none, one star, just enough and all, on each of the four games.
   const amounts = (g: GameEntry) => [0, 1, g.levels.length * 2, g.levels.length * 3];
   const mixes = CATALOG.reduce<StarMap[]>(
     (all, g) => all.flatMap((m) => amounts(g).map((n) => ({ ...m, ...starsOn(g, n) }))),
@@ -30,7 +30,7 @@ describe('children who have stars from before', () => {
   const has = (id: string, stars: StarMap) => Object.keys(stars).some((k) => k.startsWith(`${id}:`));
 
   it('never wraps a game with a star in it, at any age', () => {
-    expect(mixes).toHaveLength(64);
+    expect(mixes).toHaveLength(256);
     for (const age of AGES) {
       for (const stars of mixes) {
         const g = gate(age, stars);
@@ -83,10 +83,12 @@ describe('the rule', () => {
       6: ['make10'],
       7: ['make10'],
       8: ['make10', 'push-roll'],
-      9: ['make10', 'push-roll'],
-      10: ['make10', 'push-roll'],
-      11: ['make10', 'push-roll', 'lander'],
-      14: ['make10', 'push-roll', 'lander'],
+      // From 9 the Art game comes before the Physics ones.
+      9: ['make10', 'pixel-plotter'],
+      10: ['make10', 'pixel-plotter'],
+      11: ['make10', 'pixel-plotter', 'push-roll'],
+      13: ['make10', 'pixel-plotter', 'push-roll', 'lander'],
+      14: ['make10', 'pixel-plotter', 'push-roll', 'lander'],
     });
   });
 
@@ -94,7 +96,8 @@ describe('the rule', () => {
     expect(gate(5)).toMatchObject({ next: null, tomorrow: false });
     expect(gate(7)).toMatchObject({ next: 'push-roll', tomorrow: false });
     expect(gate(8)).toMatchObject({ next: null });
-    expect(gate(9)).toMatchObject({ next: 'lander', tomorrow: false });
+    expect(gate(9)).toMatchObject({ next: 'push-roll', tomorrow: false });
+    expect(gate(11)).toMatchObject({ next: 'lander', tomorrow: false });
     // Even with everything for their age done.
     expect(gate(5, enough('make10'))).toMatchObject({ next: null, tomorrow: false });
   });
@@ -257,10 +260,10 @@ describe('a longer catalogue', () => {
 
   it('drops a promise that a lowered age no longer fits', () => {
     const today = gate(9, enough('push-roll'));
-    expect(today).toMatchObject({ next: 'lander', tomorrow: true });
+    expect(today).toMatchObject({ next: 'pixel-plotter', tomorrow: true });
     const corrected = gate(6, enough('push-roll'), { kept: today.kept });
     expect(corrected).toMatchObject({ next: null, tomorrow: false });
-    expect(gate(6, enough('push-roll'), { kept: corrected.kept, today: TUE }).open.has('lander')).toBe(false);
+    expect(gate(6, enough('push-roll'), { kept: corrected.kept, today: TUE }).open.has('pixel-plotter')).toBe(false);
   });
 
   it('keeps the promise of another day however late the child comes back', () => {

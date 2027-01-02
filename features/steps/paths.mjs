@@ -52,6 +52,7 @@ const ideasOn = (page) =>
 
 const IDEAS = {
   Numbers: ['Making 5', 'Making 6 to 9', 'Making 10', 'Take away', 'Making 20'],
+  Art: ['Across then up', 'Rows and columns', 'Below zero', 'Twice the size', 'Slide it'],
   Physics: ['Push', 'Friction', 'Heavy and light', 'Slope and speed', 'Gravity', 'Force', 'Newtons', 'Net force and mass'],
 };
 
@@ -128,6 +129,8 @@ Given('{string}, age {int}, has six made-up games on the Art path of the {word}'
       ...{ id: `art-${n}`, scene: 'Make10', title: `Art game ${n}`, path: 'art', order: n * 10 },
       ...{ minAge: 4, maxAge: 7, unlockStars: 1, levels: [{ key: `art-${n}:1`, name: 'x' }] },
     }));
+    // Only these six on the Art path, whatever real games it has.
+    for (let i = catalog.length - 1; i >= 0; i--) if (catalog[i].path === 'art') catalog.splice(i, 1);
     // Between Numbers and Physics, as the hub draws it.
     catalog.splice(catalog.findIndex((g) => g.path === 'physics'), 0, ...games);
   });

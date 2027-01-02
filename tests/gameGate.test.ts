@@ -64,10 +64,10 @@ describe('a new game opens the next day', () => {
     let ends = [];
     for (const { key } of gameById('push-roll').levels) ends.push(await bankStars(id, key, 2));
     expect(ends.filter((e) => e.newGame)).toHaveLength(1);
-    // Make 10 reaches two thirds the same day, with the lander still to open: nothing more is said.
+    // Make 10 reaches two thirds the same day, with Pixel Plotter still to open: nothing more is said.
     ends = await playMake10(id, 6);
     expect(ends.some((e) => e.newGame)).toBe(false);
-    expect(await gamesFor(id)).toMatchObject({ next: 'lander', tomorrow: true });
+    expect(await gamesFor(id)).toMatchObject({ next: 'pixel-plotter', tomorrow: true });
   });
 
   it('says nothing when no game is waiting', async () => {
@@ -88,7 +88,7 @@ describe('a new game opens the next day', () => {
 
   it('asks for several children at once, each with their own stars, age and record', async () => {
     const comet = await addProfile('Comet', 7, 0);
-    const nova = await addProfile('Nova', 11, 1);
+    const nova = await addProfile('Nova', 13, 1);
     await playMake10(comet.id, 6);
     const [a, b] = await gamesForEach([comet.id, nova.id]);
     expect(a).toMatchObject({ next: 'push-roll', tomorrow: true });

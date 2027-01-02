@@ -6,7 +6,7 @@ Feature: Badges show what a child can do
   Scenario: A new player's sash waits for its first badge
     Given "Comet", age 5, plays on the tablet
     When "Comet" opens their card on the tablet
-    Then the sash on the tablet has ten badges, each only an outline
+    Then the sash on the tablet has twelve badges, each only an outline
 
   Scenario: A badge still to be earned says how to earn it
     Given "Comet", age 5, plays on the tablet
@@ -16,7 +16,7 @@ Feature: Badges show what a child can do
     And the card on the tablet shows the same words
 
   Scenario: A first landing earns badges
-    Given "Orbit", age 11, plays on the tablet
+    Given "Orbit", age 13, plays on the tablet
     When "Orbit" lands mission 1 on the tablet
     Then the end screen on the tablet shows the new badges "First landing", "Feather landing" and "Fuel saver"
     And the voice on the tablet says "New badge! First landing. Feather landing. Fuel saver."
@@ -28,7 +28,7 @@ Feature: Badges show what a child can do
     And the card on the tablet shows the same words
 
   Scenario: A badge earned on one device is on the sash on the other
-    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    Given "Orbit", age 13, plays on the tablet and the laptop with one family code
     When "Orbit" lands mission 1 on the tablet
     Then the end screen on the tablet shows the new badges "First landing", "Feather landing" and "Fuel saver"
     When the hub reopens on the laptop
@@ -37,15 +37,15 @@ Feature: Badges show what a child can do
     Then the sash on the laptop has those badges, and the others are outlines
 
   Scenario: Each player has their own sash, and the card is the way to switch
-    Given "Comet", age 5, and "Orbit", age 11, play on the tablet with a family code
+    Given "Comet", age 5, and "Orbit", age 13, play on the tablet with a family code
     And "Orbit" has landed mission 1 on the tablet
     When "Orbit" goes back to the hub on the tablet
     And "Orbit" switches to "Comet" from their card on the tablet
     And "Comet" opens their card on the tablet
-    Then the sash on the tablet has ten badges, each only an outline
+    Then the sash on the tablet has twelve badges, each only an outline
 
   Scenario: News from another device does not close a card the child has open
-    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    Given "Orbit", age 13, plays on the tablet and the laptop with one family code
     And "Orbit" has landed mission 1 on the tablet
     When the hub reopens on the laptop over a slow connection
     And "Orbit" opens their card on the laptop
