@@ -1,3 +1,4 @@
+import { avatarSvg } from '../core/avatars';
 import { masteryPct } from '../core/elo';
 import { escapeHtml, whenText } from '../core/html';
 import { newVersionReady } from '../core/newVersion';
@@ -22,10 +23,11 @@ import { formatCode } from '../core/syncContract';
 import { VERSION_HTML } from '../core/version';
 import { confirmBox } from './confirmBox';
 import { joinHtml, wireJoin, type Player } from './joinSection';
+import { openProfileForm } from './profileForm';
 
 /**
  * Parent page: a plain HTML overlay behind a small maths gate.
- * Shows mastery per skill and the version, and offers the family code, joining players, backup, switches and reset.
+ * Shows mastery per skill and the version, and offers editing and joining players, the family code, backup, switches and reset.
  */
 
 const el = (): HTMLElement => document.getElementById('parent') as HTMLElement;
@@ -95,7 +97,11 @@ async function render(close: () => void, news = ''): Promise<void> {
     }).join('');
     const playedDays = new Set(mine.map((a) => new Date(a.ts).toDateString())).size;
     sections.push(`
-      <h2>${escapeHtml(p.tag)} <small>age ${p.age}, ${rankFor(total).name}, ${total} stars, played on ${playedDays} day${playedDays === 1 ? '' : 's'}</small></h2>
+      <div class="player">
+        ${avatarSvg(p.avatar, 48)}
+        <h2>${escapeHtml(p.tag)} <small>age ${p.age}, ${rankFor(total).name}, ${total} stars, played on ${playedDays} day${playedDays === 1 ? '' : 's'}</small></h2>
+        <button class="edit" data-id="${escapeHtml(p.id)}" aria-label="Edit ${escapeHtml(p.tag)}">Edit</button>
+      </div>
       ${
         rows
           ? `<table>
@@ -128,6 +134,8 @@ async function render(close: () => void, news = ''): Promise<void> {
 
   const days = new Set(attempts.map((a) => new Date(a.ts).toDateString())).size;
 
+  // "Edit" was tapped while this was being read, as when leaving a treat's box redraws the page.
+  if (root.querySelector('#tag')) return;
   root.innerHTML = `
     <div class="wrap">
       <h1>Progress</h1>
@@ -200,6 +208,15 @@ async function render(close: () => void, news = ''): Promise<void> {
     if (ask) ask.scrollIntoView({ block: 'end' });
     else msg.scrollIntoView({ block: 'center' });
   }
+  root.querySelectorAll<HTMLButtonElement>('button.edit').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const place = root.scrollTop;
+      await openProfileForm(true, profiles.find((p) => p.id === b.dataset.id));
+      root.hidden = false;
+      await render(close);
+      root.scrollTop = place;
+    }),
+  );
   root.querySelectorAll<HTMLInputElement>('input.treat').forEach((input) =>
     input.addEventListener('change', async () => {
       await setTreat(input.dataset.id!, input.value);
