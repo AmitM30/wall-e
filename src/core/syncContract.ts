@@ -79,7 +79,14 @@ export interface SyncResponse {
 /** GET /v1/progress. 404 when the family code is unknown, 410 once its online copy was deleted. */
 export interface ProgressResponse extends SyncResponse {
   /** The last PROGRESS_DAYS days, trimmed to what the progress page needs. */
-  attempts: { childId: string; ts: number; responseMs: number }[];
+  attempts: {
+    childId: string;
+    ts: number;
+    responseMs: number;
+    /** A service older than the page sends neither of these two. */
+    gameId?: string;
+    itemKey?: string;
+  }[];
 }
 
 export const MAX_BODY_BYTES = 256 * 1024;

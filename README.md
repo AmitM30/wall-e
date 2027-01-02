@@ -110,6 +110,9 @@ Off until a parent makes a family code on the parent page; without one, nothing
 leaves the device. Typing the code on another device links it, and the same code
 opens the progress page: https://amitm30.github.io/wall-e/progress.html
 
+The progress page and the parent page show each child's week by game: days, minutes and what
+was tried. It is worked out from the saved attempts; the parent page counts this device only.
+
 - The device's own copy is the one the games use. Sync runs when the hub opens and
   after each level, never blocks play, and sends what it missed next time.
 - The service keeps each child's tag, age, character, stars, skills and attempts,
