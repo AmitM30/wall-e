@@ -18,17 +18,42 @@ const stacksOn = (device) =>
   });
 
 // A new rocket with four of five blocks in: the shortest counting, and the one the voice is furthest behind.
-When('the rocket on the {word} has one empty space', async function (name) {
-  const device = await this.device(name);
+/** Draws a new rocket of 5 with so many in it. */
+async function rocketWith(device, have, options) {
   await device.make10Round();
+  await device.page.evaluate(
+    ([n, stacks]) => {
+      const game = window.__wallE.game.scene.getScene('Make10');
+      const item = { ...game.round.item, key: `make5:have${n}`, have: n, need: 5 - n, difficulty: 820 };
+      game.pickRound = () => ({ item, options: stacks, tries: 0, startedAt: game.time.now });
+      game.busy = true;
+      game.nextRound();
+    },
+    [have, options],
+  );
+  assert.equal((await device.make10Round()).need, 5 - have);
+}
+
+When('the rocket on the {word} has one empty space', async function (name) {
+  await rocketWith(await this.device(name), 4, [2, 1, 3]);
+});
+
+When('the rocket on the {word} has four empty spaces', async function (name) {
+  await rocketWith(await this.device(name), 1, [2, 4, 3]);
+});
+
+Given('the voice on the {word} never says it has finished', async function (name) {
+  const device = await this.device(name);
   await device.page.evaluate(() => {
-    const game = window.__wallE.game.scene.getScene('Make10');
-    const item = { ...game.round.item, key: 'make5:have4', have: 4, need: 1, difficulty: 820 };
-    game.pickRound = () => ({ item, options: [2, 1, 3], tries: 0, startedAt: game.time.now });
-    game.busy = true;
-    game.nextRound();
+    window.speechSynthesis.speak = (words) => void window.spoken.push(words.text);
   });
-  assert.equal((await device.make10Round()).need, 1);
+});
+
+Then('no number of a count stands on the rocket on the {word}', async function (name) {
+  const device = await this.device(name);
+  const numbers = () =>
+    device.page.evaluate(() => window.__wallE.game.scene.getScene('Make10').rocket.list.filter((o) => /^\d$/.test(o.text ?? '')).length);
+  await eventually(async () => assert.equal(await numbers(), 0));
 });
 
 Then('the tank on the {word} is full again', async function (name) {

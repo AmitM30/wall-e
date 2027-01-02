@@ -1,9 +1,10 @@
 import * as Phaser from 'phaser';
 import { gameById } from '../../core/catalog';
+import { countAloud } from '../../core/countAloud';
 import { pickItem } from '../../core/elo';
 import type { LevelEnd } from '../../core/endLines';
 import { glow, glowsAfter } from '../../core/glow';
-import { bankStars } from '../../core/levelEnd';
+import { bankStars, starsForTurns } from '../../core/levelEnd';
 import { levelPath } from '../../core/levelPath';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
@@ -14,12 +15,11 @@ import { starsScreen } from '../../core/starsScreen';
 import type { SkillState } from '../../core/store';
 import { syncNow } from '../../core/sync';
 import { C, H, HEX, W, homeButton, starfield, txt } from '../../core/ui';
-import { hush, say } from '../../core/voice';
+import { hush, say, sayThrough } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { fillPlay } from './fillPlay';
 import { makeOptions, type BondItem, type RoundItem } from './items';
-import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst, starsForLaunches } from './levels';
-import { countSpeechMs } from './lines';
+import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst } from './levels';
 import type { Drop, Play, Stack } from './play';
 import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
 import { takePlay } from './takePlay';
@@ -78,6 +78,8 @@ export class Make10Scene extends Phaser.Scene {
   private dimRightStack: (() => void) | null = null;
   /** Whether the right stack is to glow whenever no stack is in hand. */
   private helpDue = false;
+  /** Takes the numbers of a count off the rocket, while it is not finished. */
+  private dropCount: (() => void) | null = null;
   /** The items of this level so far. */
   private playedKeys: string[] = [];
   private states: Record<string, SkillState> = {};
@@ -97,6 +99,7 @@ export class Make10Scene extends Phaser.Scene {
     this.dragging = null;
     this.dimRightStack = null;
     this.helpDue = false;
+    this.dropCount = null;
     this.pips = [];
     this.playedKeys = [];
     this.roundObjects = [];
@@ -331,39 +334,43 @@ export class Make10Scene extends Phaser.Scene {
     });
   }
 
-  /** Worked example after two misses: count out loud the places that matter. */
+  /** Worked example after two misses: count out loud the places that matter, showing each as it is said. */
   private countHint(): void {
     const { item } = this.round;
     const { places, color, lines } = this.play.count;
-    places.forEach((place, i) => {
+    const numbers = places.map((place, i) => {
       const slot = this.tank.slots[place];
       const t = txt(this, slot.x, slot.y, String(i + 1), 34, color).setAlpha(0);
       // Dark round it, so that it can be read on a block as well as on an empty place.
       t.setStroke(HEX.dark, 6);
       this.rocket.add(t);
-      this.tweens.add({
-        targets: t,
-        alpha: 1,
-        duration: 200,
-        delay: i * 420,
-        onStart: () => sfx.snap(i),
-      });
+      return t;
     });
-    const spoken = say(...lines);
+    // Half a count would leave blanks beside the light.
+    this.dropCount = () => numbers.forEach((t) => t.destroy());
+    const show = (i: number) => {
+      sfx.snap(i);
+      this.tweens.add({ targets: numbers[i], alpha: 1, duration: 200 });
+    };
+    // The child may pick once there has been time to see the places, said or not.
     const mayPick = new Promise<void>((done) =>
       this.time.delayedCall(item.need * 420 + 200, () => {
         this.busy = false;
         done();
       }),
     );
-    // The light follows the voice, but does not wait for ever for one that never says it has finished.
-    const latest = new Promise<void>((done) => this.time.delayedCall(countSpeechMs(item.need) * 1.5, done));
     const { visit, round } = this;
     const { tries } = round;
-    void Promise.all([mayPick, Promise.race([spoken, latest])]).then(() => {
-      // Not if the scene was left, or a stack has gone into the rocket since.
-      if (visit !== this.visit || !this.scene.isActive() || this.round !== round || round.tries !== tries) return;
-      this.helpIsDue();
+    // Not once the scene was left, or a stack has gone into the rocket.
+    const alive = () => visit === this.visit && this.scene.isActive() && this.round === round && round.tries === tries;
+    const pause = (ms: number) => new Promise<void>((done) => this.time.delayedCall(ms, () => done()));
+    // The light follows the voice: after the sentence and the last number.
+    const counted = sayThrough(lines[0]).then(() => countAloud(lines.slice(1), show, { beat: 420, pause, alive }));
+    void counted.then(() => {
+      if (alive()) this.dropCount = null;
+    });
+    void Promise.all([mayPick, counted]).then(() => {
+      if (alive()) this.helpIsDue();
     });
   }
 
@@ -389,6 +396,8 @@ export class Make10Scene extends Phaser.Scene {
   }
 
   private noHelp(): void {
+    this.dropCount?.();
+    this.dropCount = null;
     this.helpDue = false;
     this.putOutLight();
   }
@@ -489,7 +498,7 @@ export class Make10Scene extends Phaser.Scene {
   }
 
   private async award(): Promise<LevelEnd> {
-    const stars = starsForLaunches(this.firstTryRight, SESSION_LAUNCHES);
+    const stars = starsForTurns(this.firstTryRight, SESSION_LAUNCHES);
     const end = await bankStars(this.childId, this.levelKey, stars);
     void syncNow();
     return end;

@@ -33,6 +33,263 @@ function check(cond, label) {
   console.log(`ok  ${label}`);
 }
 
+/** Moon Hopper, played by touch, with a player of five on a device of its own. */
+async function moonHopper() {
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  await page.setViewport({ width: 1024, height: 768, hasTouch: true });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  // Phaser tries to stop a touch the system takes back, which Chrome notes as an error. Nothing is wrong by it.
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('cancel a touchcancel') && errors.push(m.text()));
+  await page.evaluateOnNewDocument(() => {
+    window.spoken = [];
+    // A voice that takes as long over a number as a real one, and notes a number that is cut off.
+    window.cut = [];
+    let speaking = null;
+    window.speechSynthesis.speak = (words) => {
+      window.spoken.push(words.text);
+      const number = /^\d+\.$/.test(words.text);
+      const over = () => {
+        speaking = null;
+        words.dispatchEvent(new Event('end'));
+      };
+      speaking = { number, text: words.text, timer: setTimeout(over, number ? 650 : 900) };
+    };
+    window.speechSynthesis.cancel = () => {
+      if (!speaking) return;
+      clearTimeout(speaking.timer);
+      if (speaking.number) window.cut.push(speaking.text);
+      speaking = null;
+    };
+    BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('No recordings in this test'));
+  });
+  const S = `window.__wallE.game.scene.getScene('MoonHopper')`;
+  const waitFor = async (expr, label) => {
+    await page.waitForFunction(expr, { timeout: 40000 }).catch(() => {
+      throw new Error(`FAILED (timeout): ${label}`);
+    });
+    console.log(`ok  ${label}`);
+  };
+  const shot = (name) => page.screenshot({ path: `${SHOTS}/moon-${name}.png` });
+  const read = (expr) => page.evaluate(expr);
+  const ready = (label) => waitFor(`${S}.phase === 'ready'`, label);
+  const question = () => read(`${S}.question`);
+  const tileX = (n) => read(`${S}.children.getByName('tile-${n}').x`);
+  const tapTile = async (n) => page.touchscreen.tap(await tileX(n), 590);
+  const marks = () => read(`${S}.children.list.filter((o) => o.name.startsWith('mark-') && o.getData('done')).length`);
+  const lit = () => read(`${S}.children.list.filter((o) => o.name.startsWith('tile-') && o.getByName('glow')).map((o) => Number(o.name.slice(5)))`);
+  const said = () => read(`window.spoken.join(' ')`);
+  /** A tile that is neither the right one nor the astronaut's. */
+  const wrong = async () => {
+    const { answer } = await question();
+    const at = await read(`${S}.at`);
+    return [answer + 2, answer - 2, answer + 1, answer - 1].find((n) => n >= 0 && n <= 10 && n !== at);
+  };
+  const stars = () =>
+    read(`window.__wallE.store.get('profiles', []).then(([p]) => window.__wallE.store.get('stars.' + p.id, {}))`);
+  /** Wins turns until \`upTo\` of them are won. */
+  const win = async (upTo) => {
+    while ((await marks()) < upTo) {
+      await ready('the next turn is asked');
+      const { key, answer } = await question();
+      const won = await marks();
+      await tapTile(answer);
+      await waitFor(
+        `${S}.phase === 'end' || (${S}.question.key !== '${key}') || ${S}.children.getByName('mark-${won + 1}').getData('done')`,
+        `${key}: hops to ${answer}`,
+      );
+    }
+  };
+  const open = async (level) => {
+    await read(`${S}.scene.restart()`);
+    await waitFor(`${S}.children?.getByName('path') != null`, 'back on the level path');
+    await sleep(300);
+    const at = await read(`(({ x, y }) => [x, y])(${S}.children.getByName('path').getByName('stop-${level}'))`);
+    await page.touchscreen.tap(...at);
+    await ready(`level ${level} starts`);
+    await sleep(500);
+    await shot(`${level}-ask`);
+  };
+
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Nova');
+  await page.click('button.age:nth-child(2)');
+  await page.click('#create');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'a player of 5 reaches the hub');
+  await sleep(900);
+  await shot('hub');
+  await tapGame(page, 'Moon Hopper');
+  await waitFor(`${S}.children?.getByName('path') != null`, 'the level path of Moon Hopper');
+  await sleep(300);
+  await shot('path');
+
+  await open(1);
+  check(/Hop to \d+\.$/.test(await said()), 'the voice says which tile to hop to');
+  await waitFor(`${S}.children.getByName('finger') != null`, 'a child new to it is shown the touch');
+  check(
+    (await read(`${S}.children.getByName('finger').x`)) === (await tileX((await question()).answer)),
+    'by a finger that comes down on the tile, not one that drags from the astronaut',
+  );
+  await sleep(800);
+  await shot('1-finger');
+  // Slid off the road, nothing happens; nor when the system takes the touch away.
+  const cdp = await page.createCDPSession();
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  await touch('touchStart', await tileX(3), 590);
+  await touch('touchMove', await tileX(6), 590);
+  await sleep(100);
+  await shot('1-finger-down');
+  await touch('touchMove', await tileX(6), 250);
+  await touch('touchEnd');
+  await touch('touchStart', await tileX(4), 590);
+  await touch('touchCancel');
+  await sleep(300);
+  check((await read(`${S}.phase + ${S}.tries + ',' + ${S}.at`)) === 'ready0,0', 'a finger that slid away, or a touch taken back, hops nowhere');
+
+  const first = (await question()).answer;
+  await tapTile(first);
+  await sleep(850);
+  await shot('1-hopping');
+  await waitFor(`${S}.at === ${first}`, 'the astronaut hops to the tile asked for');
+  await waitFor(`${S}.children.getByName('mark-1').getData('done')`, 'and a mark is filled');
+  await shot('1-arrived');
+
+  await waitFor(`${S}.asked.length === 2 && ${S}.phase === 'ready'`, 'the next number is asked');
+  const from = await read(`${S}.at`);
+  const miss = await wrong();
+  await tapTile(miss);
+  await waitFor(`${S}.at === ${miss}`, 'a wrong tile is hopped to as well');
+  await sleep(300);
+  await shot('1-wrong');
+  await ready('and hopped back from');
+  check((await read(`${S}.at`)) === from && (await lit()).length === 0, 'to where it started, and no tile glows yet');
+  await tapTile(miss);
+  await waitFor(`${S}.phase === 'help'`, 'after a second miss the tiles are counted');
+  await sleep(2600);
+  // What is over the tiles is what has been said: the last number shown is the last number heard.
+  check(
+    await read(`String(${S}.counts.at(-1).text) + '.' === window.spoken.at(-1)`),
+    'each number shows as it is said',
+  );
+  await shot('1-counting');
+  await ready('and then the child has another go');
+  check((await lit()).join() === String((await question()).answer), 'with the right tile glowing');
+  await sleep(500);
+  await shot('1-glow');
+  const task = `Hop to ${(await question()).answer}.`;
+  /** The gold of the right tile, which the light's rim is no stand-in for. */
+  const gold = async () => read(`${S}.children.getByName('tile-${(await question()).answer}').getByName('lit').visible`);
+  check(await gold(), 'and gold');
+  await read('window.spoken.length = 0');
+  await page.touchscreen.tap(await tileX(from), 430);
+  check((await said()) === task && (await lit()).length === 1, 'a tap on the astronaut says the task again, and the light stays');
+  check(await gold(), 'gold and all');
+  check((await read('window.cut.join()')) === '', 'no number of a count has been cut off');
+
+  await win(6);
+  check((await stars())['moon-hopper:1'] === 2, 'one turn missed of six is 2 stars, saved as the last is won');
+  await waitFor(`${S}.phase === 'end'`, 'level 1 ends');
+  await sleep(2600);
+  await shot('1-stars');
+  check((await said()).includes('Moon hopper.'), 'and names the new badge');
+
+  await read(`window.__wallE.store.get('profiles', []).then(([p]) => window.__wallE.store.set('stars.' + p.id, { 'moon-hopper:1': 2, 'moon-hopper:2': 2, 'moon-hopper:3': 2, 'moon-hopper:4': 2 }))`);
+  await open(2);
+  check((await read(`${S}.tiles.filter((t) => t.dusty).length`)) === 4, 'level 2 lays dust over four numbers');
+  await win(2);
+  await ready('level 2: before or after');
+  await sleep(400);
+  await shot('2-third');
+
+  // How long a miss keeps a child waiting, 7 tiles out: the first, and the second and third with the count.
+  await open(1);
+  let out;
+  for (;;) {
+    const at = await read(`${S}.at`);
+    const { answer } = await question();
+    out = [at + 7, at - 7].find((n) => n >= 0 && n <= 10 && n !== answer);
+    if (out !== undefined) break;
+    const won = await marks();
+    await tapTile(answer);
+    await waitFor(`${S}.asked.length === ${won + 2} && ${S}.phase === 'ready'`, 'a turn with room for a far miss');
+  }
+  for (const miss of ['first', 'second', 'third']) {
+    const began = Date.now();
+    await tapTile(out);
+    await waitFor(`${S}.phase !== 'ready'`, `the ${miss} miss, 7 tiles out`);
+    await ready('and the child may go on');
+    check(Date.now() - began < 8500, `after ${Date.now() - began} ms`);
+  }
+
+  // A child who counts the tile they stand on taps it for "1 more".
+  await open(3);
+  const own = await read(`${S}.at`);
+  await tapTile(own);
+  await sleep(200);
+  check((await read(`${S}.phase`)) === 'ready', 'a tap on the own tile says the task again');
+  await tapTile(own);
+  await waitFor(`${S}.phase === 'help'`, 'the second one shows how to count');
+  await ready('and then the child goes on');
+  check((await read(`${S}.tries`)) === 0 && (await lit()).length === 1, 'with no miss, and the right tile glowing');
+  // A drag from the astronaut down to a tile is a press on it: a palm that lands after does not block it.
+  const goal = (await question()).answer;
+  const marked = await marks();
+  await touch('touchStart', await tileX(own), 440);
+  await touch('touchMove', await tileX(goal), 590);
+  const [gx, px] = [await tileX(goal), await tileX(goal > 5 ? 0 : 10)];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: gx, y: 590, id: 0 }, { x: px, y: 640, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: gx, y: 590, id: 0 }] });
+  await waitFor(`${S}.children.getByName('mark-${marked + 1}').getData('done')`, 'dragged from the astronaut, with a palm after, it still hops');
+  await touch('touchEnd');
+  check((await read('window.cut.join()')) === '', 'and the last number of the count was heard');
+
+  for (const level of [3, 4]) {
+    await open(level);
+    const q = await question();
+    check((await read(`${S}.at`)) === q.from, `level ${level}: the astronaut stands where the count starts`);
+    await tapTile(q.answer);
+    await waitFor(`${S}.children.getByName('mark-1').getData('done')`, `level ${level}: counted and landed`);
+    await sleep(300);
+    await shot(`${level}-sentence`);
+    const sentence = level === 3 ? `${q.from} and ${q.hops} make ${q.answer}.` : `${q.from} take away ${q.hops} leaves ${q.answer}.`;
+    check((await said()).endsWith(sentence), `and says "${sentence}"`);
+  }
+
+  await open(5);
+  check((await read(`${S}.road.last`)) === 20, 'level 5 goes to 20');
+  await touch('touchStart', await tileX(13), 590);
+  await sleep(100);
+  check(await read(`${S}.peek.visible && ${S}.peek.text === '13' && ${S}.peek.y < 400`), 'the number under a finger shows large above it');
+  await shot('5-finger-down');
+  await touch('touchCancel');
+  await read('window.spoken.length = 0');
+  await page.touchscreen.tap((await read(`${S}.astro.c.x`)) + 30, 490);
+  check((await read(`${S}.phase`)) === 'ready' && (await said()).startsWith('You are on'), 'a touch on the boots says the task again');
+  // A wrong tile far away is not hopped to.
+  const end = (await read(`${S}.at`)) > 10 ? 0 : 20;
+  const began = Date.now();
+  const far2 = end === (await question()).answer ? end + (end ? -1 : 1) : end;
+  await read('window.spoken.length = 0');
+  await tapTile(far2);
+  await waitFor(`${S}.phase !== 'ready'`, 'a miss far away');
+  await ready('is soon over');
+  check(Date.now() - began < 8500, `in ${Date.now() - began} ms`);
+  check((await said()).startsWith(`${far2}.`), 'one glide there, and the number it went to');
+  const far = (await question()).answer;
+  await tapTile(far);
+  await sleep(1000);
+  await shot('5-hopping');
+  await win(5);
+  await ready('level 5: the last turn');
+  await tapTile((await question()).answer);
+  await sleep(100);
+  await page.mouse.click(48, 48);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'home in the middle of the last hop');
+  check((await stars())['moon-hopper:5'] === 2, 'and the stars are kept');
+  await device.close();
+}
+
 /** Every text the hub shows, with where it stands on the screen. */
 const hubTexts = (page) =>
   page.evaluate(() => {
@@ -53,7 +310,7 @@ async function marked(page) {
   const texts = await hubTexts(page);
   const pills = texts.filter((t) => t.text === 'Next for you');
   return texts
-    .filter((t) => ['Make 10', 'Push and Roll', 'Lunar Lander'].includes(t.text))
+    .filter((t) => ['Make 10', 'Moon Hopper', 'Push and Roll', 'Lunar Lander'].includes(t.text))
     .filter((g) => pills.some((p) => Math.abs(p.x - g.x - 71) < 20 && p.y < g.y && g.y - p.y < 80))
     .map((g) => g.text)
     .join(', ');
@@ -78,7 +335,7 @@ async function learningPaths() {
   /** Gives every level of these games so many stars, and draws the hub again. */
   const give = async (games) => {
     await page.evaluate(async (games) => {
-      const levels = { make10: [1, 2, 3, 4, 5, 6, 7, 8, 9], 'push-roll': [1, 2, 3, 4, 5], lander: [1, 2, 3, 4, 5, 6, 7, 8, 9] };
+      const levels = { make10: [1, 2, 3, 4, 5, 6, 7, 8, 9], 'moon-hopper': [1, 2, 3, 4, 5], 'push-roll': [1, 2, 3, 4, 5], lander: [1, 2, 3, 4, 5, 6, 7, 8, 9] };
       const st = window.__wallE.store;
       const [p] = await st.get('profiles', []);
       await st.set('stars.' + p.id, Object.fromEntries(Object.entries(games).flatMap(([g, n]) => levels[g].map((l) => [`${g}:${l}`, n]))));
@@ -97,13 +354,13 @@ async function learningPaths() {
   await page.click('#go');
   await page.waitForSelector('#parent .ideas');
   const ideas = await page.$$eval('#parent .ideas li', (all) => all.map((li) => `${li.querySelector('span').textContent}: ${li.querySelector('em').textContent}`));
-  check(ideas.length === 13 && ideas[0] === 'Making 5: practising' && ideas[5] === 'Push: learned' && ideas[9] === 'Gravity: not met', 'the parent page lists the ideas in order, each with its state');
+  check(ideas.length === 17 && ideas[0] === 'Making 5: practising' && ideas[5] === 'Number order: not met' && ideas[9] === 'Push: learned' && ideas[13] === 'Gravity: not met', 'the parent page lists the ideas in order, each with its state');
   await page.$eval('#parent .ideas', (e) => e.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: `${SHOTS}/33-parent-ideas.png` });
   await page.click('#back');
   await hub();
 
-  await give({ make10: 3, 'push-roll': 3, lander: 3 });
+  await give({ make10: 3, 'moon-hopper': 3, 'push-roll': 3, lander: 3 });
   check((await marked(page)) === '', 'with every star nothing is marked');
   await page.screenshot({ path: `${SHOTS}/32-hub-everything.png` });
   await device.close();
@@ -402,7 +659,7 @@ try {
   // A second miss on the same rocket: the spaces are counted, and then the right stack glows.
   await drag(round.stacks.find((k) => k.n === wrong));
   await waitFor(`${scene('Make10')}.rocket.list.some((o) => o.type === 'Text' && o.alpha === 1)`, 'a second miss counts the empty spaces');
-  check((await page.evaluate(`${scene('Make10')}.busy`)) && (await glowing()) === '', 'with no glow while they are counted');
+  check((await glowing()) === '', 'with no glow while they are counted');
   await page.screenshot({ path: `${SHOTS}/4b-make10-counting.png` });
   await waitFor(`${scene('Make10')}.busy === false`, 'the counting ends');
   check((await glowing()) === '', 'no glow yet: the voice is still counting');
@@ -622,7 +879,14 @@ try {
   await page.mouse.click(160, 60);
   await sleep(600);
   const { badges } = await shownIn('Hub');
-  check(badges.length === 10, 'tapping the player opens their card, with all ten badges on the sash');
+  check(badges.length === 12, 'tapping the player opens their card, with all twelve badges on the sash');
+  const lowest = await page.evaluate(() => {
+    const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+    const patches = all(window.__wallE.game.scene.getScene('Hub').children.list).filter((o) => o.getData?.('earned') !== undefined);
+    return Math.max(...patches.flatMap((p) => p.list.filter((o) => o.type === 'Text').map((t) => t.getBounds().bottom)));
+  });
+  // The bottom hem of the sash begins 596 down the screen.
+  check(lowest <= 596, `the names in the lowest row clear the hem: ${lowest}`);
   check(badges.filter((b) => b.earned).map((b) => b.id).join() === 'making-5', 'only Making 5 is earned, the rest are outlines');
   await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
   await page.mouse.click(344, 296);
@@ -633,7 +897,7 @@ try {
   // An empty part of the card, with a game's tile under it.
   await page.mouse.click(350, 190);
   await sleep(400);
-  check((await shownIn('Hub')).badges.length === 10, 'a tap on the card itself leaves it open, and starts no game under it');
+  check((await shownIn('Hub')).badges.length === 12, 'a tap on the card itself leaves it open, and starts no game under it');
   await page.mouse.click(40, 400);
   await sleep(400);
   check((await shownIn('Hub')).badges.length === 0, 'a tap beside the card closes it');
@@ -823,7 +1087,7 @@ try {
   const byGame = await page.$$eval('#parent .by-game tbody tr', (rows) => rows.map((r) => r.cells[0].textContent));
   check(byGame.join() === 'Make 10,Lunar Lander', `and what each played this week, by game: ${byGame}`);
   const notPlayed = await page.$$eval('#parent .not-played', (lines) => lines.map((l) => l.textContent));
-  check(notPlayed.join(' ') === 'Not played on this device this week: Push and Roll, Lunar Lander. Not played on this device this week: Make 10, Push and Roll.', 'and what they did not');
+  check(notPlayed.join(' ') === 'Not played on this device this week: Moon Hopper, Push and Roll, Lunar Lander. Not played on this device this week: Make 10, Moon Hopper, Push and Roll.', 'and what they did not');
   const version = await page.$eval('#parent .version', (e) => e.textContent);
   check(VERSION.test(version), `the parent page shows the version: "${version}"`);
   check((await page.$eval('#new-version', (e) => e.textContent)) === '', 'and no news of another one');
@@ -1351,9 +1615,9 @@ try {
   const phone = await showFamily(true);
   check((await phone.$$('.by-game tbody tr')).length === 2, 'the progress page shows a row for each game played');
   const states = await phone.$$eval('#children article:first-child .ideas li em', (all) => all.map((e) => e.textContent));
-  check(states.length === 13 && states.slice(0, 3).join() === 'learned,practising,not met', 'and each child\'s ideas in order, with their state');
+  check(states.length === 17 && states.slice(0, 3).join() === 'learned,practising,not met', 'and each child\'s ideas in order, with their state');
   const unplayed = await phone.$$eval('.not-played', (lines) => lines.map((l) => l.textContent));
-  check(unplayed.join(' ') === 'Not played this week: Push and Roll.', 'with no list of games for the child who has never played');
+  check(unplayed.join(' ') === 'Not played this week: Moon Hopper, Push and Roll.', 'with no list of games for the child who has never played');
   check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'and it fits a phone');
   await phone.screenshot({ path: `${SHOTS}/24-progress-by-game.png`, fullPage: true });
   // Forget the code, so the next page asks for it again.
@@ -1367,6 +1631,7 @@ try {
 
   await learningPaths();
   await pushAndRoll();
+  await moonHopper();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');

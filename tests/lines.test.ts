@@ -7,6 +7,8 @@ import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/i
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from '../src/games/make10/levels';
 import { lineGroups } from '../src/games/allLines';
 import { countGoneLines, countLines, heavyLines, roundLines, sumLines, takeLines } from '../src/games/make10/lines';
+import { sentenceLine, taskLines, COUNT as HOP_COUNT, number as hopNumber } from '../src/games/moonhopper/lines';
+import { LEVELS, questions } from '../src/games/moonhopper/questions';
 import { START_LINES } from '../src/games/pushroll/lines';
 
 const words = (lines: Line[]) => lines.map((l) => l.text).join(' ');
@@ -82,6 +84,10 @@ describe('the list of lines to record', () => {
       ...possibleOptions(item).flatMap((n) => takeLines(item, n)),
       ...countGoneLines(item.need),
     ]),
+    ...Object.keys(LEVELS).flatMap(questions).flatMap((q) => [...taskLines(q), ...[sentenceLine(q) ?? []].flat()]),
+    // The counting: hops from 1, and the numbers of the tiles passed.
+    ...Array.from({ length: 21 }, (_, n) => hopNumber(n)),
+    HOP_COUNT,
     ...Object.values(START_LINES),
     ...[1, 2, 3].flatMap((stars) => endLines({ ...plainEnd, stars })),
     ...RANKS.slice(1).flatMap((r) => endLines({ ...plainEnd, rankUp: r.name })),

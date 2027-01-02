@@ -23,7 +23,7 @@ Feature: Make 10 shows the right stack after a second miss
     And the rocket on the tablet has one empty space
     And "Comet" drags a wrong stack on the tablet
     Then no stack glows on the tablet
-    Given the voice on the tablet takes 3 seconds to count
+    Given the voice on the tablet takes 2 seconds to count
     When "Comet" drags a wrong stack on the tablet
     Then no stack glows on the tablet
     And the right stack comes to glow on the tablet
@@ -49,3 +49,13 @@ Feature: Make 10 shows the right stack after a second miss
     Then no stack glows on the tablet
     And the right stack comes to glow on the tablet
     And it glowed on the tablet only after the voice had counted
+
+  Scenario: A third wrong stack during the count leaves no half of it on the rocket
+    Given "Comet", age 5, plays on the tablet
+    When "Comet" starts Make 10 on the tablet
+    And the rocket on the tablet has four empty spaces
+    And "Comet" drags a wrong stack on the tablet
+    Given the voice on the tablet never says it has finished
+    When "Comet" drags a wrong stack on the tablet
+    And "Comet" drags a wrong stack on the tablet
+    Then no number of a count stands on the rocket on the tablet

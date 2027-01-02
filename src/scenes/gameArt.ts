@@ -76,10 +76,36 @@ const lander: GameArt = {
   },
 };
 
+/** An astronaut at the top of a hop, over three tiles of the number line. */
+const hopper: GameArt = {
+  w: 166,
+  h: 128,
+  draw(g) {
+    g.fillStyle(C.ground, 1).fillRect(-83, 52, 166, 12);
+    for (let i = 0; i < 3; i++) {
+      const x = -80 + i * 55;
+      g.fillStyle(i === 2 ? C.fuelLight : C.hull, 1).fillRoundedRect(x, 14, 50, 44, 9);
+      // Dots for the number of each tile: one, two, three.
+      g.fillStyle(C.slot, 1);
+      for (let d = 0; d <= i; d++) g.fillCircle(x + 25 + (d - i / 2) * 14, 36, 5.5);
+    }
+    // The way it has come.
+    for (let k = 1; k < 9; k++) {
+      const t = k / 9;
+      g.fillStyle(0xffffff, 0.85).fillCircle(-55 + 55 * t, 6 - 120 * t * (1 - t), 3.5);
+    }
+    g.fillStyle(C.accentDark, 1).fillRoundedRect(-17, -11, 14, 11, 3).fillRoundedRect(5, -11, 14, 11, 3);
+    g.fillStyle(C.hull, 1).fillRoundedRect(-18, -40, 38, 32, 11);
+    g.fillStyle(C.accent, 1).fillRect(-18, -20, 38, 6);
+    g.fillStyle(C.hull, 1).fillCircle(1, -41, 23);
+    g.fillStyle(C.slot, 1).fillRoundedRect(-11, -51, 30, 20, 9);
+  },
+};
+
 /** For a game that has no drawing of its own yet. */
 const star: GameArt = { w: 100, h: 100, draw: (g) => drawStar(g, 0, 4, 50, true) };
 
 /** By game id. A new game adds its drawing here. */
-const ART: Record<string, GameArt> = { make10: rocket, 'push-roll': cart, lander };
+const ART: Record<string, GameArt> = { make10: rocket, 'moon-hopper': hopper, 'push-roll': cart, lander };
 
 export const gameArt = (id: string): GameArt => ART[id] ?? star;

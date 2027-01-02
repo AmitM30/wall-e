@@ -66,6 +66,23 @@ const GAMES: GameEntry[] = [
     ],
   },
   {
+    id: 'moon-hopper',
+    scene: 'MoonHopper',
+    title: 'Moon Hopper',
+    path: 'numbers',
+    order: 20,
+    minAge: 4,
+    maxAge: 7,
+    unlockStars: 2,
+    levels: [
+      { key: 'moon-hopper:1', name: 'Numbers in order' },
+      { key: 'moon-hopper:2', name: 'Before and after' },
+      { key: 'moon-hopper:3', name: 'Count on' },
+      { key: 'moon-hopper:4', name: 'Count back' },
+      { key: 'moon-hopper:5', name: 'To 20' },
+    ],
+  },
+  {
     id: 'push-roll',
     scene: 'PushRoll',
     title: 'Push and Roll',

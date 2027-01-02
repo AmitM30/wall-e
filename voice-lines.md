@@ -281,7 +281,222 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 12. Push and Roll (5)
+## 12. Moon Hopper, numbers and what is asked (77)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| number-0 | 0. | `number-0.m4a` |
+| number-10 | 10. | `number-10.m4a` |
+| number-11 | 11. | `number-11.m4a` |
+| number-12 | 12. | `number-12.m4a` |
+| number-13 | 13. | `number-13.m4a` |
+| number-14 | 14. | `number-14.m4a` |
+| number-15 | 15. | `number-15.m4a` |
+| number-16 | 16. | `number-16.m4a` |
+| number-17 | 17. | `number-17.m4a` |
+| number-18 | 18. | `number-18.m4a` |
+| number-19 | 19. | `number-19.m4a` |
+| number-20 | 20. | `number-20.m4a` |
+| count-with-me | Count with me. | `count-with-me.m4a` |
+| hop-to-1 | Hop to 1. | `hop-to-1.m4a` |
+| hop-to-2 | Hop to 2. | `hop-to-2.m4a` |
+| hop-to-3 | Hop to 3. | `hop-to-3.m4a` |
+| hop-to-4 | Hop to 4. | `hop-to-4.m4a` |
+| hop-to-5 | Hop to 5. | `hop-to-5.m4a` |
+| hop-to-6 | Hop to 6. | `hop-to-6.m4a` |
+| hop-to-7 | Hop to 7. | `hop-to-7.m4a` |
+| hop-to-8 | Hop to 8. | `hop-to-8.m4a` |
+| hop-to-9 | Hop to 9. | `hop-to-9.m4a` |
+| hop-to-10 | Hop to 10. | `hop-to-10.m4a` |
+| hop-after-1 | Hop to the number after 1. | `hop-after-1.m4a` |
+| hop-after-2 | Hop to the number after 2. | `hop-after-2.m4a` |
+| hop-after-3 | Hop to the number after 3. | `hop-after-3.m4a` |
+| hop-after-4 | Hop to the number after 4. | `hop-after-4.m4a` |
+| hop-after-5 | Hop to the number after 5. | `hop-after-5.m4a` |
+| hop-after-6 | Hop to the number after 6. | `hop-after-6.m4a` |
+| hop-after-7 | Hop to the number after 7. | `hop-after-7.m4a` |
+| hop-after-8 | Hop to the number after 8. | `hop-after-8.m4a` |
+| hop-before-2 | Hop to the number before 2. | `hop-before-2.m4a` |
+| hop-before-3 | Hop to the number before 3. | `hop-before-3.m4a` |
+| hop-before-4 | Hop to the number before 4. | `hop-before-4.m4a` |
+| hop-before-5 | Hop to the number before 5. | `hop-before-5.m4a` |
+| hop-before-6 | Hop to the number before 6. | `hop-before-6.m4a` |
+| hop-before-7 | Hop to the number before 7. | `hop-before-7.m4a` |
+| hop-before-8 | Hop to the number before 8. | `hop-before-8.m4a` |
+| hop-before-9 | Hop to the number before 9. | `hop-before-9.m4a` |
+| on-1 | You are on 1. | `on-1.m4a` |
+| hop-more-1 | Hop 1 more. | `hop-more-1.m4a` |
+| hop-more-2 | Hop 2 more. | `hop-more-2.m4a` |
+| hop-more-3 | Hop 3 more. | `hop-more-3.m4a` |
+| hop-more-4 | Hop 4 more. | `hop-more-4.m4a` |
+| hop-more-5 | Hop 5 more. | `hop-more-5.m4a` |
+| on-2 | You are on 2. | `on-2.m4a` |
+| on-3 | You are on 3. | `on-3.m4a` |
+| on-4 | You are on 4. | `on-4.m4a` |
+| on-5 | You are on 5. | `on-5.m4a` |
+| on-6 | You are on 6. | `on-6.m4a` |
+| on-7 | You are on 7. | `on-7.m4a` |
+| on-8 | You are on 8. | `on-8.m4a` |
+| on-9 | You are on 9. | `on-9.m4a` |
+| hop-back-1 | Hop 1 back. | `hop-back-1.m4a` |
+| hop-back-2 | Hop 2 back. | `hop-back-2.m4a` |
+| hop-back-3 | Hop 3 back. | `hop-back-3.m4a` |
+| hop-back-4 | Hop 4 back. | `hop-back-4.m4a` |
+| hop-back-5 | Hop 5 back. | `hop-back-5.m4a` |
+| on-10 | You are on 10. | `on-10.m4a` |
+| hop-more-9 | Hop 9 more. | `hop-more-9.m4a` |
+| hop-more-8 | Hop 8 more. | `hop-more-8.m4a` |
+| hop-more-7 | Hop 7 more. | `hop-more-7.m4a` |
+| hop-more-6 | Hop 6 more. | `hop-more-6.m4a` |
+| on-11 | You are on 11. | `on-11.m4a` |
+| on-12 | You are on 12. | `on-12.m4a` |
+| on-13 | You are on 13. | `on-13.m4a` |
+| on-14 | You are on 14. | `on-14.m4a` |
+| on-15 | You are on 15. | `on-15.m4a` |
+| on-16 | You are on 16. | `on-16.m4a` |
+| on-17 | You are on 17. | `on-17.m4a` |
+| on-18 | You are on 18. | `on-18.m4a` |
+| hop-back-6 | Hop 6 back. | `hop-back-6.m4a` |
+| hop-back-7 | Hop 7 back. | `hop-back-7.m4a` |
+| hop-back-8 | Hop 8 back. | `hop-back-8.m4a` |
+| hop-back-9 | Hop 9 back. | `hop-back-9.m4a` |
+| on-19 | You are on 19. | `on-19.m4a` |
+| on-20 | You are on 20. | `on-20.m4a` |
+
+## 13. Moon Hopper, the number sentences (128)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| make-1-1-2 | 1 and 1 make 2. | `make-1-1-2.m4a` |
+| take-1-1 | 1 take away 1 leaves 0. | `take-1-1.m4a` |
+| take-2-1 | 2 take away 1 leaves 1. | `take-2-1.m4a` |
+| take-2-2 | 2 take away 2 leaves 0. | `take-2-2.m4a` |
+| take-3-1 | 3 take away 1 leaves 2. | `take-3-1.m4a` |
+| take-3-2 | 3 take away 2 leaves 1. | `take-3-2.m4a` |
+| take-3-3 | 3 take away 3 leaves 0. | `take-3-3.m4a` |
+| take-4-1 | 4 take away 1 leaves 3. | `take-4-1.m4a` |
+| take-4-2 | 4 take away 2 leaves 2. | `take-4-2.m4a` |
+| take-4-3 | 4 take away 3 leaves 1. | `take-4-3.m4a` |
+| take-4-4 | 4 take away 4 leaves 0. | `take-4-4.m4a` |
+| take-5-5 | 5 take away 5 leaves 0. | `take-5-5.m4a` |
+| make-4-9-13 | 4 and 9 make 13. | `make-4-9-13.m4a` |
+| make-5-8-13 | 5 and 8 make 13. | `make-5-8-13.m4a` |
+| make-5-9-14 | 5 and 9 make 14. | `make-5-9-14.m4a` |
+| make-6-7-13 | 6 and 7 make 13. | `make-6-7-13.m4a` |
+| make-6-8-14 | 6 and 8 make 14. | `make-6-8-14.m4a` |
+| make-6-9-15 | 6 and 9 make 15. | `make-6-9-15.m4a` |
+| make-7-6-13 | 7 and 6 make 13. | `make-7-6-13.m4a` |
+| make-7-7-14 | 7 and 7 make 14. | `make-7-7-14.m4a` |
+| make-7-8-15 | 7 and 8 make 15. | `make-7-8-15.m4a` |
+| make-7-9-16 | 7 and 9 make 16. | `make-7-9-16.m4a` |
+| make-8-5-13 | 8 and 5 make 13. | `make-8-5-13.m4a` |
+| make-8-6-14 | 8 and 6 make 14. | `make-8-6-14.m4a` |
+| make-8-7-15 | 8 and 7 make 15. | `make-8-7-15.m4a` |
+| make-8-8-16 | 8 and 8 make 16. | `make-8-8-16.m4a` |
+| make-8-9-17 | 8 and 9 make 17. | `make-8-9-17.m4a` |
+| make-9-4-13 | 9 and 4 make 13. | `make-9-4-13.m4a` |
+| make-9-5-14 | 9 and 5 make 14. | `make-9-5-14.m4a` |
+| make-9-6-15 | 9 and 6 make 15. | `make-9-6-15.m4a` |
+| make-9-7-16 | 9 and 7 make 16. | `make-9-7-16.m4a` |
+| make-9-8-17 | 9 and 8 make 17. | `make-9-8-17.m4a` |
+| make-9-9-18 | 9 and 9 make 18. | `make-9-9-18.m4a` |
+| make-11-2-13 | 11 and 2 make 13. | `make-11-2-13.m4a` |
+| make-11-3-14 | 11 and 3 make 14. | `make-11-3-14.m4a` |
+| make-11-4-15 | 11 and 4 make 15. | `make-11-4-15.m4a` |
+| make-11-5-16 | 11 and 5 make 16. | `make-11-5-16.m4a` |
+| make-11-6-17 | 11 and 6 make 17. | `make-11-6-17.m4a` |
+| make-12-2-14 | 12 and 2 make 14. | `make-12-2-14.m4a` |
+| make-12-3-15 | 12 and 3 make 15. | `make-12-3-15.m4a` |
+| make-12-4-16 | 12 and 4 make 16. | `make-12-4-16.m4a` |
+| make-12-5-17 | 12 and 5 make 17. | `make-12-5-17.m4a` |
+| make-13-2-15 | 13 and 2 make 15. | `make-13-2-15.m4a` |
+| make-13-3-16 | 13 and 3 make 16. | `make-13-3-16.m4a` |
+| make-13-4-17 | 13 and 4 make 17. | `make-13-4-17.m4a` |
+| make-14-2-16 | 14 and 2 make 16. | `make-14-2-16.m4a` |
+| make-14-3-17 | 14 and 3 make 17. | `make-14-3-17.m4a` |
+| make-15-2-17 | 15 and 2 make 17. | `make-15-2-17.m4a` |
+| take-11-2 | 11 take away 2 leaves 9. | `take-11-2.m4a` |
+| take-11-3 | 11 take away 3 leaves 8. | `take-11-3.m4a` |
+| take-11-4 | 11 take away 4 leaves 7. | `take-11-4.m4a` |
+| take-11-5 | 11 take away 5 leaves 6. | `take-11-5.m4a` |
+| take-11-6 | 11 take away 6 leaves 5. | `take-11-6.m4a` |
+| take-11-7 | 11 take away 7 leaves 4. | `take-11-7.m4a` |
+| take-11-8 | 11 take away 8 leaves 3. | `take-11-8.m4a` |
+| take-11-9 | 11 take away 9 leaves 2. | `take-11-9.m4a` |
+| take-12-2 | 12 take away 2 leaves 10. | `take-12-2.m4a` |
+| take-12-3 | 12 take away 3 leaves 9. | `take-12-3.m4a` |
+| take-12-4 | 12 take away 4 leaves 8. | `take-12-4.m4a` |
+| take-12-5 | 12 take away 5 leaves 7. | `take-12-5.m4a` |
+| take-12-6 | 12 take away 6 leaves 6. | `take-12-6.m4a` |
+| take-12-7 | 12 take away 7 leaves 5. | `take-12-7.m4a` |
+| take-12-8 | 12 take away 8 leaves 4. | `take-12-8.m4a` |
+| take-12-9 | 12 take away 9 leaves 3. | `take-12-9.m4a` |
+| take-13-2 | 13 take away 2 leaves 11. | `take-13-2.m4a` |
+| take-13-3 | 13 take away 3 leaves 10. | `take-13-3.m4a` |
+| take-13-4 | 13 take away 4 leaves 9. | `take-13-4.m4a` |
+| take-13-5 | 13 take away 5 leaves 8. | `take-13-5.m4a` |
+| take-13-6 | 13 take away 6 leaves 7. | `take-13-6.m4a` |
+| take-13-7 | 13 take away 7 leaves 6. | `take-13-7.m4a` |
+| take-13-8 | 13 take away 8 leaves 5. | `take-13-8.m4a` |
+| take-13-9 | 13 take away 9 leaves 4. | `take-13-9.m4a` |
+| take-14-2 | 14 take away 2 leaves 12. | `take-14-2.m4a` |
+| take-14-3 | 14 take away 3 leaves 11. | `take-14-3.m4a` |
+| take-14-4 | 14 take away 4 leaves 10. | `take-14-4.m4a` |
+| take-14-5 | 14 take away 5 leaves 9. | `take-14-5.m4a` |
+| take-14-6 | 14 take away 6 leaves 8. | `take-14-6.m4a` |
+| take-14-7 | 14 take away 7 leaves 7. | `take-14-7.m4a` |
+| take-14-8 | 14 take away 8 leaves 6. | `take-14-8.m4a` |
+| take-14-9 | 14 take away 9 leaves 5. | `take-14-9.m4a` |
+| take-15-2 | 15 take away 2 leaves 13. | `take-15-2.m4a` |
+| take-15-3 | 15 take away 3 leaves 12. | `take-15-3.m4a` |
+| take-15-4 | 15 take away 4 leaves 11. | `take-15-4.m4a` |
+| take-15-5 | 15 take away 5 leaves 10. | `take-15-5.m4a` |
+| take-15-6 | 15 take away 6 leaves 9. | `take-15-6.m4a` |
+| take-15-7 | 15 take away 7 leaves 8. | `take-15-7.m4a` |
+| take-15-8 | 15 take away 8 leaves 7. | `take-15-8.m4a` |
+| take-15-9 | 15 take away 9 leaves 6. | `take-15-9.m4a` |
+| take-16-2 | 16 take away 2 leaves 14. | `take-16-2.m4a` |
+| take-16-3 | 16 take away 3 leaves 13. | `take-16-3.m4a` |
+| take-16-4 | 16 take away 4 leaves 12. | `take-16-4.m4a` |
+| take-16-5 | 16 take away 5 leaves 11. | `take-16-5.m4a` |
+| take-16-6 | 16 take away 6 leaves 10. | `take-16-6.m4a` |
+| take-16-7 | 16 take away 7 leaves 9. | `take-16-7.m4a` |
+| take-16-8 | 16 take away 8 leaves 8. | `take-16-8.m4a` |
+| take-16-9 | 16 take away 9 leaves 7. | `take-16-9.m4a` |
+| take-17-2 | 17 take away 2 leaves 15. | `take-17-2.m4a` |
+| take-17-3 | 17 take away 3 leaves 14. | `take-17-3.m4a` |
+| take-17-4 | 17 take away 4 leaves 13. | `take-17-4.m4a` |
+| take-17-5 | 17 take away 5 leaves 12. | `take-17-5.m4a` |
+| take-17-6 | 17 take away 6 leaves 11. | `take-17-6.m4a` |
+| take-17-7 | 17 take away 7 leaves 10. | `take-17-7.m4a` |
+| take-17-8 | 17 take away 8 leaves 9. | `take-17-8.m4a` |
+| take-17-9 | 17 take away 9 leaves 8. | `take-17-9.m4a` |
+| take-18-2 | 18 take away 2 leaves 16. | `take-18-2.m4a` |
+| take-18-3 | 18 take away 3 leaves 15. | `take-18-3.m4a` |
+| take-18-4 | 18 take away 4 leaves 14. | `take-18-4.m4a` |
+| take-18-5 | 18 take away 5 leaves 13. | `take-18-5.m4a` |
+| take-18-6 | 18 take away 6 leaves 12. | `take-18-6.m4a` |
+| take-18-7 | 18 take away 7 leaves 11. | `take-18-7.m4a` |
+| take-18-8 | 18 take away 8 leaves 10. | `take-18-8.m4a` |
+| take-18-9 | 18 take away 9 leaves 9. | `take-18-9.m4a` |
+| take-19-2 | 19 take away 2 leaves 17. | `take-19-2.m4a` |
+| take-19-3 | 19 take away 3 leaves 16. | `take-19-3.m4a` |
+| take-19-4 | 19 take away 4 leaves 15. | `take-19-4.m4a` |
+| take-19-5 | 19 take away 5 leaves 14. | `take-19-5.m4a` |
+| take-19-6 | 19 take away 6 leaves 13. | `take-19-6.m4a` |
+| take-19-7 | 19 take away 7 leaves 12. | `take-19-7.m4a` |
+| take-19-8 | 19 take away 8 leaves 11. | `take-19-8.m4a` |
+| take-19-9 | 19 take away 9 leaves 10. | `take-19-9.m4a` |
+| take-20-2 | 20 take away 2 leaves 18. | `take-20-2.m4a` |
+| take-20-3 | 20 take away 3 leaves 17. | `take-20-3.m4a` |
+| take-20-4 | 20 take away 4 leaves 16. | `take-20-4.m4a` |
+| take-20-5 | 20 take away 5 leaves 15. | `take-20-5.m4a` |
+| take-20-6 | 20 take away 6 leaves 14. | `take-20-6.m4a` |
+| take-20-7 | 20 take away 7 leaves 13. | `take-20-7.m4a` |
+| take-20-8 | 20 take away 8 leaves 12. | `take-20-8.m4a` |
+| take-20-9 | 20 take away 9 leaves 11. | `take-20-9.m4a` |
+
+## 14. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -291,10 +506,12 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-slope | From higher up the slope, the cart gets more speed. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
-## 13. The badges of the other games, and how to earn each badge (17)
+## 15. The badges of the other games, and how to earn each badge (21)
 
 | Key | Say this | File name |
 | --- | --- | --- |
+| badge-moon-hopper | Moon hopper. | `badge-moon-hopper.m4a` |
+| badge-across-ten | Across ten. | `badge-across-ten.m4a` |
 | badge-first-roll | First roll. | `badge-first-roll.m4a` |
 | badge-perfect-stop | Perfect stop. | `badge-perfect-stop.m4a` |
 | badge-first-landing | First landing. | `badge-first-landing.m4a` |
@@ -305,6 +522,8 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | how-making-5 | Get 2 stars on Make 10, level 1. | `how-making-5.m4a` |
 | how-making-10 | Get 2 stars on Make 10, level 7. | `how-making-10.m4a` |
 | how-perfect-ten | Get 3 stars on any Make 10 level. | `how-perfect-ten.m4a` |
+| how-moon-hopper | Get 2 stars on Moon Hopper, level 1. | `how-moon-hopper.m4a` |
+| how-across-ten | Get 2 stars on Moon Hopper, level 5. | `how-across-ten.m4a` |
 | how-first-roll | Get 1 star on Push and Roll, level 1. | `how-first-roll.m4a` |
 | how-perfect-stop | Get 3 stars on any Push and Roll level. | `how-perfect-stop.m4a` |
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |

@@ -84,15 +84,3 @@ export function smallestFirst(order: number[]): number[] {
   const at = order.indexOf(Math.min(...order));
   return [order[at], ...order.filter((_, i) => i !== at)];
 }
-
-/**
- * Stars for a finished level. Finishing always earns one: there is no fail
- * state at this age. Two allows one miss, a launch whose first try was wrong.
- * Three needs every launch right first time.
- */
-export function starsForLaunches(firstTryRight: number, launches: number): number {
-  if (launches <= 0) return 0;
-  const misses = launches - firstTryRight;
-  if (misses <= 0) return 3;
-  return misses === 1 ? 2 : 1;
-}
