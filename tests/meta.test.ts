@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/avatars';
-import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen, nextLevel } from '../src/core/catalog';
+import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
@@ -133,9 +133,54 @@ describe('catalogue', () => {
     expect(isLevelOpen(make10, {}, 1)).toBe(false);
     expect(isLevelOpen(make10, { 'make10:1': 1 }, 1)).toBe(false);
     expect(isLevelOpen(make10, { 'make10:1': 2 }, 1)).toBe(true);
+    expect(isLevelOpen(make10, { 'make10:6': 2 }, 2)).toBe(true);
     const lander = gameById('lander');
     expect(isLevelOpen(lander, { 'lander:1': 1 }, 1)).toBe(true);
     expect(gameStars(lander, { 'lander:1': 3, 'lander:2': 1, 'make10:1': 3 })).toBe(4);
+  });
+
+  it('goes from making 5 over 6 to 9 to making 10', () => {
+    expect(gameById('make10').levels.map((l) => l.key)).toEqual([
+      'make10:1',
+      'make10:6',
+      'make10:7',
+      'make10:2',
+      'make10:3',
+      'make10:4',
+      'make10:5',
+    ]);
+    expect(levelNumber('make10:1')).toBe(1);
+    expect(levelNumber('make10:6')).toBe(2);
+    expect(levelNumber('make10:5')).toBe(7);
+    expect(levelNumber('lander:5')).toBe(5);
+  });
+
+  it('keeps every level open that a child had opened before the ladder grew', () => {
+    const make10 = gameById('make10');
+    const before = ['make10:1', 'make10:2', 'make10:3', 'make10:4', 'make10:5'];
+    // Every set of stars a child can have had on the five levels of then, in whatever order they came.
+    for (let n = 0; n < 4 ** before.length; n++) {
+      const stars = Object.fromEntries(before.map((key, i) => [key, Math.floor(n / 4 ** i) % 4]));
+      before.forEach((key, i) => {
+        const wasOpen = i === 0 || stars[before[i - 1]] >= 2;
+        if (wasOpen || stars[key] > 0) {
+          expect(isLevelOpen(make10, stars, levelNumber(key) - 1), `${key} with ${JSON.stringify(stars)}`).toBe(true);
+        }
+      });
+    }
+  });
+
+  it('opens a level with a star of its own, and one whose old neighbour has enough', () => {
+    const make10 = gameById('make10');
+    const open = (stars: Record<string, number>) => make10.levels.filter((_, i) => isLevelOpen(make10, stars, i)).map((l) => l.key);
+    expect(open({})).toEqual(['make10:1']);
+    expect(open({ 'make10:1': 1 })).toEqual(['make10:1']);
+    // Known and accepted: two stars on Make 5 open the next level and "Nearly full".
+    expect(open({ 'make10:1': 2 })).toEqual(['make10:1', 'make10:6', 'make10:2']);
+    expect(open({ 'make10:4': 1 })).toEqual(['make10:1', 'make10:4']);
+    for (const g of CATALOG) {
+      for (const l of g.levels) if (l.wasAfter) expect(g.levels.map((k) => k.key)).toContain(l.wasAfter);
+    }
   });
 
   it('points at the first open level that does not yet open the next one', () => {
@@ -144,7 +189,11 @@ describe('catalogue', () => {
     // One star opens nothing, so the same level is still the one to play.
     expect(nextLevel(make10, { 'make10:1': 1 })).toBe(0);
     expect(nextLevel(make10, { 'make10:1': 2 })).toBe(1);
-    expect(nextLevel(make10, { 'make10:1': 3, 'make10:2': 1 })).toBe(1);
+    expect(nextLevel(make10, { 'make10:1': 3, 'make10:6': 1 })).toBe(1);
+    // With every star of the old ladder, the new levels are the ones to play.
+    const old = { 'make10:1': 3, 'make10:2': 3, 'make10:3': 3, 'make10:4': 3, 'make10:5': 3 };
+    expect(nextLevel(make10, old)).toBe(1);
+    expect(nextLevel(make10, { ...old, 'make10:6': 2 })).toBe(2);
     const all = Object.fromEntries(make10.levels.map((l) => [l.key, 2]));
     expect(nextLevel(make10, all)).toBeNull();
     // Stars past a locked level, as a joined player can have: the first gap still comes first.
@@ -161,12 +210,15 @@ describe('catalogue', () => {
 
 describe('make-10 levels', () => {
   it('has one level definition per catalogue entry, each with items to play', () => {
-    expect(MAKE10_LEVELS).toHaveLength(gameById('make10').levels.length);
-    for (const level of MAKE10_LEVELS) {
-      const items = levelItems(level);
-      expect(items.length).toBeGreaterThanOrEqual(3);
-      for (const item of items) expect(item.target).toBe(level.target);
+    expect(Object.keys(MAKE10_LEVELS).sort()).toEqual(gameById('make10').levels.map((l) => l.key).sort());
+    for (const [key, level] of Object.entries(MAKE10_LEVELS)) {
+      // Three of a size, so that a rocket need not be one of the last two.
+      for (const target of level.targets) {
+        expect(levelItems(level).filter((i) => i.target === target).length, `${key}, making ${target}`).toBeGreaterThanOrEqual(3);
+      }
+      for (const item of levelItems(level)) expect(level.targets).toContain(item.target);
     }
+    expect(levelItems(MAKE10_LEVELS['make10:2']).map((i) => i.have)).toEqual([9, 8, 7]);
   });
 
   it('gives one star for finishing, two with at most one miss, three with none', () => {

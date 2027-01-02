@@ -113,7 +113,20 @@ try {
   await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'the first tile for age 5 is Make 10');
   await sleep(500);
   await page.screenshot({ path: `${SHOTS}/3-make10-levels.png` });
-  await page.mouse.click(150, 400);
+  /** Taps a level on the path. */
+  const tapStop = async (n) => {
+    const at = await page.evaluate(`(({ x, y }) => [x, y])(${scene('Make10')}.children.getByName('path').getByName('stop-${n}'))`);
+    await page.mouse.click(...at);
+  };
+  // The real size of the names, which the unit test of the layout can only guess.
+  const names = await page.evaluate(`${scene('Make10')}.children.getByName('path').list.filter((o) => o.type === 'Text').slice(1).map((o) => {
+    const { left, right, top, bottom } = o.getBounds();
+    return { text: o.text, left, right, top, bottom };
+  })`);
+  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed', 'the path has seven stops, in order');
+  const clash = names.find((a, i) => a.left < 0 || a.right > 1024 || names.some((b, k) => k > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+  check(!clash, `no name on it runs into another${clash ? `: ${clash.text}` : ''}`);
+  await tapStop(1);
   await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 1 starts');
   const readRound = () =>
     page.evaluate(`(() => {
@@ -176,7 +189,7 @@ try {
   const pulsing = () =>
     page.evaluate(`(() => {
       const s = ${scene('Make10')};
-      return s.children.list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.name).join();
+      return s.children.getByName('path').list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.name).join();
     })()`);
   const attempts = () =>
     page.evaluate(
@@ -191,24 +204,24 @@ try {
           };
         }),
     );
-  const stops = () => page.evaluate(`${scene('Make10')}.children.list.filter((o) => o.name.startsWith('stop-')).length`);
+  const paths = () => page.evaluate(`${scene('Make10')}.children.list.filter((o) => o.name === 'path').length`);
   // Two fingers that lift from the tick together: its pointerup fires twice in one frame.
   await page.evaluate(`(() => {
     const tick = ${scene('Make10')}.children.list.find((o) => o.list?.[1]?.text === '\\u2713');
     tick.emit('pointerup');
     tick.emit('pointerup');
   })()`);
-  await waitFor(`${scene('Make10')}.children.getByName('stop-2') !== null`, 'the tick goes to the level path');
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'the tick goes to the level path');
   await sleep(900);
-  check((await stops()) === 5, 'two fingers on the tick draw the path once');
+  check((await paths()) === 1, 'two fingers on the tick draw the path once');
   check((await pulsing()) === 'stop-2', 'level 2 is the one that pulses');
   await page.screenshot({ path: `${SHOTS}/6b-make10-path.png` });
   const before = await attempts();
-  await page.mouse.click(331, 310);
+  await tapStop(2);
   await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 2 starts from the path');
   round = await readRound();
-  check((await stops()) === 0, 'and no stop of the path is left behind the level');
-  check(round.target === 10 && (await page.evaluate(`${scene('Make10')}.launches`)) === 0, 'with a fresh count, making 10');
+  check((await paths()) === 0, 'and nothing of the path is left behind the level');
+  check([6, 7].includes(round.target) && (await page.evaluate(`${scene('Make10')}.launches`)) === 0, `with a fresh count, making ${round.target}`);
   const listeners = await page.evaluate(`['dragstart', 'drag', 'dragend'].map((e) => ${scene('Make10')}.input.listenerCount(e)).join()`);
   check(listeners === '1,1,1', 'and nothing left listening from level 1');
   await sleep(700);
@@ -216,6 +229,34 @@ try {
   await waitFor(`${scene('Make10')}.launches === 1`, 'one drag launches one rocket', 20000);
   check((await attempts()) === before + 1, 'and is counted once');
   await page.screenshot({ path: `${SHOTS}/6c-make10-level-2.png` });
+  // ---- A rocket that makes 7. Never three of a size in a row, so one is among the next two at the latest.
+  for (let n = 1; ; n++) {
+    await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.launches === ${n}`, `launch ${n + 1} is ready`);
+    round = await readRound();
+    await sleep(700);
+    if (round.target === 7 || n === 3) break;
+    await drag(round.stacks.find((k) => k.n === round.need));
+  }
+  check(round.target === 7 && round.have + round.need === 7, `a rocket makes 7: ${round.have} + ${round.need}`);
+  const tank = await page.evaluate(`${scene('Make10')}.rocket.list.filter((o) => o.type === 'Image').map((o) => o.texture.key)`);
+  check(
+    tank.length === 7 && tank.filter((t) => t === 'block-fuel').length === round.have,
+    `its tank has seven places, ${round.have} of them full`,
+  );
+  check((await spoken()).endsWith(` ${round.have}. How many more to make 7?`), 'and the voice asks for 7');
+  await page.screenshot({ path: `${SHOTS}/6d-make10-make-7.png` });
+  const tooMany = round.stacks.find((k) => k.n > round.need);
+  await drag(tooMany);
+  await sleep(260 + tooMany.n * 110 + 500);
+  await page.screenshot({ path: `${SHOTS}/6e-make10-make-7-wrong.png` });
+  check((await spoken()).endsWith(` ${round.have} and ${tooMany.n} make ${round.have + tooMany.n}. Too many!`), 'a stack that is too big spills');
+  await waitFor(`${scene('Make10')}.busy === false`, 'and bounces back');
+  const launched = await page.evaluate(`${scene('Make10')}.launches`);
+  await drag(round.stacks.find((k) => k.n === round.need));
+  await sleep(260 + round.need * 110 + 600);
+  await page.screenshot({ path: `${SHOTS}/6f-make10-make-7-right.png` });
+  check((await spoken()).endsWith(` ${round.have} and ${round.need} make 7.`), `the right one is said as "${round.have} and ${round.need} make 7."`);
+  await waitFor(`${scene('Make10')}.launches === ${launched + 1}`, 'and the rocket launches', 20000);
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the home button returns to the hub');
   await sleep(1200);
@@ -230,7 +271,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
   await page.mouse.click(410, 296);
   await sleep(400);
-  const howTo = 'Making 10. Get 2 stars on Make 10, level 5.';
+  const howTo = 'Making 10. Get 2 stars on Make 10, level 7.';
   check((await spoken()).endsWith(` ${howTo}`) && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
   await page.screenshot({ path: `${SHOTS}/9-player-card-how-to.png` });
   // An empty part of the card, with the second game's tile under it.

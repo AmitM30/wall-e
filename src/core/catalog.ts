@@ -2,12 +2,16 @@ import type { StarMap } from './stars';
 
 /**
  * The game catalogue. Every game lists its levels here; the hub and the
- * level paths are drawn from this file. To add a level, add a line.
+ * level paths are drawn from this file. To add a level, add a line where it
+ * belongs on the path. A key never changes its level, because stars are kept by
+ * key: its number says when the level was added, not where it stands.
  */
 
 export interface LevelEntry {
   key: string;
   name: string;
+  /** The level this one used to follow, before others came in between: whoever had opened it keeps it. */
+  wasAfter?: string;
 }
 
 export interface GameEntry {
@@ -31,7 +35,9 @@ export const CATALOG: GameEntry[] = [
     unlockStars: 2,
     levels: [
       { key: 'make10:1', name: 'Make 5' },
-      { key: 'make10:2', name: 'Nearly full' },
+      { key: 'make10:6', name: 'Make 6 and 7' },
+      { key: 'make10:7', name: 'Make 8 and 9' },
+      { key: 'make10:2', name: 'Nearly full', wasAfter: 'make10:1' },
       { key: 'make10:3', name: 'Half way' },
       { key: 'make10:4', name: 'Nearly empty' },
       { key: 'make10:5', name: 'All mixed' },
@@ -74,9 +80,20 @@ export function gamesFor(age: number): GameEntry[] {
   return [...CATALOG].sort((a, b) => ageDistance(a, age) - ageDistance(b, age));
 }
 
+/**
+ * Open after enough stars on the level before it. What a child has once opened stays open:
+ * a level with a star of its own, and one whose old neighbour has enough.
+ */
 export function isLevelOpen(game: GameEntry, stars: StarMap, index: number): boolean {
   if (index === 0) return true;
-  return (stars[game.levels[index - 1].key] ?? 0) >= game.unlockStars;
+  const { key, wasAfter } = game.levels[index];
+  const opensNext = (level: string) => (stars[level] ?? 0) >= game.unlockStars;
+  return (stars[key] ?? 0) > 0 || opensNext(game.levels[index - 1].key) || (wasAfter !== undefined && opensNext(wasAfter));
+}
+
+/** The number a level has on its game's path. It moves when a level is added before it; the key never does. */
+export function levelNumber(key: string): number {
+  return gameById(key.split(':')[0]).levels.findIndex((l) => l.key === key) + 1;
 }
 
 /**
