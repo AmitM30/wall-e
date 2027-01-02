@@ -1,3 +1,5 @@
+import type { Stage } from './stages';
+
 /**
  * Lunar Lander physics: one dimension, Newton's second law, fixed time step.
  * Written by hand (no physics engine) so every number on screen can be
@@ -7,6 +9,8 @@
 export interface Mission {
   id: number;
   name: string;
+  /** How far the ideas have come: decides what this mission may show. */
+  stage: Stage;
   body: string;
   /** Surface gravity in m/s^2. */
   g: number;
@@ -27,8 +31,8 @@ export interface Mission {
   par: number;
   goal: string;
   hint: string;
-  /** A paper question for after the landing, and its answer. */
-  paper: { q: string; a: string };
+  /** A paper question for after the landing, and its answer. Only asks what the stage has taught. */
+  paper?: { q: string; a: string };
   skillId: string;
   difficulty: number;
 }
@@ -93,14 +97,43 @@ export const GENTLE_SPEED = 1;
 export function starsForFlight(m: Mission, outcome: Outcome, speed: number, usedFrac: number): number {
   if (outcome !== 'landed') return 0;
   const gentle = speed <= GENTLE_SPEED;
-  const thrifty = usedFrac <= m.par + 1e-9;
-  return 1 + (gentle ? 1 : 0) + (gentle && thrifty ? 1 : 0);
+  return 1 + (gentle ? 1 : 0) + (gentle && thrifty(m, usedFrac) ? 1 : 0);
 }
 
 export function judge(m: Mission, touchdownSpeed: number, usedFrac: number): Outcome {
   if (touchdownSpeed > m.safeSpeed) return 'crash';
-  if (m.fuelLimit !== undefined && usedFrac > m.fuelLimit + 1e-9) return 'overfuel';
+  if (overBudget(m, usedFrac)) return 'overfuel';
   return 'landed';
+}
+
+/** Used no more fuel than the third star allows. */
+const thrifty = (m: Mission, usedFrac: number): boolean => usedFrac <= m.par + 1e-9;
+
+export const overBudget = (m: Mission, usedFrac: number): boolean =>
+  m.fuelLimit !== undefined && usedFrac > m.fuelLimit + 1e-9;
+
+/** What a touchdown at this speed would be worth: too fast, safe (one star) or gentle (two). */
+export type SpeedLook = 'fast' | 'safe' | 'gentle';
+
+export function speedLook(m: Mission, speed: number): SpeedLook {
+  // Asked with a whole tank used, so that only the speed counts.
+  const stars = starsForFlight(m, judge(m, speed, 0), speed, 1);
+  return stars === 0 ? 'fast' : stars === 1 ? 'safe' : 'gentle';
+}
+
+/** The star beside the speed: lit when touching down now would score the gentle star. */
+export const speedStar = (m: Mission, speed: number, usedFrac: number): boolean =>
+  starsForFlight(m, judge(m, speed, usedFrac), speed, usedFrac) >= 2;
+
+/**
+ * The third star's fuel target, as the star on the tank. A first flight has one
+ * goal, to land, so there is no star until the child has one on this mission.
+ */
+export type TankStar = 'none' | 'lit' | 'out';
+
+export function tankStar(m: Mission, starsHeld: number, usedFrac: number): TankStar {
+  if (starsHeld === 0) return 'none';
+  return thrifty(m, usedFrac) ? 'lit' : 'out';
 }
 
 /**

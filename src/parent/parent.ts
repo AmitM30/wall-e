@@ -16,11 +16,13 @@ import {
   joinFamily,
   lastSyncAt,
   makeFamilyCode,
+  syncNow,
   type DeleteResult,
   type LinkResult,
 } from '../core/sync';
 import { formatCode } from '../core/syncContract';
 import { VERSION_HTML } from '../core/version';
+import { weekHtml } from '../core/weekHtml';
 import { confirmBox } from './confirmBox';
 import { joinHtml, wireJoin, type Player } from './joinSection';
 import { openProfileForm } from './profileForm';
@@ -35,6 +37,8 @@ const el = (): HTMLElement => document.getElementById('parent') as HTMLElement;
 export function openParent(onClose: () => void): void {
   const root = el();
   root.hidden = false;
+  // The newest players should be there by the time the sum is solved. Nothing redraws when they arrive.
+  void syncNow();
   const a = 12 + Math.floor(Math.random() * 8);
   const b = 3 + Math.floor(Math.random() * 6);
   root.innerHTML = `
@@ -109,7 +113,8 @@ async function render(close: () => void, news = ''): Promise<void> {
         <tbody>${rows}</tbody>
       </table>`
           : '<p>No games played yet.</p>'
-      }`);
+      }
+      ${rows || mine.length > 0 ? weekHtml(mine, Date.now(), true) : ''}`);
   }
 
   const treats = await getTreats();

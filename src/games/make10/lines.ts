@@ -1,7 +1,8 @@
 import { BADGES, badgeLine, badgeNews, howLine, type Badge } from '../../core/badges';
 import { BUILDINGS, PLACES, RANKS, placeOf, type Building } from '../../core/stars';
 import type { Line } from '../../core/voice';
-import { bondItems, possibleOptions, type BondItem } from './items';
+import { possibleOptions, type BondItem } from './items';
+import { MAKE10_LEVELS, levelItems } from './levels';
 
 /**
  * Everything Make 10 says, as lines a parent can record one at a time.
@@ -37,15 +38,16 @@ export function roundLines(item: BondItem, first: boolean): Line[] {
   return first ? [FILL, have(item.have), howMany(item.target)] : [number(item.have), howMany(item.target)];
 }
 
+/** One text, right or wrong: "4 and 3 make 7." fills one rocket and is too many for another. */
 function sum(item: BondItem, n: number): Line {
   const total = item.have + n;
-  return {
-    key: `make-${item.have}-${n}-${total}`,
-    text: `${item.have} and ${n} make ${total}${n === item.need ? '!' : '.'}`,
-  };
+  return { key: `make-${item.have}-${n}-${total}`, text: `${item.have} and ${n} make ${total}.` };
 }
 
-/** When a stack of `n` is in the tank: the number sentence, and what is wrong with it if it does not fit. */
+/**
+ * When a stack of `n` is in the tank: the number sentence, and what is wrong with it if it
+ * does not fit. If it fits, the chime says so.
+ */
 export function sumLines(item: BondItem, n: number): Line[] {
   if (n === item.need) return [sum(item, n)];
   return [sum(item, n), n > item.need ? TOO_MANY : NOT_FULL];
@@ -90,21 +92,28 @@ export interface LineGroup {
 /**
  * Every line there is to record, in the order worth recording: most often heard first.
  * The groups follow the moments of a game, so that after any of them one voice says all
- * of a moment. (A wrong stack takes two: the first is all that level 1 needs.)
+ * of a moment. (A wrong stack comes last: most of its sums are right for another rocket,
+ * and so are in the groups before it.)
  */
 export function lineGroups(): LineGroup[] {
   const oneToNine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  // From 1 in the tank upwards.
-  const fives = bondItems(5).reverse();
-  const tens = bondItems(10).reverse();
-  const right = (items: BondItem[]) => items.map((i) => sum(i, i.need));
-  const wrong = (items: BondItem[]) =>
-    items.flatMap((i) => possibleOptions(i).filter((n) => n !== i.need).sort((a, b) => a - b).map((n) => sum(i, n)));
+  const sixToNine = [6, 7, 8, 9];
+  const fillable = [5, ...sixToNine, 10];
+  // The rockets the levels have, once each though two levels share some. From 1 in the tank upwards.
+  const played = new Map(Object.values(MAKE10_LEVELS).flatMap(levelItems).map((i) => [i.key, i]));
+  const items = (target: number) => [...played.values()].filter((i) => i.target === target).sort((a, b) => a.have - b.have);
+  const right = (target: number) => items(target).map((i) => sum(i, i.need));
+  const everySum = fillable.flatMap(items).flatMap((i) => possibleOptions(i).sort((a, b) => a - b).map((n) => sum(i, n)));
+  const fillsOne = new Set(fillable.flatMap(right).map((l) => l.key));
+  // By key, because two rockets can have the same wrong sum.
+  const fillsNone = new Map(everySum.filter((l) => !fillsOne.has(l.key)).map((l) => [l.key, l]));
   const fromMake10 = BADGES.filter((b) => b.levels.some((key) => key.startsWith('make10:')));
   const fromLander = BADGES.filter((b) => !fromMake10.includes(b));
   return [
-    { title: 'When a rocket arrives', lines: [FILL, howMany(5), howMany(10), ...oneToNine.map(have), ...oneToNine.map(number)] },
-    { title: 'When the stack is right', lines: [...right(fives), ...right(tens)] },
+    { title: 'When a rocket arrives', lines: [FILL, ...fillable.map(howMany), ...oneToNine.map(have), ...oneToNine.map(number)] },
+    { title: 'When the stack is right, making 5', lines: right(5) },
+    { title: 'When the stack is right, making 6 to 9', lines: sixToNine.flatMap(right) },
+    { title: 'When the stack is right, making 10', lines: right(10) },
     {
       title: 'When a level ends',
       lines: [
@@ -116,8 +125,7 @@ export function lineGroups(): LineGroup[] {
         TREAT,
       ],
     },
-    { title: 'When the stack is wrong, making 5', lines: [TOO_MANY, NOT_FULL, COUNT, ...wrong(fives)] },
-    { title: 'When the stack is wrong, making 10', lines: wrong(tens) },
+    { title: 'When the stack is wrong', lines: [TOO_MANY, NOT_FULL, COUNT, ...fillsNone.values()] },
     {
       title: "Lunar Lander's badges, and how to earn each badge",
       lines: [...fromLander.map(badgeLine), ...BADGES.map(howLine)],

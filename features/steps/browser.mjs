@@ -8,11 +8,9 @@ import { After, AfterAll, Before, Given, setDefaultTimeout, Status, Then, When }
 import { Device, eventually, startChrome } from '../support/device.mjs';
 import { startGame } from '../support/game.mjs';
 import { previousProgress, writePreviousProgress } from '../support/previousVersion.mjs';
-import { askProgress, newCode, sendUntilRefused } from '../support/service.mjs';
+import { askProgress, newCode, sendUntilRefused, SYNC_PORT } from '../support/service.mjs';
 import { startNetwork } from '../support/network.mjs';
 
-/** Where a game on localhost looks for the sync service: DEV_URL in src/core/sync.ts. */
-const SYNC_PORT = 8797;
 const SHOTS = 'scripts/shots';
 
 // A step may hold a whole flight. Each wait inside has a shorter limit and a better message.
@@ -450,7 +448,13 @@ Then("the family's progress has no attempts yet", async function () {
 
 Then("the family's progress has every attempt from the {word}", async function (name) {
   const device = await this.device(name);
-  const played = (await device.saved('attempts')).map(({ childId, ts, responseMs }) => ({ childId, ts, responseMs }));
+  const played = (await device.saved('attempts')).map(({ childId, ts, responseMs, gameId, itemKey }) => ({
+    childId,
+    ts,
+    responseMs,
+    gameId,
+    itemKey,
+  }));
   assert.ok(played.length > 0, `The ${name} should have attempts`);
   await eventually(async () => assert.deepEqual(await familyAttempts(this), played));
 });
@@ -460,6 +464,52 @@ Then('the {word} has sent nothing to the sync service', async function (name) {
   await device.page.waitForNetworkIdle({ idleTime: 500 });
   assert.deepEqual(device.sent, []);
 });
+
+// ---- Players on every device
+
+Given('{string}, age {int}, is made on the {word} as well', async function (tag, age, name) {
+  await (await this.device(name)).makeAnotherPlayer(tag, age);
+});
+
+/** The players the device keeps and shows, once what is on its way has arrived. */
+async function hasPlayers(world, name, tags) {
+  const device = await world.device(name);
+  await device.page.waitForNetworkIdle({ idleTime: 300 });
+  await eventually(async () => {
+    const { value } = (await device.saved('kv')).find((row) => row.key === 'profiles');
+    assert.deepEqual(
+      value.filter((p) => !p.mergedInto).map((p) => p.tag).sort(),
+      tags,
+    );
+  });
+}
+
+Then('the {word} has the players {string} and {string}', async function (name, first, second) {
+  await hasPlayers(this, name, [first, second].sort());
+});
+
+Then('the {word} has the one player {string}', async function (name, tag) {
+  await hasPlayers(this, name, [tag]);
+});
+
+When(
+  'a parent joins {string} into {string} on the {word}, while the sync service cannot be reached',
+  async function (goes, stays, name) {
+    const device = await this.device(name);
+    await device.openParentPage();
+    const restore = await device.cutOffSync();
+    for (const tag of [stays, goes]) {
+      const cards = await device.page.$$('#join .pick');
+      for (const card of cards) if ((await card.$eval('b', (b) => b.textContent)) === tag) await card.click();
+    }
+    this.parentAt = device;
+    await device.askedAfter('#join-go');
+    await device.page.click('#box-yes');
+    await device.page.waitForFunction(() => !document.querySelector('#join'));
+    await restore();
+    await device.closeParentPage();
+  },
+);
 
 // ---- The progress page
 
@@ -476,6 +526,8 @@ When('a parent opens the progress page on a {word} and enters the family code', 
       tag: a.querySelector('h2').textContent,
       summary: a.querySelector('header p').textContent,
       today: a.querySelector('.week li:last-child').innerText.split(/\s+/),
+      games: [...a.querySelectorAll('.by-game tbody tr')].map((row) => [...row.cells].map((cell) => cell.textContent)),
+      notPlayed: a.querySelector('.not-played')?.textContent,
     })),
   );
 });
@@ -494,4 +546,10 @@ Then('it shows the stars, rank and minutes {string} played today', async functio
   assert.ok(child.summary.includes(`${rank}, ${stars} star`), child.summary);
   // One flight lasts seconds, and any play at all counts as a minute.
   assert.deepEqual(child.today, ['1', 'Today']);
+});
+
+Then('it shows what {string} played this week, by game', function (tag) {
+  const child = this.children.find((c) => c.tag === tag);
+  assert.deepEqual(child.games, [['Lunar Lander', '1', '1', '1 level']]);
+  assert.equal(child.notPlayed, 'Not played this week: Make 10.');
 });

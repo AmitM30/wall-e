@@ -1,15 +1,15 @@
 import * as Phaser from 'phaser';
-import { badgeNews, newBadges, type Badge } from '../../core/badges';
+import { badgeNews, newBadges } from '../../core/badges';
 import { gameById, isLevelOpen } from '../../core/catalog';
 import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, placeOf, rankFor, type StarMap } from '../../core/stars';
+import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
 import { getTreats } from '../../core/treats';
-import { C, H, HEX, W, badgePatch, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, button, drawStar, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
-import { fracText, nearestFraction, pct } from './fractions';
+import { closerCard, endCard, type Sample } from './endCards';
 import { MISSIONS } from './missions';
 import {
   DT,
@@ -17,21 +17,28 @@ import {
   fuelUsedFrac,
   initialState,
   judge,
-  netForce,
+  overBudget,
+  speedLook,
+  speedStar,
   starsForFlight,
   step,
+  tankStar,
   weight,
   type LanderState,
   type Mission,
-  type Outcome,
+  type SpeedLook,
+  type TankStar,
 } from './physics';
+import { shownAt, type Shown } from './stages';
+import { briefWords, endWords, flightWords, readings, type Flight, type News } from './words';
 
 /**
  * Lunar Lander (ages 10-12).
  *
  * Core verb: hold to fire the engine. Thrust fights weight, and the fuel
- * tank is a fraction that only goes down. The HUD shows nothing but the
- * quantities the player steers by; the debrief turns the flight into sums.
+ * tank is a fraction that only goes down. The HUD shows nothing but what the
+ * player steers by, and a mission shows only the ideas it has taught (stages.ts).
+ * All its words are in words.ts, and the cards after a flight in endCards.ts.
  */
 
 const GAME = 'lander';
@@ -42,18 +49,23 @@ const FLIGHT_PX = 500;
 const NEWTONS_PER_PX = 50;
 const GAUGE = { x: 926, y: 170, w: 44, h: 320 };
 
-/** What a flight brought besides stars: new badges, and one line about a new rank or building. */
-interface News {
-  badges: Badge[];
-  line: string | null;
-}
+/** The speed bar moves with the lander, left of it and of its arrows. It is full at `full` times the safe speed. */
+const SPEED_BAR = { x: LX - 150, w: 26, h: 150, full: 5 };
+
+/** Too fast, safe, and gentle in the gold of the stars. */
+const LOOK: Record<SpeedLook, { fill: number; text: string }> = {
+  fast: { fill: C.bad, text: HEX.bad },
+  safe: { fill: C.good, text: HEX.good },
+  gentle: { fill: C.fuelLight, text: HEX.fuel },
+};
 
 type Phase = 'select' | 'brief' | 'flying' | 'landing' | 'debrief';
 
-interface Sample {
-  t: number;
-  v: number;
-  burning: boolean;
+/** The mark for "safe", around its own middle. */
+function drawTick(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  g.lineStyle(4, C.good, 1).beginPath();
+  g.moveTo(-10, 0).lineTo(-3, 7).lineTo(9, -7);
+  return g.strokePath();
 }
 
 export class LanderScene extends Phaser.Scene {
@@ -74,13 +86,24 @@ export class LanderScene extends Phaser.Scene {
   private flame!: Phaser.GameObjects.Graphics;
   private arrows!: Phaser.GameObjects.Graphics;
   private gauge!: Phaser.GameObjects.Graphics;
+  private speedBar!: Phaser.GameObjects.Container;
+  private speedFill!: Phaser.GameObjects.Graphics;
+  /** The star for a gentle speed, beside the bar or beside the number. */
+  private speedStar!: Phaser.GameObjects.Graphics;
+  /** The bar's tick, beside the "safe" line of the missions with numbers. */
+  private safeTick!: Phaser.GameObjects.Graphics;
+  /** What the flight shows of the star targets now. */
+  private targets: { speed: SpeedLook; tank: TankStar } = { speed: 'gentle', tank: 'none' };
+  /** Everything to read in flight. A card hides it. */
+  private hud!: Phaser.GameObjects.Container;
+  private shown!: Shown;
   private ghostG!: Phaser.GameObjects.Graphics;
-  private tAlt!: Phaser.GameObjects.Text;
+  private tHeight!: Phaser.GameObjects.Text;
   private tSpeed!: Phaser.GameObjects.Text;
   private tNet!: Phaser.GameObjects.Text;
   private tFuel!: Phaser.GameObjects.Text;
-  private tThrust!: Phaser.GameObjects.Text;
-  private tWeight!: Phaser.GameObjects.Text;
+  private tPush!: Phaser.GameObjects.Text;
+  private tPull!: Phaser.GameObjects.Text;
   private tHint!: Phaser.GameObjects.Text;
 
   private samples: Sample[] = [];
@@ -145,10 +168,13 @@ export class LanderScene extends Phaser.Scene {
     return o;
   }
 
-  private line(x: number, y: number, s: string, size = 24, color: string = HEX.ink, bold = false, wrap = 0) {
-    const t = txt(this, x, y, s, size, color, bold).setOrigin(0, 0.5);
-    if (wrap > 0) t.setWordWrapWidth(wrap).setOrigin(0, 0);
-    return this.keep(t, 71);
+  /** Before a card: nothing of the flight is cut off behind it, and the rest is dimmed. The home button stays above, and works. */
+  private clearStage(): void {
+    this.clearOverlay();
+    this.hud.setVisible(false);
+    this.lander.setVisible(false);
+    this.ghostG.clear();
+    this.keep(this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0.8), 45);
   }
 
   private starsOn(id: number): number {
@@ -189,27 +215,28 @@ export class LanderScene extends Phaser.Scene {
 
   private startBrief(m: Mission, retry: boolean): void {
     this.setupMission(m);
-    this.clearOverlay();
-    if (retry) {
-      // Fast retry: no card, straight back into the seat.
-      this.phase = 'flying';
-      return;
-    }
+    // Fast retry: no card, straight back into the seat.
+    if (retry) return this.fly();
     this.phase = 'brief';
-    const x = 212;
-    this.keep(panel(this, 172, 150, 680, 430));
-    this.keep(txt(this, W / 2, 200, `Mission ${m.id}: ${m.name}`, 38), 71);
-    this.line(x, 250, m.goal, 24, HEX.ink, true, 600);
-    this.line(x, 330, m.hint, 22, HEX.dim, false, 600);
-    this.line(x, 410, `${m.body}   mass ${m.mass} kg   thrust ${m.thrust} N   gravity ${m.g} m/s\u00b2`, 20, HEX.fuel);
-    this.line(x, 448, 'Hold the screen, or the space bar, to fire the engine.', 20, HEX.dim);
-    this.keep(
-      button(this, W / 2, 520, 240, 72, 'Launch', () => {
-        this.clearOverlay();
-        this.phase = 'flying';
-      }),
-      72,
-    );
+    this.clearStage();
+    const words = briefWords(m);
+    const h = words.facts.length > 0 ? 440 : 350;
+    const top = (H - h) / 2;
+    const write = (y: number, s: string, size: number, color: string, bold = false) =>
+      this.keep(txt(this, W / 2, top + y, s, size, color, bold).setWordWrapWidth(660).setAlign('center'), 71);
+    this.keep(panel(this, 142, top, 740, h, 1));
+    write(54, words.title, 24, HEX.dim);
+    write(118, words.goal, this.shown.numbers ? 26 : 32, HEX.ink, true);
+    write(184, words.hint, 24, HEX.ink);
+    words.facts.forEach((fact, i) => write(248 + i * 36, fact, 21, HEX.fuel));
+    this.keep(button(this, W / 2, top + h - 68, 240, 72, 'Launch', () => this.fly()), 72);
+  }
+
+  private fly(): void {
+    this.clearOverlay();
+    this.hud.setVisible(true);
+    this.lander.setVisible(true);
+    this.phase = 'flying';
   }
 
   // ---------------------------------------------------------------- world
@@ -228,6 +255,7 @@ export class LanderScene extends Phaser.Scene {
     sfx.thrustOff();
     this.clearWorld();
     this.mission = m;
+    this.shown = shownAt(m.stage);
     this.s = initialState(m);
     this.acc = 0;
     this.wantBurn = false;
@@ -245,36 +273,8 @@ export class LanderScene extends Phaser.Scene {
     ground.fillEllipse(820, GROUND_Y + 64, 150, 36);
     ground.fillStyle(C.fresh, 1).fillRect(LX - 70, GROUND_Y - 6, 140, 8);
 
-    this.own(txt(this, W / 2, 44, `Mission ${m.id}: ${m.name}`, 28));
-    this.own(txt(this, W / 2, 78, m.goal, 18, HEX.dim, false));
-
-    // HUD: only the quantities the pilot steers by.
-    this.own(panel(this, 24, 120, 220, 214, 0.8));
-    this.own(txt(this, 44, 148, 'Altitude', 18, HEX.dim, false).setOrigin(0, 0.5));
-    this.tAlt = this.own(txt(this, 44, 186, '', 40).setOrigin(0, 0.5));
-    this.own(txt(this, 44, 234, 'Speed', 18, HEX.dim, false).setOrigin(0, 0.5));
-    this.tSpeed = this.own(txt(this, 44, 272, '', 40).setOrigin(0, 0.5));
-    this.own(txt(this, 44, 310, `safe: under ${m.safeSpeed} m/s`, 18, HEX.dim, false).setOrigin(0, 0.5));
-    this.tNet = this.own(txt(this, 24, 368, '', 20, HEX.dim, false).setOrigin(0, 0.5));
-
-    this.own(txt(this, GAUGE.x + GAUGE.w / 2, GAUGE.y - 26, 'Fuel', 18, HEX.dim, false));
-    this.gauge = this.own(this.add.graphics());
-    this.tFuel = this.own(txt(this, GAUGE.x + GAUGE.w / 2, GAUGE.y + GAUGE.h + 30, '', 30, HEX.fuel));
-    this.own(txt(this, GAUGE.x + GAUGE.w / 2, GAUGE.y + GAUGE.h + 62, 'left', 18, HEX.dim, false));
-    if (m.fuelLimit !== undefined) {
-      const keepFrac = 1 - m.fuelLimit;
-      const y = GAUGE.y + GAUGE.h * (1 - keepFrac);
-      const mark = this.own(this.add.graphics());
-      mark.lineStyle(3, C.bad, 1).lineBetween(GAUGE.x - 14, y, GAUGE.x + GAUGE.w + 6, y);
-      this.own(
-        txt(this, GAUGE.x - 20, y, `keep ${fracText(Math.round(keepFrac * 8), 8)}`, 18, HEX.bad, false).setOrigin(1, 0.5),
-      );
-    }
-
     this.ghostG = this.own(this.add.graphics());
-    this.arrows = this.own(this.add.graphics());
-    this.tThrust = this.own(txt(this, 0, 0, '', 18, HEX.good, false).setOrigin(1, 0.5));
-    this.tWeight = this.own(txt(this, 0, 0, `weight ${Math.round(weight(m))} N`, 18, '#ffb39f', false).setOrigin(0, 0.5));
+    this.drawHud(m);
 
     // The lander: feet at local y = 0.
     const g = this.add.graphics();
@@ -297,8 +297,81 @@ export class LanderScene extends Phaser.Scene {
     this.lander = this.own(this.add.container(LX, 0, [this.flame, g]));
     this.lander.setDepth(20);
 
-    this.tHint = this.own(txt(this, W / 2, GROUND_Y + 60, 'Hold to fire the engine', 22, HEX.dim, false));
     this.render();
+  }
+
+  /** Only what the pilot steers by, and as much of it as the mission's stage has taught. */
+  private drawHud(m: Mission): void {
+    const words = flightWords(m);
+    const hud = this.own(this.add.container(0, 0));
+    this.hud = hud;
+    const put = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      hud.add(o);
+      return o;
+    };
+    const label = (x: number, y: number, s: string, size = 18, color: string = HEX.dim) =>
+      put(txt(this, x, y, s, size, color, false));
+
+    label(98, 36, words.mission).setOrigin(0, 0.5);
+    put(txt(this, 98, 62, words.name, 22).setOrigin(0, 0.5));
+    this.tHint = label(W / 2, GROUND_Y + 60, words.controls, 22, HEX.ink);
+
+    if (this.shown.numbers) {
+      put(panel(this, 24, 120, 240, 214, 0.8));
+      label(44, 148, words.height).setOrigin(0, 0.5);
+      label(44, 234, words.speed).setOrigin(0, 0.5);
+      const safe = label(44, 310, words.safe).setOrigin(0, 0.5);
+      this.safeTick = put(drawTick(this.add.graphics())).setPosition(safe.x + safe.width + 18, safe.y);
+    }
+    this.tHeight = put(txt(this, 44, 186, '', 40).setOrigin(0, 0.5));
+    this.tSpeed = put(txt(this, 44, 272, '', 40).setOrigin(0, 0.5));
+    this.tNet = label(24, 368, '', 20).setOrigin(0, 0.5);
+    this.speedBar = put(this.makeSpeedBar(m, words.speed)).setVisible(!this.shown.numbers);
+    if (this.shown.numbers) this.speedStar = put(this.add.graphics());
+
+    label(GAUGE.x + GAUGE.w / 2, GAUGE.y - 26, words.fuel, 18, HEX.ink);
+    this.gauge = put(this.add.graphics());
+    this.tFuel = put(txt(this, GAUGE.x + GAUGE.w / 2, GAUGE.y + GAUGE.h + 30, '', 30, HEX.fuel));
+    label(GAUGE.x + GAUGE.w / 2, GAUGE.y + GAUGE.h + 62, words.left);
+    if (m.fuelLimit !== undefined) {
+      const y = GAUGE.y + GAUGE.h * m.fuelLimit;
+      const mark = put(this.add.graphics());
+      mark.lineStyle(3, C.bad, 1).lineBetween(GAUGE.x - 14, y, GAUGE.x + GAUGE.w + 6, y);
+      label(GAUGE.x - 20, y, words.keep, 18, HEX.bad).setOrigin(1, 0.5);
+    }
+
+    this.arrows = put(this.add.graphics());
+    this.tPush = label(0, 0, words.push, 18, HEX.good).setOrigin(1, 0.5);
+    this.tPull = label(0, 0, words.pull, 18, '#ffb39f').setOrigin(0, 0.5);
+  }
+
+  /**
+   * Speed as a colour and a length, for missions that have no numbers yet.
+   * So that it does not depend on the colour, each target has a line across its top
+   * and a mark beside it: a tick for the safe part, a star for the gentle part.
+   */
+  private makeSpeedBar(m: Mission, name: string): Phaser.GameObjects.Container {
+    const { x, w, h, full } = SPEED_BAR;
+    const safe = h / full;
+    const gentle = (safe * GENTLE_SPEED) / m.safeSpeed;
+    const back = this.add.graphics();
+    back.fillStyle(C.slot, 1).fillRect(-w / 2, -h, w, h);
+    back.fillStyle(C.freshDark, 1).fillRect(-w / 2, -safe, w, safe);
+    back.fillStyle(C.fuelDark, 1).fillRect(-w / 2, -gentle, w, gentle);
+    this.speedFill = this.add.graphics();
+    const front = this.add.graphics();
+    front.lineStyle(3, C.hull, 1).strokeRect(-w / 2, -h, w, h);
+    front.lineBetween(-w / 2 - 8, -safe, w / 2 + 8, -safe);
+    const tick = drawTick(this.add.graphics()).setPosition(-w / 2 - 18, -safe / 2);
+    // A dark line under the gold one, so that it shows on the green fill too.
+    front.lineStyle(2, C.skyDeep, 1).lineBetween(-w / 2, -gentle + 2, w / 2, -gentle + 2);
+    front.lineStyle(2, C.fuelLight, 1).lineBetween(-w / 2, -gentle, w / 2 + 8, -gentle);
+    const parts: Phaser.GameObjects.GameObject[] = [back, this.speedFill, front, tick, txt(this, 0, -h - 16, name, 18, HEX.ink, false)];
+    if (!this.shown.numbers) {
+      this.speedStar = this.add.graphics().setPosition(w / 2 + 19, -gentle / 2);
+      parts.push(this.speedStar);
+    }
+    return this.add.container(x, 0, parts);
   }
 
   // ----------------------------------------------------------------- loop
@@ -336,44 +409,63 @@ export class LanderScene extends Phaser.Scene {
     this.flame.setVisible(s.burning);
     if (s.burning) this.flame.setScale(1, 0.8 + Math.random() * 0.5);
 
+    const now = readings(m, s);
     const speed = Math.abs(s.v);
-    this.tAlt.setText(`${s.h.toFixed(1)} m`);
-    this.tSpeed.setText(`${speed.toFixed(1)} m/s`);
-    this.tSpeed.setColor(speed <= m.safeSpeed ? HEX.good : speed <= m.safeSpeed * 2.5 ? HEX.fuel : HEX.bad);
-    const net = netForce(m, s.burning);
-    this.tNet.setText(`Net force: ${Math.abs(Math.round(net))} N ${net >= 0 ? 'up' : 'down'}`);
+    const used = fuelUsedFrac(m, s);
+    this.targets = { speed: speedLook(m, speed), tank: tankStar(m, this.starsOn(m.id), used) };
+    const look = LOOK[this.targets.speed];
+    this.tHeight.setText(now.height);
+    this.tSpeed.setText(now.speed).setColor(look.text);
+    this.speedStar.clear();
+    const [sx, sy, sr] = this.shown.numbers ? [228, this.tSpeed.y, 14] : [0, 0, 10];
+    drawStar(this.speedStar, sx, sy, sr, speedStar(m, speed, used), C.hullDark);
+    if (this.shown.numbers) this.safeTick.setVisible(this.targets.speed !== 'fast');
+    this.tNet.setText(now.net);
+    const { w, h, full } = SPEED_BAR;
+    const filled = h * Math.min(1, speed / (m.safeSpeed * full));
+    this.speedFill.clear().fillStyle(look.fill, 1).fillRect(-w / 2, -filled, w, filled);
+    // Level with the lander, but never off the top of the screen.
+    this.speedBar.y = Math.max(y, h + 34);
 
-    // Force arrows, to scale: weight always, thrust only while burning.
+    // Force arrows, to scale: the pull always, the push only while the engine burns.
     const cy = y - 42;
     const a = this.arrows;
     a.clear();
-    const wLen = weight(m) / NEWTONS_PER_PX;
-    a.lineStyle(6, C.weight, 1).lineBetween(LX + 70, cy, LX + 70, cy + wLen);
-    a.fillStyle(C.weight, 1).fillTriangle(LX + 58, cy + wLen, LX + 82, cy + wLen, LX + 70, cy + wLen + 16);
-    this.tWeight.setPosition(LX + 90, cy + wLen / 2);
-    if (s.burning) {
-      const tLen = m.thrust / NEWTONS_PER_PX;
-      a.lineStyle(6, C.thrust, 1).lineBetween(LX - 70, cy, LX - 70, cy - tLen);
-      a.fillStyle(C.thrust, 1).fillTriangle(LX - 82, cy - tLen, LX - 58, cy - tLen, LX - 70, cy - tLen - 16);
-      this.tThrust.setPosition(LX - 90, cy - tLen / 2).setText(`thrust ${m.thrust} N`);
-    } else {
-      this.tThrust.setText('');
+    if (this.shown.pull) {
+      const len = weight(m) / NEWTONS_PER_PX;
+      a.lineStyle(6, C.weight, 1).lineBetween(LX + 70, cy, LX + 70, cy + len);
+      a.fillStyle(C.weight, 1).fillTriangle(LX + 58, cy + len, LX + 82, cy + len, LX + 70, cy + len + 16);
+      this.tPull.setPosition(LX + 90, cy + len / 2);
+    }
+    const pushing = this.shown.push && s.burning;
+    this.tPush.setVisible(pushing);
+    if (pushing) {
+      const len = m.thrust / NEWTONS_PER_PX;
+      a.lineStyle(6, C.thrust, 1).lineBetween(LX - 70, cy, LX - 70, cy - len);
+      a.fillStyle(C.thrust, 1).fillTriangle(LX - 82, cy - len, LX - 58, cy - len, LX - 70, cy - len - 16);
+      this.tPush.setPosition(LX - 90, cy - len / 2);
     }
 
-    // Fuel gauge, marked in eighths.
+    // Fuel gauge, marked in eighths where the mission is about a fraction.
     const left = s.fuel / m.tank;
     const gq = this.gauge;
     gq.clear();
     gq.fillStyle(C.slot, 1).fillRect(GAUGE.x, GAUGE.y, GAUGE.w, GAUGE.h);
-    const low = m.fuelLimit !== undefined && 1 - left > m.fuelLimit;
-    gq.fillStyle(low ? C.bad : C.fuel, 1).fillRect(GAUGE.x, GAUGE.y + GAUGE.h * (1 - left), GAUGE.w, GAUGE.h * left);
+    gq.fillStyle(overBudget(m, used) ? C.bad : C.fuel, 1).fillRect(GAUGE.x, GAUGE.y + GAUGE.h * (1 - left), GAUGE.w, GAUGE.h * left);
     gq.lineStyle(2, C.hull, 0.7);
-    for (let i = 1; i < 8; i++) {
+    for (let i = 1; i < 8 && m.fuelLimit !== undefined; i++) {
       const ty = GAUGE.y + (GAUGE.h * i) / 8;
       gq.lineBetween(GAUGE.x, ty, GAUGE.x + (i % 2 === 0 ? 20 : 12), ty);
     }
     gq.lineStyle(3, C.hull, 1).strokeRect(GAUGE.x, GAUGE.y, GAUGE.w, GAUGE.h);
-    this.tFuel.setText(nearestFraction(left));
+    // The third star, where the fuel has to stay above. It sits on a dark disc to show against the fuel.
+    if (this.targets.tank !== 'none') {
+      const x = GAUGE.x + GAUGE.w / 2;
+      const y = GAUGE.y + GAUGE.h * m.par;
+      gq.fillStyle(C.slot, 1).fillCircle(x, y, 16);
+      drawStar(gq, x, y, 13, this.targets.tank === 'lit', C.hullDark);
+    }
+    this.tFuel.setText(now.fuel);
 
     // Ghost of the previous try on this mission, at the same moment in time.
     this.ghostG.clear();
@@ -401,11 +493,12 @@ export class LanderScene extends Phaser.Scene {
     this.ghost = { missionId: m.id, trace: [...this.trace] };
     this.flame.setVisible(false);
     this.arrows.clear();
-    this.tThrust.setText('');
-    this.tWeight.setText('');
+    this.tPush.setVisible(false);
+    this.tPull.setVisible(false);
 
-    const earned = starsForFlight(m, outcome, speed, used);
-    const news = this.award(m, earned);
+    const stars = starsForFlight(m, outcome, speed, used);
+    const flight: Flight = { mission: m, outcome, speed, used, stars };
+    const news = this.award(m, stars);
     const logged = recordAttempt({
       childId: this.childId,
       skillId: m.skillId,
@@ -450,146 +543,53 @@ export class LanderScene extends Phaser.Scene {
       dust.explode(24);
     }
     this.time.delayedCall(outcome === 'crash' ? 1000 : 700, () => {
-      void news.then((n) => this.showDebrief(outcome, speed, used, earned, n));
+      void news.then((n) => this.showEnd(flight, n, true));
     });
   }
 
   /** Bank the stars; report new badges, and a new rank or a new building, if any. */
   private async award(m: Mission, earned: number): Promise<News> {
-    if (earned === 0) return { badges: [], line: null };
+    if (earned === 0) return { badges: [], rankUp: null, opened: null, treat: false };
     const familyBefore = await familyStars();
     const award = await awardStars(this.childId, ENTRY.levels[m.id - 1].key, earned);
     this.stars = award.map;
     const badges = newBadges(award.before, award.map);
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);
-    const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
-    if (opened.length > 0) {
-      const { id } = buildingByName(opened[0])!;
-      const treat = (await getTreats())[id]?.text;
-      return { badges, line: `New in ${placeOf(id).called}: ${opened[0]}${treat ? '. A family treat is waiting!' : ''}` };
-    }
-    return { badges, line: after.index > before.index ? `New rank: ${after.name}` : null };
+    const [opened] = buildingsOpened(familyBefore, familyBefore + award.gained);
+    const id = opened ? buildingByName(opened)?.id : undefined;
+    return {
+      badges,
+      rankUp: after.index > before.index ? after.name : null,
+      opened: opened ?? null,
+      treat: Boolean(id && (await getTreats())[id]?.text),
+    };
   }
 
-  private showDebrief(outcome: Outcome, speed: number, used: number, earned: number, news: News): void {
+  /** The end card. `fresh` the first time, and not when it comes back from "Look closer". */
+  private showEnd(flight: Flight, news: News, fresh: boolean): void {
     this.phase = 'debrief';
-    this.clearOverlay();
-    const m = this.mission;
-    const x = 152;
-    this.keep(panel(this, 112, 56, 800, 656, 1));
-
-    const title =
-      outcome === 'landed' ? 'Soft landing' : outcome === 'overfuel' ? 'Down safe, but over the fuel budget' : 'Crash';
-    const color = outcome === 'landed' ? HEX.good : outcome === 'overfuel' ? HEX.fuel : HEX.bad;
-    this.keep(txt(this, W / 2, 98, title, 38, color), 71);
-    this.keep(starRow(this, W / 2, 144, earned, 15), 71);
-
-    const w = Math.round(weight(m));
-    const net = m.thrust - w;
-    this.line(
-      x,
-      188,
-      `Touchdown speed: ${speed.toFixed(1)} m/s  (safe is under ${m.safeSpeed})`,
-      24,
-      speed <= m.safeSpeed ? HEX.ink : HEX.bad,
-    );
-    const budget =
-      m.fuelLimit !== undefined ? `  (budget: ${fracText(Math.round(m.fuelLimit * 8), 8)})` : '';
-    this.line(
-      x,
-      226,
-      `Fuel used: ${pct(used)}, about ${nearestFraction(used)} of the tank${budget}`,
-      24,
-      outcome === 'overfuel' ? HEX.fuel : HEX.ink,
-    );
-    this.line(x, 264, `Weight = mass \u00d7 g = ${m.mass} \u00d7 ${m.g} = ${w} N`, 22, HEX.dim);
-    this.line(x, 298, `Net force while burning = thrust \u2212 weight = ${m.thrust} \u2212 ${w} = ${net} N up`, 22, HEX.dim);
-
-    this.drawGraph(x, 362, 400, 150);
-
-    // Paper bridge: one question to do off-screen.
-    const px = 600;
-    this.line(px, 340, 'Try it on paper', 20, HEX.fuel, true);
-    this.line(px, 358, m.paper.q, 19, HEX.ink, false, 280);
-    // The answer takes the button's place, clear of the badges below.
-    const answer = this.line(px, 452, m.paper.a, 19, HEX.good, true, 280).setVisible(false);
-    const reveal = this.keep(
-      button(this, px + 80, 470, 160, 44, 'Show answer', () => {
-        answer.setVisible(true);
-        reveal.setVisible(false);
-      }, { size: 18, fill: C.panelEdge, edge: C.sky, color: HEX.ink, radius: 12 }),
-      72,
-    );
-
-    // One line under the graph: what went wrong, or what the next star takes.
-    let note = outcome === 'crash' ? 'Too fast. Burn earlier, or for longer.' : '';
-    if (outcome === 'overfuel') note = 'One late, strong burn uses less fuel than many early ones.';
-    if (earned === 1) note = `Second star: touch down at ${GENTLE_SPEED} m/s or slower.`;
-    if (earned === 2) note = `Third star: also use no more than ${fracText(Math.round(m.par * 8), 8)} of the fuel.`;
-    if (earned === 3) note = 'Three stars. A textbook landing.';
-    if (news.line) note = news.line;
-    if (Date.now() - this.sessionStart > 15 * 60 * 1000) note = '15 minutes of flying. A good place to stop for today.';
-    const noteY = news.badges.length > 0 ? 602 : 590;
-    if (note) this.keep(txt(this, W / 2, noteY, note, 22, news.line ? HEX.good : HEX.dim, Boolean(news.line)), 71);
-
-    news.badges.forEach((badge, i) => {
-      const x = W / 2 + (i - (news.badges.length - 1) / 2) * 230 - 63;
-      const patch = this.keep(badgePatch(this, x, 561, 44, badge, true), 71).setScale(0);
-      patch.add(txt(this, 32, 0, badge.name, 20).setOrigin(0, 0.5));
-      this.tweens.add({ targets: patch, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
-    });
-    if (news.badges.length > 0) say(...badgeNews(news.badges));
-
-    const next = MISSIONS.find((k) => k.id === m.id + 1);
-    const canNext = outcome === 'landed' && next !== undefined;
-    const quiet = { fill: C.panelEdge, edge: C.sky, color: HEX.ink, size: 24 };
-    const retryX = canNext ? 300 : 400;
+    this.clearStage();
+    const m = flight.mission;
+    const next = flight.outcome === 'landed' ? MISSIONS.find((k) => k.id === m.id + 1) : undefined;
     this.keep(
-      button(this, retryX, 654, 190, 64, 'Retry', () => this.startBrief(m, true), canNext ? quiet : { size: 24 }),
-      72,
+      endCard(this, {
+        flight,
+        words: endWords(flight, news, Date.now() - this.sessionStart > 15 * 60 * 1000),
+        badges: news.badges,
+        fresh,
+        onRetry: () => this.startBrief(m, true),
+        onNext: next ? () => this.startBrief(next, false) : null,
+        onMissions: () => this.showSelect(),
+        onCloser: () => this.showCloser(flight, news),
+      }),
     );
-    if (canNext && next) {
-      this.keep(button(this, 512, 654, 210, 64, 'Next mission', () => this.startBrief(next, false), { size: 24 }), 72);
-    }
-    this.keep(button(this, canNext ? 724 : 624, 654, 190, 64, 'Missions', () => this.showSelect(), quiet), 72);
+    if (fresh && news.badges.length > 0) say(...badgeNews(news.badges));
   }
 
-  /** Speed against time, with engine-on stretches shaded. */
-  private drawGraph(x: number, y: number, w: number, h: number): void {
-    const m = this.mission;
-    const g = this.keep(this.add.graphics(), 71);
-    const tMax = Math.max(this.samples[this.samples.length - 1].t, 0.1);
-    const vMax = Math.max(...this.samples.map((p) => Math.abs(p.v)), m.safeSpeed * 2);
-    const X = (t: number) => x + 44 + (t / tMax) * (w - 44);
-    const Y = (v: number) => y + h - (Math.abs(v) / vMax) * h;
-
-    g.fillStyle(C.slot, 1).fillRect(x + 44, y, w - 44, h);
-    g.fillStyle(C.fuel, 0.28);
-    let from: number | null = null;
-    this.samples.forEach((p, i) => {
-      if (p.burning && from === null) from = p.t;
-      const last = i === this.samples.length - 1;
-      if (from !== null && (!p.burning || last)) {
-        g.fillRect(X(from), y, X(p.t) - X(from), h);
-        from = null;
-      }
-    });
-    // Safe-speed line, dashed.
-    g.lineStyle(2, C.good, 0.9);
-    for (let dx = 0; dx < w - 44; dx += 14) g.lineBetween(x + 44 + dx, Y(m.safeSpeed), x + 44 + dx + 7, Y(m.safeSpeed));
-    g.lineStyle(3, 0xffffff, 1);
-    g.beginPath();
-    this.samples.forEach((p, i) => (i === 0 ? g.moveTo(X(p.t), Y(p.v)) : g.lineTo(X(p.t), Y(p.v))));
-    g.strokePath();
-    g.lineStyle(2, C.hullDark, 1).strokeRect(x + 44, y, w - 44, h);
-
-    this.line(x, y - 18, 'Speed over time (shaded = engine on)', 18, HEX.dim);
-    this.keep(txt(this, x + 36, y + 8, `${vMax.toFixed(0)}`, 16, HEX.dim, false).setOrigin(1, 0.5), 71);
-    this.keep(txt(this, x + 36, y + h - 6, '0', 16, HEX.dim, false).setOrigin(1, 0.5), 71);
-    this.keep(txt(this, x + 14, y + h / 2, 'm/s', 16, HEX.dim, false), 71);
-    this.keep(txt(this, x + w, y + h + 16, `${tMax.toFixed(1)} s`, 16, HEX.dim, false).setOrigin(1, 0.5), 71);
-    this.keep(txt(this, x + 44, y + h + 16, '0 s', 16, HEX.dim, false).setOrigin(0, 0.5), 71);
+  private showCloser(flight: Flight, news: News): void {
+    this.clearStage();
+    this.keep(closerCard(this, flight, this.samples, () => this.showEnd(flight, news, false)));
   }
 
   private goHome(): void {

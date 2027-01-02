@@ -7,7 +7,7 @@ import { MAKE10_LEVELS, levelItems } from '../src/games/make10/levels';
 import { countLines, endLines, lineGroups, roundLines, sumLines, type LevelEnd } from '../src/games/make10/lines';
 
 const words = (lines: Line[]) => lines.map((l) => l.text).join(' ');
-const bond = (have: number, target: 5 | 10) => bondItems(target).find((i) => i.have === have) as BondItem;
+const bond = (have: number, target: number) => bondItems(target).find((i) => i.have === have) as BondItem;
 const plainEnd: LevelEnd = { stars: 1, badges: [], rankUp: null, opened: undefined, treat: false };
 
 describe('what Make 10 says', () => {
@@ -15,12 +15,19 @@ describe('what Make 10 says', () => {
     expect(words(roundLines(bond(3, 10), true))).toBe('Fill the rocket. We have 3. How many more to make 10?');
     expect(words(roundLines(bond(3, 10), false))).toBe('3. How many more to make 10?');
     expect(words(roundLines(bond(2, 5), false))).toBe('2. How many more to make 5?');
+    expect(words(roundLines(bond(4, 7), true))).toBe('Fill the rocket. We have 4. How many more to make 7?');
   });
 
   it('says the number sentence of every stack, and why a wrong one does not fit', () => {
-    expect(words(sumLines(bond(6, 10), 4))).toBe('6 and 4 make 10!');
+    expect(words(sumLines(bond(6, 10), 4))).toBe('6 and 4 make 10.');
     expect(words(sumLines(bond(6, 10), 3))).toBe('6 and 3 make 9. Not full yet.');
     expect(words(sumLines(bond(6, 10), 5))).toBe('6 and 5 make 11. Too many!');
+  });
+
+  it('says a sum in the same words whether it fills the rocket or not', () => {
+    expect(words(sumLines(bond(4, 7), 3))).toBe('4 and 3 make 7.');
+    expect(words(sumLines(bond(4, 6), 3))).toBe('4 and 3 make 7. Too many!');
+    expect(words(sumLines(bond(4, 8), 3))).toBe('4 and 3 make 7. Not full yet.');
   });
 
   it('counts the empty spaces after two misses', () => {
@@ -60,7 +67,7 @@ describe('the list of lines to record', () => {
 
   /** Everything the games can say: every round of every level, every end of one, and the sash. */
   const said: Line[] = [
-    ...MAKE10_LEVELS.flatMap(levelItems).flatMap((item) => [
+    ...Object.values(MAKE10_LEVELS).flatMap(levelItems).flatMap((item) => [
       ...roundLines(item, true),
       ...roundLines(item, false),
       ...possibleOptions(item).flatMap((n) => sumLines(item, n)),

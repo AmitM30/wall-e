@@ -10,6 +10,12 @@ export const newCode = () =>
 export const bearer = (code) => ({ Authorization: `Bearer ${code}` });
 
 /**
+ * Where the game under test looks for the sync service. 8797 is DEV_URL in src/core/sync.ts. With
+ * BDD_PORT set, two copies of the repo can run their scenarios at the same time.
+ */
+export const SYNC_PORT = Number(process.env.BDD_PORT ?? 8797);
+
+/**
  * The service limits requests by address, and a request may say where it comes from only here: in
  * production Cloudflare writes this header itself. Each scenario calls from its own, so that one
  * cannot use up another's.

@@ -7,12 +7,16 @@ Voice Memos on an iPhone gives .m4a files, and .mp3 works too. Name each file ex
 The device speaks every line without a clip, so you can stop whenever you like; the end of a group is the best place.
 To hear your clips, run `npm run dev` and play. If it was already running, start it again so that it finds new files.
 
-## 1. When a rocket arrives (21)
+## 1. When a rocket arrives (25)
 
 | Key | Say this | File name |
 | --- | --- | --- |
 | fill-rocket | Fill the rocket. | `fill-rocket.m4a` |
 | how-many-5 | How many more to make 5? | `how-many-5.m4a` |
+| how-many-6 | How many more to make 6? | `how-many-6.m4a` |
+| how-many-7 | How many more to make 7? | `how-many-7.m4a` |
+| how-many-8 | How many more to make 8? | `how-many-8.m4a` |
+| how-many-9 | How many more to make 9? | `how-many-9.m4a` |
 | how-many-10 | How many more to make 10? | `how-many-10.m4a` |
 | have-1 | We have 1. | `have-1.m4a` |
 | have-2 | We have 2. | `have-2.m4a` |
@@ -33,25 +37,49 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | number-8 | 8. | `number-8.m4a` |
 | number-9 | 9. | `number-9.m4a` |
 
-## 2. When the stack is right (13)
+## 2. When the stack is right, making 5 (4)
 
 | Key | Say this | File name |
 | --- | --- | --- |
-| make-1-4-5 | 1 and 4 make 5! | `make-1-4-5.m4a` |
-| make-2-3-5 | 2 and 3 make 5! | `make-2-3-5.m4a` |
-| make-3-2-5 | 3 and 2 make 5! | `make-3-2-5.m4a` |
-| make-4-1-5 | 4 and 1 make 5! | `make-4-1-5.m4a` |
-| make-1-9-10 | 1 and 9 make 10! | `make-1-9-10.m4a` |
-| make-2-8-10 | 2 and 8 make 10! | `make-2-8-10.m4a` |
-| make-3-7-10 | 3 and 7 make 10! | `make-3-7-10.m4a` |
-| make-4-6-10 | 4 and 6 make 10! | `make-4-6-10.m4a` |
-| make-5-5-10 | 5 and 5 make 10! | `make-5-5-10.m4a` |
-| make-6-4-10 | 6 and 4 make 10! | `make-6-4-10.m4a` |
-| make-7-3-10 | 7 and 3 make 10! | `make-7-3-10.m4a` |
-| make-8-2-10 | 8 and 2 make 10! | `make-8-2-10.m4a` |
-| make-9-1-10 | 9 and 1 make 10! | `make-9-1-10.m4a` |
+| make-1-4-5 | 1 and 4 make 5. | `make-1-4-5.m4a` |
+| make-2-3-5 | 2 and 3 make 5. | `make-2-3-5.m4a` |
+| make-3-2-5 | 3 and 2 make 5. | `make-3-2-5.m4a` |
+| make-4-1-5 | 4 and 1 make 5. | `make-4-1-5.m4a` |
 
-## 3. When a level ends (32)
+## 3. When the stack is right, making 6 to 9 (14)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| make-2-4-6 | 2 and 4 make 6. | `make-2-4-6.m4a` |
+| make-3-3-6 | 3 and 3 make 6. | `make-3-3-6.m4a` |
+| make-4-2-6 | 4 and 2 make 6. | `make-4-2-6.m4a` |
+| make-3-4-7 | 3 and 4 make 7. | `make-3-4-7.m4a` |
+| make-4-3-7 | 4 and 3 make 7. | `make-4-3-7.m4a` |
+| make-5-2-7 | 5 and 2 make 7. | `make-5-2-7.m4a` |
+| make-2-6-8 | 2 and 6 make 8. | `make-2-6-8.m4a` |
+| make-3-5-8 | 3 and 5 make 8. | `make-3-5-8.m4a` |
+| make-4-4-8 | 4 and 4 make 8. | `make-4-4-8.m4a` |
+| make-5-3-8 | 5 and 3 make 8. | `make-5-3-8.m4a` |
+| make-3-6-9 | 3 and 6 make 9. | `make-3-6-9.m4a` |
+| make-4-5-9 | 4 and 5 make 9. | `make-4-5-9.m4a` |
+| make-5-4-9 | 5 and 4 make 9. | `make-5-4-9.m4a` |
+| make-6-3-9 | 6 and 3 make 9. | `make-6-3-9.m4a` |
+
+## 4. When the stack is right, making 10 (9)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| make-1-9-10 | 1 and 9 make 10. | `make-1-9-10.m4a` |
+| make-2-8-10 | 2 and 8 make 10. | `make-2-8-10.m4a` |
+| make-3-7-10 | 3 and 7 make 10. | `make-3-7-10.m4a` |
+| make-4-6-10 | 4 and 6 make 10. | `make-4-6-10.m4a` |
+| make-5-5-10 | 5 and 5 make 10. | `make-5-5-10.m4a` |
+| make-6-4-10 | 6 and 4 make 10. | `make-6-4-10.m4a` |
+| make-7-3-10 | 7 and 3 make 10. | `make-7-3-10.m4a` |
+| make-8-2-10 | 8 and 2 make 10. | `make-8-2-10.m4a` |
+| make-9-1-10 | 9 and 1 make 10. | `make-9-1-10.m4a` |
+
+## 5. When a level ends (32)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -88,7 +116,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-garden-pod | And the Ring Station has a new garden pod! | `building-garden-pod.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
-## 4. When the stack is wrong, making 5 (12)
+## 6. When the stack is wrong (26)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -98,29 +126,18 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-1-3-4 | 1 and 3 make 4. | `make-1-3-4.m4a` |
 | make-1-5-6 | 1 and 5 make 6. | `make-1-5-6.m4a` |
 | make-2-2-4 | 2 and 2 make 4. | `make-2-2-4.m4a` |
-| make-2-4-6 | 2 and 4 make 6. | `make-2-4-6.m4a` |
 | make-3-1-4 | 3 and 1 make 4. | `make-3-1-4.m4a` |
-| make-3-3-6 | 3 and 3 make 6. | `make-3-3-6.m4a` |
-| make-4-2-6 | 4 and 2 make 6. | `make-4-2-6.m4a` |
-| make-4-3-7 | 4 and 3 make 7. | `make-4-3-7.m4a` |
-| make-4-4-8 | 4 and 4 make 8. | `make-4-4-8.m4a` |
-
-## 5. When the stack is wrong, making 10 (20)
-
-| Key | Say this | File name |
-| --- | --- | --- |
+| make-2-5-7 | 2 and 5 make 7. | `make-2-5-7.m4a` |
+| make-5-1-6 | 5 and 1 make 6. | `make-5-1-6.m4a` |
+| make-2-7-9 | 2 and 7 make 9. | `make-2-7-9.m4a` |
+| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
 | make-1-6-7 | 1 and 6 make 7. | `make-1-6-7.m4a` |
 | make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
 | make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
-| make-2-7-9 | 2 and 7 make 9. | `make-2-7-9.m4a` |
 | make-2-9-11 | 2 and 9 make 11. | `make-2-9-11.m4a` |
-| make-3-6-9 | 3 and 6 make 9. | `make-3-6-9.m4a` |
 | make-3-8-11 | 3 and 8 make 11. | `make-3-8-11.m4a` |
-| make-4-5-9 | 4 and 5 make 9. | `make-4-5-9.m4a` |
 | make-4-7-11 | 4 and 7 make 11. | `make-4-7-11.m4a` |
-| make-5-4-9 | 5 and 4 make 9. | `make-5-4-9.m4a` |
 | make-5-6-11 | 5 and 6 make 11. | `make-5-6-11.m4a` |
-| make-6-3-9 | 6 and 3 make 9. | `make-6-3-9.m4a` |
 | make-6-5-11 | 6 and 5 make 11. | `make-6-5-11.m4a` |
 | make-7-2-9 | 7 and 2 make 9. | `make-7-2-9.m4a` |
 | make-7-4-11 | 7 and 4 make 11. | `make-7-4-11.m4a` |
@@ -130,7 +147,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-9-3-12 | 9 and 3 make 12. | `make-9-3-12.m4a` |
 | make-9-4-13 | 9 and 4 make 13. | `make-9-4-13.m4a` |
 
-## 6. Lunar Lander's badges, and how to earn each badge (13)
+## 7. Lunar Lander's badges, and how to earn each badge (13)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -140,7 +157,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | badge-mars-pilot | Mars pilot. | `badge-mars-pilot.m4a` |
 | badge-heavy-lifter | Heavy lifter. | `badge-heavy-lifter.m4a` |
 | how-making-5 | Get 2 stars on Make 10, level 1. | `how-making-5.m4a` |
-| how-making-10 | Get 2 stars on Make 10, level 5. | `how-making-10.m4a` |
+| how-making-10 | Get 2 stars on Make 10, level 7. | `how-making-10.m4a` |
 | how-perfect-ten | Get 3 stars on any Make 10 level. | `how-perfect-ten.m4a` |
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |
 | how-feather-landing | Get 2 stars on any Lunar Lander mission. | `how-feather-landing.m4a` |

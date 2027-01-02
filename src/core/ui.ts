@@ -115,13 +115,22 @@ export function button(
   const c = scene.add.container(x, y, [g, t]);
   c.setSize(w, h + 6);
   c.setInteractive({ useHandCursor: true });
-  c.on('pointerdown', () => {
+  // Only a press that began here counts. A card can come up under a finger that is still
+  // holding the lander's engine, and letting go must not press what is on it.
+  let pressedBy: Phaser.Input.Pointer | null = null;
+  c.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    pressedBy = p;
     c.setScale(0.96);
     sfx.tap();
   });
-  c.on('pointerout', () => c.setScale(1));
-  c.on('pointerup', () => {
+  c.on('pointerout', (p: Phaser.Input.Pointer) => {
+    if (p === pressedBy) pressedBy = null;
     c.setScale(1);
+  });
+  c.on('pointerup', (p: Phaser.Input.Pointer) => {
+    c.setScale(1);
+    if (p !== pressedBy) return;
+    pressedBy = null;
     onClick();
   });
   return c;
@@ -169,6 +178,7 @@ export function drawStar(
   y: number,
   r: number,
   filled: boolean,
+  edge: number = C.panelEdge,
 ): void {
   const pts: Phaser.Math.Vector2[] = [];
   for (let i = 0; i < 10; i++) {
@@ -177,7 +187,7 @@ export function drawStar(
     pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * rad, y + Math.sin(a) * rad));
   }
   if (filled) g.fillStyle(C.fuelLight, 1).fillPoints(pts, true);
-  else g.lineStyle(Math.max(2, r / 6), C.panelEdge, 1).strokePoints(pts, true, true);
+  else g.lineStyle(Math.max(2, r / 6), edge, 1).strokePoints(pts, true, true);
 }
 
 /** Three stars in a row, centred on x, with `count` of them filled. */
