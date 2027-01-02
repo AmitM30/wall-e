@@ -115,13 +115,22 @@ export function button(
   const c = scene.add.container(x, y, [g, t]);
   c.setSize(w, h + 6);
   c.setInteractive({ useHandCursor: true });
-  c.on('pointerdown', () => {
+  // Only a press that began here counts. A card can come up under a finger that is still
+  // holding the lander's engine, and letting go must not press what is on it.
+  let pressedBy: Phaser.Input.Pointer | null = null;
+  c.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    pressedBy = p;
     c.setScale(0.96);
     sfx.tap();
   });
-  c.on('pointerout', () => c.setScale(1));
-  c.on('pointerup', () => {
+  c.on('pointerout', (p: Phaser.Input.Pointer) => {
+    if (p === pressedBy) pressedBy = null;
     c.setScale(1);
+  });
+  c.on('pointerup', (p: Phaser.Input.Pointer) => {
+    c.setScale(1);
+    if (p !== pressedBy) return;
+    pressedBy = null;
     onClick();
   });
   return c;

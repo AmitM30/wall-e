@@ -3,12 +3,15 @@ import type { Mission } from './physics';
 /**
  * Five missions. Each one changes exactly one thing, so the player can feel
  * what that one quantity does: start speed, fuel budget, gravity, mass.
+ * Goals, hints and paper questions keep to the words of the mission's stage:
+ * tests/landerWords.test.ts checks them.
  * tests/lander.test.ts proves each is solvable.
  */
 export const MISSIONS: Mission[] = [
   {
     id: 1,
     name: 'First landing',
+    stage: 1,
     body: 'Moon',
     g: 1.62,
     mass: 1000,
@@ -18,18 +21,15 @@ export const MISSIONS: Mission[] = [
     tank: 12,
     safeSpeed: 2,
     par: 3 / 8,
-    goal: 'Touch down slower than 2 m/s.',
-    hint: 'Thrust pushes up. Weight pulls down. Burn before it is too late.',
-    paper: {
-      q: 'Thrust is 4000 N and weight is 1620 N. What is the net force while burning?',
-      a: '4000 - 1620 = 2380 N, upward.',
-    },
+    goal: 'Land softly.',
+    hint: 'The engine slows your fall. Start it before it is too late.',
     skillId: 'forces-thrust',
     difficulty: 950,
   },
   {
     id: 2,
     name: 'Coming in hot',
+    stage: 1,
     body: 'Moon',
     g: 1.62,
     mass: 1000,
@@ -39,18 +39,15 @@ export const MISSIONS: Mission[] = [
     tank: 12,
     safeSpeed: 2,
     par: 1 / 2,
-    goal: 'You start already falling at 6 m/s. Land slower than 2 m/s.',
-    hint: 'More speed to lose means a longer burn.',
-    paper: {
-      q: 'Net force is 2380 N on a 1000 kg lander. What is the acceleration?',
-      a: '2380 / 1000 = 2.38 m/s^2, upward.',
-    },
+    goal: 'You start already falling. Land softly.',
+    hint: 'The faster you fall, the longer the engine has to burn.',
     skillId: 'forces-thrust',
     difficulty: 1050,
   },
   {
     id: 3,
     name: 'Half a tank',
+    stage: 1,
     body: 'Moon',
     g: 1.62,
     mass: 1000,
@@ -61,8 +58,8 @@ export const MISSIONS: Mission[] = [
     safeSpeed: 2,
     par: 3 / 8,
     fuelLimit: 1 / 2,
-    goal: 'Land slower than 2 m/s and use no more than 1/2 of the fuel.',
-    hint: 'One late, strong burn uses less fuel than many early ones.',
+    goal: 'Land softly, and keep 1/2 of the fuel.',
+    hint: 'One late burn uses less fuel than many early ones.',
     paper: {
       q: 'The tank holds 10 seconds of burn. You burned for 4 seconds. What fraction is left?',
       a: '6/10 = 3/5 left.',
@@ -73,6 +70,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 4,
     name: 'Mars',
+    stage: 4,
     body: 'Mars',
     g: 3.71,
     mass: 1000,
@@ -82,11 +80,11 @@ export const MISSIONS: Mission[] = [
     tank: 10,
     safeSpeed: 2,
     par: 1 / 2,
-    goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 m/s.',
-    hint: 'Same mass, bigger weight. Watch the weight arrow.',
+    goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 metres per second (2 m/s).',
+    hint: 'You speed up faster here. Start the engine sooner.',
     paper: {
-      q: 'Mass is 1000 kg and g on Mars is 3.71 m/s^2. What is the weight?',
-      a: '1000 x 3.71 = 3710 N.',
+      q: 'Mars pulls this lander with 3710 N. The Moon pulls it with 1620 N. How much harder does Mars pull?',
+      a: '3710 - 1620 = 2090 N harder.',
     },
     skillId: 'forces-thrust',
     difficulty: 1200,
@@ -94,6 +92,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 5,
     name: 'Heavy cargo',
+    stage: 5,
     body: 'Moon',
     g: 1.62,
     mass: 1600,
@@ -105,7 +104,7 @@ export const MISSIONS: Mission[] = [
     par: 5 / 8,
     fuelLimit: 3 / 4,
     goal: 'The lander is 600 kg heavier. Land slower than 2 m/s using no more than 3/4 of the fuel.',
-    hint: 'Same engine, more mass: it slows down gently. Start the burn early.',
+    hint: 'Same engine, more mass: it slows down gently. Start early.',
     paper: {
       q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration while burning?',
       a: '(4000 - 2592) / 1600 = 0.88 m/s^2, upward.',
