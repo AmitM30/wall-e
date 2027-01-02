@@ -16,8 +16,8 @@ describe('voice-lines.md and public/voice/', () => {
   });
 
   it('finds a file with a wrong name, a wrong ending, or a double', () => {
-    const clips = { goodbye: 'goodbye.mp3', 'fil-rocket': 'fil-rocket.m4a' };
-    const files = ['.DS_Store', 'fil-rocket.m4a', 'goodbye.m4a', 'goodbye.mp3', 'have-1.wav'];
-    expect(strayFiles(lineGroups(), clips, files)).toEqual(['fil-rocket.m4a', 'goodbye.m4a', 'have-1.wav']);
+    const clips = { 'too-many': 'too-many.mp3', 'fil-rocket': 'fil-rocket.m4a' };
+    const files = ['.DS_Store', 'fil-rocket.m4a', 'have-1.wav', 'too-many.m4a', 'too-many.mp3'];
+    expect(strayFiles(lineGroups(), clips, files)).toEqual(['fil-rocket.m4a', 'have-1.wav', 'too-many.m4a']);
   });
 });
