@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/avatars';
-import { CATALOG, ageDistance, fitsAge, gameById, gameStars, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
+import { CATALOG, ageDistance, gameById, gameStars, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, PLACES, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
@@ -119,11 +119,10 @@ describe('family treats', () => {
 });
 
 describe('catalogue', () => {
-  it('lists the games in learning order, and knows which fit an age', () => {
+  it('lists the games path by path and in learning order, and knows how far an age is from each', () => {
     expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'pattern-path', 'push-roll', 'lander']);
-    expect(fitsAge(gameById('push-roll'), 8)).toBe(true);
-    expect(fitsAge(gameById('make10'), 6)).toBe(true);
-    expect(fitsAge(gameById('make10'), 11)).toBe(false);
+    expect(ageDistance(gameById('push-roll'), 8)).toBe(0);
+    expect(ageDistance(gameById('make10'), 11)).toBe(4);
     expect(ageDistance(gameById('lander'), 6)).toBe(3);
   });
 

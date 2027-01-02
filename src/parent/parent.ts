@@ -1,6 +1,7 @@
 import { avatarSvg } from '../core/avatars';
 import { masteryPct } from '../core/elo';
 import { escapeHtml, whenText } from '../core/html';
+import { ideasHtml } from '../core/ideasHtml';
 import { newVersionReady } from '../core/newVersion';
 import { listProfiles } from '../core/profiles';
 import { recentAccuracy, stateLabel } from '../core/progress';
@@ -83,7 +84,8 @@ async function render(close: () => void, news = ''): Promise<void> {
   const sections: string[] = [];
   const players: Player[] = [];
   for (const p of profiles) {
-    const total = totalStars(await getStars(p.id));
+    const stars = await getStars(p.id);
+    const total = totalStars(stars);
     players.push({ ...p, stars: total });
     const mine = attempts.filter((a) => a.childId === p.id);
     const rows = SKILLS.map((skill) => {
@@ -114,7 +116,8 @@ async function render(close: () => void, news = ''): Promise<void> {
       </table>`
           : '<p>No games played yet.</p>'
       }
-      ${rows || mine.length > 0 ? weekHtml(mine, Date.now(), true) : ''}`);
+      ${rows || mine.length > 0 ? weekHtml(mine, Date.now(), true) : ''}
+      ${ideasHtml(stars)}`);
   }
 
   const treats = await getTreats();

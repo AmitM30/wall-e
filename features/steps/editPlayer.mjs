@@ -102,21 +102,6 @@ Then('nothing else that the {word} keeps has changed', async function (name) {
   assert.deepEqual(await kept(await this.device(name)), expected);
 });
 
-Then('{string} is marked "For you" on the {word}', async function (game, name) {
-  const device = await this.device(name);
-  // The answer to a sync can redraw the hub once more.
-  await device.page.waitForNetworkIdle({ idleTime: 300 });
-  await eventually(async () => {
-    await device.hub();
-    const texts = await device.texts('Hub');
-    const games = texts.filter((t) => ['Make 10', 'Pattern Path', 'Push and Roll', 'Lunar Lander'].includes(t.text)).sort((a, b) => a.x - b.x);
-    const marks = texts.filter((t) => t.text === 'For you');
-    assert.deepEqual(games.map((g) => g.text), ['Make 10', 'Pattern Path', 'Push and Roll', 'Lunar Lander']);
-    const { x } = games.find((g) => g.text === game);
-    assert.ok(marks.some((m) => Math.abs(m.x - x) < 150), `The mark should be on ${game}`);
-  });
-});
-
 Then("the family's online copy says {string} is {int}", async function (tag, age) {
   await eventually(async () => {
     const { profiles } = await (await askProgress(this.service, this.code)).json();

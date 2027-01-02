@@ -1,6 +1,5 @@
 import * as Phaser from 'phaser';
 import { drawAvatar } from '../core/avatars';
-import { CATALOG, fitsAge, gameStars, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { PLACES, familyStars, getStars, hubPlace, nextBuildingAt, placeAt, rankFor, totalStars, type StarMap } from '../core/stars';
@@ -11,14 +10,10 @@ import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/u
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
 import { drawBuilding } from './buildings';
+import { drawPaths, type Slides } from './hubPaths';
 import { openPlayerCard } from './playerCard';
 
 const GROUND_Y = 650;
-/** The games stand side by side, narrower when there are more of them. */
-const TILE_W = Math.min(312, W / CATALOG.length - 14);
-const tileX = (i: number): number => W / 2 + (i - (CATALOG.length - 1) / 2) * (TILE_W + Math.min(18, W / CATALOG.length - TILE_W));
-/** The pictures and titles are drawn for a wide tile, and shrink with a narrow one. */
-const TILE_FIT = Math.min(1, TILE_W / 262);
 
 /** The ground of each place, its craters or deck plates, and the colour of a locked building's name on it. */
 const GROUNDS: Record<string, { top: number; mark: number; dim: string }> = {
@@ -28,18 +23,23 @@ const GROUNDS: Record<string, { top: number; mark: number; dim: string }> = {
 };
 
 /**
- * Home screen: who is playing and their rank, every game with the ones for
- * this player's age marked, and the place the whole family is building.
+ * Home screen: who is playing and their rank, every game on its learning path with
+ * the next one marked, and the place the whole family is building.
  */
 export class HubScene extends Phaser.Scene {
   private visit = 0;
   /** True while the hub is being redrawn after a sync; that visit does not sync again. */
   private redrawing = false;
-  /** True while a card is open over the hub. A redraw would close it in the child's face, so it waits. */
+  /**
+   * True while a card is open over the hub. A redraw would close it in the child's face, or drop
+   * what a finger is doing, so it waits for the card to close and for every finger to lift.
+   */
   private cardOpen = false;
   private redrawDue = false;
   /** The place on show, which a redraw keeps, or null on a new visit. */
   private onShow: number | null = null;
+  /** How far each row of games has been slid, which a redraw keeps. */
+  private slides: Slides = {};
   /** True while the arrow on from a just completed place pulses. */
   private pulsing = false;
   /** Everything drawn of the place on show. */
@@ -58,10 +58,14 @@ export class HubScene extends Phaser.Scene {
     if (!this.redrawing) {
       this.onShow = null;
       this.pulsing = false;
+      this.slides = {};
     }
     starfield(this, 110, GROUND_Y);
     this.gear();
     this.input.once('pointerdown', unlockAudio);
+    const lifted = () => this.redrawDue && this.redrawSoon();
+    this.input.on('pointerup', lifted);
+    this.input.on('pointerupoutside', lifted);
     void this.build();
   }
 
@@ -76,7 +80,7 @@ export class HubScene extends Phaser.Scene {
     const stars = await getStars(profile.id);
     this.badge(profile, stars);
 
-    CATALOG.forEach((game, i) => this.tile(tileX(i), 300, game, profile, stars));
+    drawPaths(this, stars, profile.age, this.slides, () => this.cardOpen);
 
     const family = await familyStars();
     const treats = await getTreats();
@@ -96,17 +100,23 @@ export class HubScene extends Phaser.Scene {
     }
     const changed = await syncNow();
     if (!changed || visit !== this.visit || !this.scene.isActive()) return;
+    this.redrawSoon();
+  }
+
+  /** Redraws now, or once the card is closed and the last finger has lifted. */
+  private redrawSoon(): void {
+    this.redrawDue = true;
     // On the scene's own clock, so a game tapped in this very frame wins.
     this.time.delayedCall(0, () => {
       // The parent page is open on top, maybe only since this very frame: closing it redraws the
       // hub anyway. A redraw now would let its taps through to the games underneath.
-      if (!this.input.enabled) return;
-      if (this.cardOpen) this.redrawDue = true;
-      else this.redraw();
+      if (!this.redrawDue || !this.input.enabled) return;
+      if (!this.cardOpen && !this.input.manager.pointers.some((p) => p.isDown)) this.redraw();
     });
   }
 
   private redraw(): void {
+    this.redrawDue = false;
     this.redrawing = true;
     this.scene.restart();
   }
@@ -114,7 +124,7 @@ export class HubScene extends Phaser.Scene {
   private cardClosed(): void {
     hush();
     this.cardOpen = false;
-    if (this.redrawDue) this.redraw();
+    if (this.redrawDue) this.redrawSoon();
   }
 
   /** Top-left badge: character, tag, rank and the bar to the next rank. Tap for the player's card. */
@@ -145,119 +155,6 @@ export class HubScene extends Phaser.Scene {
       };
       openPlayerCard(this, profile, stars, switchPlayer, () => this.cardClosed());
     });
-  }
-
-  private tile(x: number, y: number, game: GameEntry, profile: Profile, stars: StarMap): void {
-    const w = TILE_W;
-    const h = 330;
-    const fit = fitsAge(game, profile.age);
-    const g = this.add.graphics();
-    g.fillStyle(fit ? C.freshDark : C.panelEdge, 1).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 28);
-    g.fillStyle(C.panel, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 28);
-    if (fit) g.lineStyle(4, C.fresh, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
-    const artG = this.add.graphics();
-    if (game.id === 'make10') this.drawRocketArt(artG);
-    else if (game.id === 'pattern-path') this.drawPatternArt(artG);
-    else if (game.id === 'push-roll') this.drawCartArt(artG);
-    else this.drawLanderArt(artG);
-    artG.setScale(TILE_FIT).setY(-50 * (1 - TILE_FIT));
-    const t = txt(this, 0, 92, game.title, 34);
-    t.setScale(Math.min(1, (w - 16) / t.width));
-    const earned = gameStars(game, stars);
-    const sg = this.add.graphics();
-    drawStar(sg, -52, 134, 11, true);
-    const s = txt(this, -34, 134, `${earned} / ${game.levels.length * 3}`, 22, HEX.fuel, false).setOrigin(0, 0.5);
-    const ages = txt(this, w / 2 - 24, -h / 2 + 30, `Ages ${game.minAge}-${game.maxAge}`, 18, HEX.dim, false).setOrigin(1, 0.5);
-    const parts: Phaser.GameObjects.GameObject[] = [g, artG, t, sg, s, ages];
-    if (fit) {
-      const pill = this.add.graphics();
-      pill.fillStyle(C.fresh, 1).fillRoundedRect(-w / 2 + 18, -h / 2 + 14, 104, 32, 16);
-      parts.push(pill, txt(this, -w / 2 + 70, -h / 2 + 30, 'For you', 18, HEX.dark));
-    }
-    const c = this.add.container(x, y, parts);
-    c.setSize(w, h);
-    c.setInteractive({ useHandCursor: true });
-    c.on('pointerdown', () => {
-      c.setScale(0.97);
-      unlockAudio();
-      sfx.tap();
-    });
-    c.on('pointerout', () => c.setScale(1));
-    c.on('pointerup', () => {
-      c.setScale(1);
-      this.scene.start(game.scene);
-    });
-    this.tweens.add({ targets: artG, y: artG.y - 6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  }
-
-  private drawRocketArt(g: Phaser.GameObjects.Graphics): void {
-    const y = -50;
-    g.fillStyle(C.accent, 1).fillTriangle(-34, y - 40, 0, y - 96, 34, y - 40);
-    g.fillStyle(C.accentDark, 1).fillTriangle(-34, y + 70, -62, y + 86, -34, y + 30);
-    g.fillStyle(C.accentDark, 1).fillTriangle(34, y + 70, 62, y + 86, 34, y + 30);
-    g.fillStyle(C.hull, 1).fillRoundedRect(-34, y - 40, 68, 116, 8);
-    g.fillStyle(C.slot, 1).fillRect(-24, y - 28, 48, 92);
-    // Six of ten slots filled: the game in one picture.
-    for (let i = 0; i < 10; i++) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const bx = -22 + col * 23;
-      const by = y + 46 - row * 18;
-      g.fillStyle(i < 6 ? C.fuel : C.slot, 1).fillRect(bx, by, 21, 16);
-      if (i >= 6) g.lineStyle(2, C.slotEdge, 1).strokeRect(bx + 1, by + 1, 19, 14);
-    }
-  }
-
-  private drawPatternArt(g: Phaser.GameObjects.Graphics): void {
-    // A road of two kinds of block taking turns, and one still to come down into its gap.
-    const block = (x: number, y: number, round: boolean) => {
-      g.fillStyle(round ? C.fuel : 0x2f8fd0, 1).fillRoundedRect(x, y, 44, 44, 6);
-      g.fillStyle(0xffffff, 1);
-      if (round) g.fillCircle(x + 22, y + 22, 12);
-      else g.fillTriangle(x + 22, y + 9, x + 9, y + 33, x + 35, y + 33);
-    };
-    for (const i of [0, 1, 2, 4]) block(-119 + i * 48, -30, i % 2 === 0);
-    // The hole is the fourth place: the outline and the block that comes down belong over it.
-    const hole = -119 + 3 * 48;
-    g.lineStyle(3, C.fuelLight, 1).strokeRect(hole + 2, -28, 40, 40);
-    block(hole, -100, false);
-    g.fillStyle(C.fuelLight, 1).fillTriangle(hole + 12, -50, hole + 32, -50, hole + 22, -36);
-  }
-
-  private drawCartArt(g: Phaser.GameObjects.Graphics): void {
-    // A cart rolling down to its pad.
-    g.fillStyle(C.panelEdge, 1).fillTriangle(-118, -70, -118, 12, -8, 12);
-    g.fillStyle(C.ground, 1).fillRect(-122, 12, 244, 12);
-    g.fillStyle(C.hull, 1).fillRoundedRect(56, 6, 60, 8, 4);
-    g.fillStyle(C.fuelLight, 1).fillRect(83, -62, 5, 68);
-    g.fillStyle(C.good, 1).fillTriangle(88, -62, 118, -50, 88, -38);
-    g.fillStyle(C.accent, 1).fillRoundedRect(-36, -42, 72, 34, 8);
-    g.fillStyle(C.accentDark, 1).fillRect(-36, -18, 72, 10);
-    g.fillStyle(C.hull, 1).fillCircle(2, -56, 17);
-    g.fillStyle(C.slot, 1).fillRoundedRect(-6, -63, 22, 13, 6);
-    for (const x of [-20, 20]) {
-      g.fillStyle(C.skyDeep, 1).fillCircle(x, -1, 13);
-      g.fillStyle(C.hullDark, 1).fillCircle(x, -1, 5);
-    }
-    g.fillStyle(C.freshLight, 0.8).fillRect(-92, -34, 40, 5).fillRect(-78, -18, 28, 5);
-  }
-
-  private drawLanderArt(g: Phaser.GameObjects.Graphics): void {
-    const y = -60;
-    g.lineStyle(5, C.hullDark, 1);
-    g.lineBetween(-26, y + 20, -48, y + 56);
-    g.lineBetween(26, y + 20, 48, y + 56);
-    g.lineBetween(-58, y + 56, -38, y + 56);
-    g.lineBetween(38, y + 56, 58, y + 56);
-    g.fillStyle(C.hull, 1).fillRoundedRect(-40, y - 30, 80, 54, 12);
-    g.fillStyle(0x6cc3ff, 1).fillCircle(0, y - 6, 14);
-    g.fillStyle(C.hullDark, 1).fillRect(-12, y + 24, 24, 10);
-    g.fillStyle(C.fuel, 1).fillTriangle(-10, y + 34, 10, y + 34, 0, y + 64);
-    // Thrust up, weight down.
-    g.lineStyle(5, C.thrust, 1).lineBetween(-76, y + 30, -76, y - 28);
-    g.fillStyle(C.thrust, 1).fillTriangle(-86, y - 26, -66, y - 26, -76, y - 44);
-    g.lineStyle(5, C.weight, 1).lineBetween(76, y - 28, 76, y + 30);
-    g.fillStyle(C.weight, 1).fillTriangle(66, y + 28, 86, y + 28, 76, y + 46);
   }
 
   /** The strip along the bottom: one place, and the arrows to the others the family has reached. */
@@ -317,7 +214,7 @@ export class HubScene extends Phaser.Scene {
       put(txt(this, x, GROUND_Y + 40, b.name, 20, on ? HEX.ink : colours.dim, on));
       const state = treatState(treats[b.id], b.stars, family);
       if (state === 'wrapped') this.drawGift(put(this.add.graphics()), x - 40, GROUND_Y - 110, 22);
-      if (state === 'ready') put(this.readyGift(x, GROUND_Y - 150, b.name, treats[b.id].text));
+      if (state === 'ready') put(this.readyGift(x, GROUND_Y - 134, b.name, treats[b.id].text));
       if (state === 'given') {
         const tick = put(this.add.graphics());
         tick.fillStyle(C.good, 1).fillCircle(x + 44, GROUND_Y - 96, 13);
