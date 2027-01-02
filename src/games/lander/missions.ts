@@ -80,7 +80,7 @@ export const MISSIONS: Mission[] = [
     tank: 10,
     safeSpeed: 2,
     par: 1 / 2,
-    goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 m/s.',
+    goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 metres per second (2 m/s).',
     hint: 'You speed up faster here. Start the engine sooner.',
     paper: {
       q: 'Mars pulls this lander with 3710 N. The Moon pulls it with 1620 N. How much harder does Mars pull?',

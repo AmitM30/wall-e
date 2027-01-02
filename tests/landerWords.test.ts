@@ -193,6 +193,16 @@ describe('"Look closer"', () => {
     expect(look(4).graph).toMatchObject({ top: '10 m/s', bottom: '0', start: '0 s', end: '7.3 s' });
   });
 
+  it('never calls a broken limit or a missed target exactly met', () => {
+    // One step of the engine too many, which is the least there can be.
+    for (const [id, part] of [[3, '1/2'], [3, '3/8'], [4, '1/2'], [5, '3/4']] as const) {
+      const [n, d] = part.split('/').map(Number);
+      const { tank } = MISSIONS[id - 1];
+      expect(look(id, n / d + 1 / (120 * tank)).fuel).toBe(`You used a little more than ${part} of the fuel.`);
+      expect(look(id, n / d).fuel).toBe(`You used ${part} of the fuel.`);
+    }
+  });
+
   it('gives the fuel used as a fraction, and says which side it was rounded from', () => {
     const fuel = [0, 0.01, 0.375, 0.4, 0.52, 0.49, 0.97, 1].map((used) => look(1, used).fuel);
     expect(fuel).toEqual([

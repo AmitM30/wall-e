@@ -172,6 +172,7 @@ function partOf(used: number): string {
   const near = nearestFraction(used);
   if (near === '0') return used > 0 ? 'very little' : 'none';
   if (near === '1') return used < 1 ? 'almost all' : 'all';
-  if (Math.abs(off) < 0.005) return near;
+  // As exact as the rules for stars and limits, so that this never disagrees with the end card.
+  if (Math.abs(off) < 1e-9) return near;
   return `a little ${off > 0 ? 'more' : 'less'} than ${near}`;
 }

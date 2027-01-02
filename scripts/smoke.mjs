@@ -179,8 +179,8 @@ try {
   // Two fingers that lift from the tick together: its pointerup fires twice in one frame.
   await page.evaluate(`(() => {
     const tick = ${scene('Make10')}.children.list.find((o) => o.list?.[1]?.text === '\\u2713');
-    tick.emit('pointerup');
-    tick.emit('pointerup');
+    const fingers = [{ id: 1 }, { id: 2 }];
+    for (const event of ['pointerdown', 'pointerup']) fingers.forEach((finger) => tick.emit(event, finger));
   })()`);
   await waitFor(`${scene('Make10')}.children.getByName('stop-2') !== null`, 'the tick goes to the level path');
   await sleep(900);
@@ -275,8 +275,14 @@ try {
     }, 4);
   })()`);
   await pilot();
+  // A finger that goes on holding the engine, right where "Next mission" will come up.
+  await page.mouse.move(512, 609);
+  await page.mouse.down();
   await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'flight ends in a debrief', 30000);
   await sleep(1300);
+  await page.mouse.up();
+  await sleep(200);
+  check((await page.evaluate(`${scene('Lander')}.phase`)) === 'debrief', 'a finger that lifts from the engine presses nothing on the card');
   await page.screenshot({ path: `${SHOTS}/13-lander-debrief.png` });
   const landerStars = await starsOf('Orbit');
   check(landerStars >= 1, `a soft landing earns stars (${landerStars})`);
