@@ -9,7 +9,7 @@ import { sfx, unlockAudio } from '../../core/sfx';
 import { getStars } from '../../core/stars';
 import { starsScreen } from '../../core/starsScreen';
 import { syncNow } from '../../core/sync';
-import { C, HEX, W, drawStar, homeButton, txt } from '../../core/ui';
+import { C, HEX, W, drawStar, fingerAt, homeButton, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import {
   CART_SCALE,
@@ -238,11 +238,12 @@ export class PushRollScene extends Phaser.Scene {
 
   private onDown(p: Phaser.Input.Pointer): void {
     unlockAudio();
+    const { x, y } = fingerAt(p);
     // Also while the cart rolls back: the press is kept for when it is there.
-    if ((this.phase !== 'ready' && this.phase !== 'stopped') || p.x > GRIP.right || p.y < GRIP.top) return;
+    if ((this.phase !== 'ready' && this.phase !== 'stopped') || x > GRIP.right || y < GRIP.top) return;
     // A finger that is pulling keeps the cart. One that only rests, such as a thumb on the edge, gives way.
     if (this.grab?.moved) return;
-    this.grab = { pointerId: p.id, x: p.x, y: p.y, toX: p.x, toY: p.y, moved: false };
+    this.grab = { pointerId: p.id, x, y, toX: x, toY: y, moved: false };
     if (this.phase === 'ready') this.takeHold();
   }
 
@@ -256,9 +257,10 @@ export class PushRollScene extends Phaser.Scene {
   private onMove(p: Phaser.Input.Pointer): void {
     const grab = this.grab;
     if (!grab || p.id !== grab.pointerId) return;
-    grab.toX = p.x;
-    grab.toY = p.y;
-    grab.moved ||= this.along(p.x, p.y) - this.along(grab.x, grab.y) > SLACK;
+    const { x, y } = fingerAt(p);
+    grab.toX = x;
+    grab.toY = y;
+    grab.moved ||= this.along(x, y) - this.along(grab.x, grab.y) > SLACK;
     if (this.phase === 'ready') this.pull();
   }
 

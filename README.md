@@ -136,7 +136,7 @@ npm install
 npm run dev        # local dev server
 npm test           # unit tests, plus the sync service's BDD scenarios
 npm run build      # typecheck + production build into dist/
-npm run smoke      # plays each game in headless Chrome (build first)
+npm run smoke      # plays each game in headless Chrome (build first; SMOKE_SCALE=2 for a sharp screen)
 npm run bdd        # every BDD scenario in features/, including several devices in Chrome
 npm run voice:list # writes voice-lines.md, the lines a parent can record, and says how many are done
 npm run worker:dev # the sync service on this machine, with its own local database
@@ -172,6 +172,8 @@ src/
     newVersion.ts         knows when a newer version is ready
     sfx.ts                synthesised sound effects, and the one audio context
     voice.ts              says lines: a parent's recording of each, or the device's speech
+    density.ts            how many canvas pixels to one design pixel (pure)
+    sharp.ts              sets every scene's camera for that
     ui.ts                 colours, text, buttons, badge patches
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built):
                           hubPaths.ts draws its rows, wrappedTile.ts a wrapped game and gameArt.ts each game's picture. Also the building
@@ -203,6 +205,11 @@ A new game is a folder under `src/games/`, a scene registered in `main.ts`, and 
 `order` on it, and its picture in `scenes/gameArt.ts` (a star stands in until there is one). The
 hub, the week table and the next step follow by themselves. Each of its levels also goes into an
 idea in `core/ideas.ts`, or into the list of those left out: a test checks it.
+
+The canvas has as many pixels as the screen (`DENSITY` to one design pixel), and a scene is still
+laid out in 1024 by 768: every scene's main camera is set up for it. A new game reads a finger with
+`fingerAt(p)`, not `p.x` and `p.y` (`drag` events are already right), writes with `txt()`, and draws
+a texture of its own as `BootScene` does, `DENSITY` times as large.
 
 ## Working on it
 

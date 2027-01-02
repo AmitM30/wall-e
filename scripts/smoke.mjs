@@ -1,7 +1,8 @@
 // End-to-end smoke test: plays one round of each game in headless Chrome.
 // Usage: npm run build && npm run smoke
 // Set CHROME to your Chrome binary if it is not found automatically.
-// Set SMOKE_PORT to run it in two folders at the same time.
+// Set SMOKE_PORT to run it in two folders at the same time, and SMOKE_PART to run one part of it (PARTS, below).
+// Set SMOKE_SCALE=2 to run it on a sharp screen, two pixels to one.
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -10,6 +11,7 @@ import puppeteer from 'puppeteer-core';
 const PORT = Number(process.env.SMOKE_PORT ?? 4179);
 const URL = `http://localhost:${PORT}/`;
 const SHOTS = 'scripts/shots';
+const SCALE = Number(process.env.SMOKE_SCALE ?? 1);
 const chrome =
   process.env.CHROME ??
   [
@@ -27,6 +29,33 @@ if (await fetch(URL).catch(() => null)) throw new Error(`Something else answers 
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let browser;
 const errors = [];
+
+/**
+ * Without the room the page leaves at its top, so that a place in the game is the same place on
+ * the page. statusBar() checks that room, with the page's own rule.
+ */
+const pageAtTop = (page) => {
+  steadyClicks(page);
+  return page.evaluateOnNewDocument(() =>
+    addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.setProperty('--below-status-bar', '0px');
+      dispatchEvent(new Event('resize'));
+    }),
+  );
+};
+
+/**
+ * On a sharp screen a click sent right after a screenshot can land at half its place, while the
+ * browser still has the page scaled for the picture. Two frames later it lands where it should.
+ */
+function steadyClicks(page) {
+  const take = page.screenshot.bind(page);
+  page.screenshot = async (options) => {
+    const shot = await take(options);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    return shot;
+  };
+}
 
 function check(cond, label) {
   if (!cond) throw new Error(`FAILED: ${label}`);
@@ -59,10 +88,77 @@ async function marked(page) {
     .join(', ');
 }
 
+/** A sharp picture, and nothing under the status bar: the page as it is, with a made-up one of 32 px. */
+async function statusBar() {
+  const BAR = 32;
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  steadyClicks(page);
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Pip');
+  await page.click('button.age:nth-child(5)');
+  await page.click('#create');
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Hub')`);
+  await sleep(900);
+  const sizes = await page.evaluate(() => {
+    const canvas = window.__wallE.game.canvas;
+    const { width, height } = canvas.getBoundingClientRect();
+    return { has: [canvas.width, canvas.height], covers: [width * devicePixelRatio, height * devicePixelRatio] };
+  });
+  check(sizes.has.every((n, i) => n >= sizes.covers[i] - 1), `the canvas has as many pixels as it covers: ${JSON.stringify(sizes)}`);
+
+  const bar = () => page.evaluate((px) => document.documentElement.style.setProperty('--safe-top', px), `${BAR}px`);
+  await bar();
+  await sleep(900);
+  /** Where a place in the game is on the page. */
+  const onPage = (x, y) =>
+    page.evaluate(
+      (x, y) => {
+        const r = window.__wallE.game.canvas.getBoundingClientRect();
+        return [r.left + (x * r.width) / 1024, r.top + (y * r.height) / 768];
+      },
+      x,
+      y,
+    );
+  // The top edges of the badge, the menu and the home button, in the game.
+  check((await onPage(16, 16))[1] >= BAR, 'with a status bar, the badge is below it');
+  check((await onPage(980, 16))[1] >= BAR, 'and so is the menu');
+  await page.screenshot({ path: `${SHOTS}/34-hub-status-bar.png` });
+  await page.mouse.click(...(await onPage(160, 60)));
+  await sleep(600);
+  await page.mouse.click(...(await onPage(344, 296)));
+  await sleep(400);
+  check((await hubTexts(page)).some((t) => t.text.startsWith('Making 10. Get')), 'a finger still lands where the picture is');
+  await page.mouse.click(...(await onPage(40, 400)));
+  await sleep(500);
+  const tile = (await hubTexts(page)).find((t) => t.text === 'Make 10');
+  await page.mouse.click(...(await onPage(tile.x + 20, tile.y)));
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Make10')`);
+  await sleep(600);
+  check((await onPage(48, 16))[1] >= BAR, 'in a game, the home button is below it');
+  await page.mouse.click(...(await onPage(48, 48)));
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Hub')`);
+  await sleep(900);
+
+  await page.mouse.click(...(await onPage(980, 44)));
+  await page.waitForSelector('#gate');
+  const top = () => page.$eval('#parent h1, #parent h2', (e) => e.getBoundingClientRect().top);
+  check((await top()) >= BAR, 'the parent page begins below it');
+  await page.goto(`${URL}progress.html`, { waitUntil: 'load' });
+  await page.waitForSelector('#code', { visible: true });
+  await bar();
+  check((await top()) >= BAR, 'and so does the progress page');
+  await device.close();
+}
+
 /** The learning paths, on a device of their own: a new child, one halfway and one with every star. */
 async function learningPaths() {
   const device = await browser.createBrowserContext();
   const page = await device.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(URL, { waitUntil: 'load' });
@@ -117,6 +213,7 @@ async function learningPaths() {
 async function newGameTomorrow() {
   const device = await browser.createBrowserContext();
   const page = await device.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   // The voice is written down, and the clock can be moved on by days.
@@ -219,6 +316,7 @@ async function newGameTomorrow() {
 async function pushAndRoll() {
   const device = await browser.createBrowserContext();
   const page = await device.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const S = `window.__wallE.game.scene.getScene('PushRoll')`;
@@ -378,16 +476,10 @@ async function pushAndRoll() {
   await device.close();
 }
 
-try {
-  // However long the server takes to start, which is longer on a busy machine.
-  for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
-  browser = await puppeteer.launch({
-    executablePath: chrome,
-    headless: true,
-    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server', '--window-size=1024,768'],
-    defaultViewport: { width: 1024, height: 768 },
-  });
+/** From the first launch to the progress page: Make 10, the lander, the card, the parent page. */
+async function familyDay() {
   const page = await browser.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   // On localhost the sync service is http://localhost:8797. No Worker runs here, and none should be needed.
@@ -828,8 +920,7 @@ try {
   const targets = () => page.evaluate(`${scene('Lander')}.targets`);
   check((await targets()).tank === 'none', 'a first flight has no star on the fuel tank');
   await page.mouse.up();
-  await sleep(100);
-  check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
+  await waitFor(`!${scene('Lander')}.s.burning`, 'letting go stops the engine', 2000);
 
   // Fly the rest with a "brake late" pilot in place of the flag the input sets. The lander asks it at
   // every step of the flight, so it brakes in time however few frames a busy machine draws.
@@ -1063,11 +1154,12 @@ try {
     check(card.includes('Moon | Mars | Earth') && card.includes(`${world} pulls`) && !/\bN\b|m\/s|push|force|weight|mass/.test(card), `its card is the three worlds and one line: ${card}`);
     await tapButton('Launch');
     await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    // From the start: on a slow machine the look at the screen takes longer than the fall may last.
+    await pilot();
     await sleep(900);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-flight-${world}.png` });
     const flight = await landerText();
     check(flight.includes('| pull') && !/\d m\/s|\d N|push|thrust/.test(flight), `in flight there is the pull and no number: ${flight}`);
-    await pilot();
     await waitFor(`${scene('Lander')}.s.burning && ${scene('Lander')}.s.h < 10`, 'its engine fires near the ground', 30000);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-landing-${world}.png` });
     await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 30000);
@@ -1101,7 +1193,8 @@ try {
       await page.screenshot({ path: `${SHOTS}/lander-${n}-braking.png` });
       await waitFor(`-${scene('Lander')}.s.v < 1.2`, 'a longer push than pull slows the fall', 30000);
     }
-    await page.mouse.move(104, leverY(match * 1.03), { steps: 6 });
+    // In one go: on the way down a slow machine would push too long, and the lander would hang.
+    await page.mouse.move(104, leverY(match * 1.03));
     await waitFor(`${scene('Lander')}.matched && ${scene('Lander')}.s.level === ${match}`, 'close to the pull, the push clicks into place');
     await sleep(500);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-matched.png` });
@@ -1310,6 +1403,22 @@ try {
   });
   const cometStars = await starsOf('Comet');
   const seen = async () => (await shownIn('Hub')).texts;
+  /** Waits until the hub shows a text that fits, or no longer does. */
+  const hubShows = async (fits, wanted = true) => {
+    for (let n = 0; n < 60; n++) {
+      if ((await seen()).some(fits) === wanted) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  /** Does what starts the hub anew, and waits until the new one is drawn: a sharp screen can take its time. */
+  const freshHub = async (start) => {
+    await page.evaluate(() => void (window.hubBefore = window.__wallE.game.scene.getScene('Hub').children.list[0]));
+    await start();
+    await page.waitForFunction(() => window.__wallE.game.scene.isActive('Hub') && window.__wallE.game.scene.getScene('Hub').children.list[0] !== window.hubBefore);
+    await hubShows((t) => t.startsWith('Family stars: '));
+    await sleep(700);
+  };
   await page.evaluate(() => window.__wallE.store.set('treats', {}));
   const arrowNamed = (name) =>
     page.evaluate((wanted) => {
@@ -1318,10 +1427,7 @@ try {
       const found = all(hub.children.list).find((o) => o.name === wanted);
       return found && { gift: Boolean(found.getByName('arrow-gift')), pulses: hub.tweens.getTweensOf(found).length > 0 };
     }, name);
-  const reopen = async () => {
-    await page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart());
-    await sleep(1500);
-  };
+  const reopen = () => freshHub(() => page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart()));
   for (const [family, place, name] of [
     [30, 'Moon Base', '24-moon-base-half'],
     [51, 'Moon Base', '24b-moon-base-nearly'],
@@ -1330,8 +1436,7 @@ try {
     [202, 'Ring Station', '26-ring-station-half'],
     [242, 'Ring Station', '26b-ring-station-complete'],
   ]) {
-    await keep('Orbit', family - cometStars);
-    await sleep(1500);
+    await freshHub(() => keep('Orbit', family - cometStars));
     // A place completed on the way here is shown once before the one being built.
     if (family === 106 || family === 202) await reopen();
     check((await seen()).includes(place), `${family} family stars show ${place}`);
@@ -1345,24 +1450,27 @@ try {
   await page.evaluate(() => window.__wallE.store.set('treats', {}));
   await reopen();
   await page.mouse.click(40, 606);
-  await sleep(1200);
-  check((await seen()).includes('Mars Camp') && !(await seen()).includes('Ring Station'), 'the arrow leads back to Mars Camp');
+  check((await hubShows((t) => t === 'Mars Camp')) && (await hubShows((t) => t === 'Ring Station', false)), 'the arrow leads back to Mars Camp');
+  await sleep(700);
   await page.screenshot({ path: `${SHOTS}/25b-mars-camp-complete.png` });
   await page.mouse.click(40, 606);
-  await sleep(1200);
-  check((await seen()).includes('Moon Base'), 'and again to the Moon Base');
+  check(await hubShows((t) => t === 'Moon Base'), 'and again to the Moon Base');
+  await sleep(700);
   await page.screenshot({ path: `${SHOTS}/24c-moon-base-complete.png` });
   check((await seen()).some((t) => t.endsWith('Universe Legend')), 'the badge shows the top rank');
-  await keep('Orbit', 68);
-  await sleep(1500);
+  await freshHub(() => keep('Orbit', 68));
   check((await seen()).some((t) => t.endsWith('Cosmic Commander')), 'and the longest rank name');
+  const card = async (open) => {
+    await hubShows((t) => t === 'Switch player', open);
+    await sleep(400);
+  };
   await page.mouse.click(160, 60);
-  await sleep(600);
+  await card(true);
   await page.screenshot({ path: `${SHOTS}/27-card-longest-rank.png` });
   await page.mouse.click(40, 400);
-  await sleep(400);
+  await card(false);
   await page.mouse.click(160, 60);
-  await sleep(600);
+  await card(true);
   await page.mouse.click(726, 148);
   await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Who is playing?" with a long rank name');
   await sleep(700);
@@ -1378,13 +1486,14 @@ try {
   await page.click('#back');
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   // As it was before.
-  await page.evaluate(async (was) => {
-    const st = window.__wallE.store;
-    const all = await st.get('profiles', []);
-    for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
-    window.__wallE.game.scene.start('Hub');
-  }, orbitStars);
-  await sleep(900);
+  await freshHub(() =>
+    page.evaluate(async (was) => {
+      const st = window.__wallE.store;
+      const all = await st.get('profiles', []);
+      for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
+      window.__wallE.game.scene.start('Hub');
+    }, orbitStars),
+  );
 
   // ---- A second "Comet", as if made on another device: a parent joins the two
   await page.evaluate(async () => {
@@ -1415,7 +1524,7 @@ try {
   await page.click('#back');
 
   // ---- Progress page, as a parent would open it on a phone
-  await page.setViewport({ width: 390, height: 844 });
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: SCALE });
   await page.goto(`${URL}progress.html`, { waitUntil: 'load' });
   await page.waitForSelector('#code', { visible: true });
   check(true, 'the progress page asks for the family code');
@@ -1430,7 +1539,8 @@ try {
   // ---- The week by game on a phone, from made-up answers: the service of today, then one from before it sent games
   const showFamily = async (withGame) => {
     const phone = await browser.newPage();
-    await phone.setViewport({ width: 390, height: 844 });
+    await pageAtTop(phone);
+    await phone.setViewport({ width: 390, height: 844, deviceScaleFactor: SCALE });
     phone.on('pageerror', (e) => errors.push(String(e)));
     await phone.evaluateOnNewDocument((games) => {
       const ts = Date.now() - 1000;
@@ -1470,10 +1580,23 @@ try {
   check(await old.$('.week'), 'and the minutes each day are still there');
   await old.evaluate(() => localStorage.clear());
   await old.close();
+}
 
-  await learningPaths();
-  await newGameTomorrow();
-  await pushAndRoll();
+/** What SMOKE_PART can be. Every part starts with an empty browser, so they can run side by side. */
+const PARTS = { family: [familyDay], games: [statusBar, learningPaths, newGameTomorrow, pushAndRoll] };
+
+try {
+  // However long the server takes to start, which is longer on a busy machine.
+  for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
+  browser = await puppeteer.launch({
+    executablePath: chrome,
+    headless: true,
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server', '--window-size=1024,768', '--screen-info={1024x768}'],
+    defaultViewport: { width: 1024, height: 768, deviceScaleFactor: SCALE },
+  });
+  const only = process.env.SMOKE_PART;
+  if (only && !PARTS[only]) throw new Error(`SMOKE_PART is one of ${Object.keys(PARTS).join(', ')}`);
+  for (const play of only ? PARTS[only] : Object.values(PARTS).flat()) await play();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');
