@@ -141,6 +141,58 @@ describe('with recordings', () => {
   });
 });
 
+describe('telling when it has finished', () => {
+  /** Whether what `say` returned has settled. */
+  const watch = (said: Promise<void>) => {
+    const state = { done: false };
+    void said.then(() => (state.done = true));
+    return state;
+  };
+
+  it('settles after the last line, spoken or played, and not before', async () => {
+    const said = watch(voice.say(line('a'), line('clip-1'), line('b')));
+    await settle();
+    await next();
+    await next();
+    expect(heard).toEqual(['a.', '[clip-1.mp3]', 'b.']);
+    expect(said.done).toBe(false);
+    await next();
+    expect(said.done).toBe(true);
+  });
+
+  it.each(['a', 'clip-1', 'slow'])('settles when hushed during %s, though nothing says it ended', async (key) => {
+    const said = watch(voice.say(line(key)));
+    await settle();
+    expect(said.done).toBe(false);
+    voice.hush();
+    await settle();
+    expect(said.done).toBe(true);
+  });
+
+  it('settles when other lines take its place, which are waited for on their own', async () => {
+    const first = watch(voice.say(line('a')));
+    const second = watch(voice.say(line('b')));
+    await settle();
+    expect([first.done, second.done]).toEqual([true, false]);
+    await next();
+    expect(second.done).toBe(true);
+  });
+
+  it('settles at once with the voice off', async () => {
+    settings.voice = false;
+    const said = watch(voice.say(line('a')));
+    await settle();
+    expect(said.done).toBe(true);
+  });
+
+  it('settles, and does not reject, when the device cannot speak', async () => {
+    vi.spyOn(speechSynthesis, 'speak').mockImplementationOnce(() => {
+      throw new Error('no voice');
+    });
+    await expect(voice.say(line('a'))).resolves.toBeUndefined();
+  });
+});
+
 describe('falling silent', () => {
   it('hush stops the device, and the lines after it', async () => {
     const cancel = vi.spyOn(speechSynthesis, 'cancel');
