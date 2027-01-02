@@ -86,6 +86,11 @@ let again = false;
  */
 export const syncNow = async (): Promise<boolean> => (await sync()).changed;
 
+/** Waits for a sync that is on its way. With none, as most of the time, there is nothing to wait for. */
+export async function syncSettled(): Promise<void> {
+  await running;
+}
+
 function sync(): Promise<Outcome> {
   if (running) {
     again = true;

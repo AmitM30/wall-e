@@ -46,14 +46,29 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
 }
 
-/** Says these lines one after another, in place of whatever was being said. */
-export function say(...lines: Line[]): void {
+/** Settles what the last `say` returned. */
+let settle: (() => void) | null = null;
+
+/**
+ * Says these lines one after another, in place of whatever was being said. What it returns
+ * settles when the last line has been spoken, or when this is hushed or replaced, and at once
+ * with the voice off. It never rejects. Safari can lose the end of a line, so nobody may
+ * wait for this without a time limit of their own.
+ */
+export function say(...lines: Line[]): Promise<void> {
   hush();
-  if (settings.voice) void tell(stretches(lines), turn);
+  if (!settings.voice) return Promise.resolve();
+  return new Promise((done) => {
+    settle = done;
+    const over = () => done();
+    void tell(stretches(lines), turn).then(over, over);
+  });
 }
 
 export function hush(): void {
   turn += 1;
+  settle?.();
+  settle = null;
   playing?.stop();
   playing = null;
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();

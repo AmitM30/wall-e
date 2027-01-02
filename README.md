@@ -11,12 +11,17 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
-| Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child; no password, no email |
+| Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
 | Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 5 for "Making 10". Worked out from the stars, never stored or sent |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
+
+In Make 10 a wrong stack bounces back. After a second miss the empty spaces are counted
+aloud, and then the right stack glows until the child drops a stack in the rocket; it hides while a stack is
+in hand. A launch after a
+miss never counts as right first time.
 
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
 Nothing starts by itself, and the home button is there.
@@ -58,6 +63,7 @@ src/
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks and Moon Base thresholds
+    glow.ts               the light on the right answer after a second miss
     badges.ts             the badges, their pictures, and which stars earn them
     treats.ts             family treats tied to Moon Base buildings
     store.ts              IndexedDB (Dexie), local-first, with export
@@ -74,7 +80,7 @@ src/
   games/
     make10/               one folder per game; lines.ts holds all that Make 10 says
     lander/
-  parent/                 parent page (progress, family code, joining players, backup, switches) and the new-player form
+  parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
   progress/               the progress page (progress.html), for a parent's phone
 worker/                   the sync service: Cloudflare Worker and its D1 migrations
 features/                 BDD scenarios and their steps
@@ -115,6 +121,8 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 - A child with a player on two devices shows twice after linking. A parent can join
   the two on the parent page, with or without a code. The newer player always goes
   into the older one, and stays as a hidden pointer so that every device follows.
+- A player edited on one device keeps the change there. Another linked device does not
+  take it over yet: it keeps its own copy of the tag, age and character, and sends that.
 - A parent can delete the online copy. Nothing is left but a mark that the code was
   deleted, so that no device can bring it back; each device keeps its own progress
   and is unlinked at its next sync. Cloudflare keeps point-in-time backups of the

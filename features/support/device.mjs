@@ -222,11 +222,14 @@ export class Device {
     const { page } = this;
     await page.waitForSelector('#tag');
     await page.type('#tag', tag);
-    const shownAge = await page.$eval('#age', (e) => Number(e.textContent));
-    for (let a = shownAge; a < age; a++) await page.click('#plus');
-    for (let a = shownAge; a > age; a--) await page.click('#minus');
+    await this.pickAge(age);
     await page.click('#create');
     assert.equal((await this.hub()).tag, tag);
+  }
+
+  /** On the form for a new player or an edit: one tap on an age. */
+  pickAge(age) {
+    return this.page.click(`button.age:nth-child(${age - 3})`);
   }
 
   /** From the hub: back to "Who is playing?" and on to the form. */
@@ -271,6 +274,20 @@ export class Device {
     await this.page.type('#gate', String(a * b));
     await this.page.click('#go');
     await this.page.waitForSelector('#family-msg');
+  }
+
+  /** On the parent page: opens a player's form, changes what is given there, and taps "Save". */
+  async editPlayer(tag, { tag: newTag, age, character }) {
+    const { page } = this;
+    await page.click(`button.edit[aria-label="Edit ${tag}"]`);
+    await page.waitForSelector('#tag');
+    if (newTag) {
+      await page.$eval('#tag', (input) => input.select());
+      await page.type('#tag', newTag);
+    }
+    if (age) await this.pickAge(age);
+    if (character) await page.click(`.swatch[aria-label="${character}"]`);
+    await page.click('#create');
   }
 
   /** On the parent page: makes a family code and returns it as the parent sees it. */
