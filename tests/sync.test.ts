@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeFamily } from '../src/core/merge';
-import { addProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
+import { addProfile, editProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
 import { awardStars, getStars } from '../src/core/stars';
 import { FAMILY_CODE, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
 import {
@@ -12,6 +12,7 @@ import {
   makeFamilyCode,
   randomCode,
   syncNow,
+  syncSettled,
 } from '../src/core/sync';
 import { getTreats, setTreat } from '../src/core/treats';
 import {
@@ -279,6 +280,7 @@ describe('sync', () => {
 
   it.each([
     ['a server fault', () => reply({ error: 'x' }, 500)],
+    ['too many requests', () => reply({ error: 'x' }, 429)],
     ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['an answer that is not JSON', () => new Response('<html>', { status: 200 })],
   ])('keeps attempts for next time after %s, and does not throw', async (_name, answer) => {
@@ -308,6 +310,21 @@ describe('sync', () => {
     expect(await unsynced()).toBe(200);
   });
 
+  it('sends what a 429 held back with a later sync, and keeps the stars', async () => {
+    const calls = fakeService((call, n) => (n === 2 ? reply({ error: 'x' }, 429) : echo(call)));
+    await store.set('profiles', [comet]);
+    await awardStars('p1', 'make10:1', 3);
+    await store.set(FAMILY_CODE, CODE);
+    for (let n = 0; n < 700; n++) await store.addAttempt(attempt(n));
+    await syncNow();
+    expect(await unsynced()).toBe(200);
+    expect(await getStars('p1')).toEqual({ 'make10:1': 3 });
+    expect(await familyCode()).toBe(CODE);
+    await syncNow();
+    expect(calls.at(-1)!.body.attempts).toHaveLength(200);
+    expect(await unsynced()).toBe(0);
+  });
+
   it('drops the answer if everything was erased while it was on its way', async () => {
     fakeService(async () => {
       await store.resetAll();
@@ -330,6 +347,27 @@ describe('sync', () => {
     });
     await syncNow();
     expect(await getStars('p1')).toEqual({ 'make10:1': 3, 'make10:2': 2 });
+  });
+
+  it('lets an edit wait for the answer on its way, which would undo it, and then sends it', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const calls = fakeService(async (call, n) => {
+      if (n === 1) await gate;
+      return echo(call);
+    });
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    void syncNow();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const edit = syncSettled().then(() => editProfile('p1', 'Comet', 10, 2));
+    release();
+    await edit;
+    await syncNow();
+    expect(calls.map((c) => c.body.profiles[0].age)).toEqual([5, 10]);
+    expect(await listProfiles()).toEqual([{ ...comet, age: 10 }]);
+    // Nothing is on its way now, so nothing holds the next one up.
+    await syncSettled();
   });
 
   it('runs one at a time, and once more for calls made during a run', async () => {
@@ -411,6 +449,12 @@ describe('making a family code', () => {
     expect(randomCode()).toBe('A9A9BCDE');
   });
 
+  it('shows no code if the service says there were too many requests', async () => {
+    fakeService(() => reply({ error: 'x' }, 429));
+    expect(await makeFamilyCode()).toBe('unreachable');
+    expect(await familyCode()).toBeNull();
+  });
+
   it('links the device once the service has the family, and sends everything', async () => {
     const calls = fakeService(echo);
     await store.set('profiles', [comet]);
@@ -462,6 +506,12 @@ describe('joining a family', () => {
 
   it('says so when the service cannot be reached', async () => {
     fakeService(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect(await joinFamily(CODE)).toBe('unreachable');
+    expect(await familyCode()).toBeNull();
+  });
+
+  it('says it could not get through when there were too many requests', async () => {
+    fakeService(() => reply({ error: 'x' }, 429));
     expect(await joinFamily(CODE)).toBe('unreachable');
     expect(await familyCode()).toBeNull();
   });
@@ -551,6 +601,7 @@ describe('a family whose online copy was deleted', () => {
   it.each([
     ['the service cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['the service has a fault', () => reply({}, 500)],
+    ['there were too many requests', () => reply({}, 429)],
   ])('is not deleted when %s', async (_name, answer) => {
     const calls = fakeService(answer);
     expect(await deleteOnlineCopy()).toBe('unreachable');
@@ -563,6 +614,12 @@ describe('a family whose online copy was deleted', () => {
     vi.stubGlobal('navigator', { onLine: false });
     expect(await deleteOnlineCopy()).toBe('unreachable');
     expect(calls).toHaveLength(0);
+  });
+
+  it('says nothing was deleted when the delete itself is one request too many', async () => {
+    fakeService((call) => (call.method === 'DELETE' ? reply({}, 429) : echo(call)));
+    expect(await deleteOnlineCopy()).toBe('unreachable');
+    expect(await familyCode()).toBe(CODE);
   });
 
   it('stays linked when no answer to the delete comes back, and finds out at the next try', async () => {

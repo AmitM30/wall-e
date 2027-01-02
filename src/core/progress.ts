@@ -6,8 +6,8 @@ import { store, type SkillState } from './store';
 const DAY = 24 * 60 * 60 * 1000;
 /** Spaced review after mastery: 1, 3, 7, 14, 30 days. */
 export const REVIEW_DAYS = [1, 3, 7, 14, 30];
-/** Mastery needs at least this many recent first tries, and 80% of them right. */
-export const MIN_RECENT = 8;
+/** Mastery needs at least this many recent first tries, which is one level of Make 10, and 80% of them right. */
+export const MIN_RECENT = 6;
 export const MASTERY_ACCURACY = 0.8;
 
 export function newSkillState(childId: string, skillId: string): SkillState {

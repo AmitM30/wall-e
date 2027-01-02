@@ -86,6 +86,11 @@ let again = false;
  */
 export const syncNow = async (): Promise<boolean> => (await sync()).changed;
 
+/** Waits for a sync that is on its way. With none, as most of the time, there is nothing to wait for. */
+export async function syncSettled(): Promise<void> {
+  await running;
+}
+
 function sync(): Promise<Outcome> {
   if (running) {
     again = true;
@@ -203,6 +208,8 @@ export async function deleteOnlineCopy(): Promise<DeleteResult> {
   if (!complete) return 'unreachable';
   try {
     const res = await call('/v1/family', code, { method: 'DELETE' });
+    // Too many requests: the service turned it away before doing anything.
+    if (res.status === 429) return 'unreachable';
     if (!res.ok) return 'unsure';
   } catch {
     return 'unsure';
