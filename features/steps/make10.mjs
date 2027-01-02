@@ -40,6 +40,38 @@ When('{string} starts Take away on the {word}', async function (_tag, name) {
   await device.make10Round();
 });
 
+// A star on Take away opens it.
+Given('{string} has got as far as Make 20 on the {word}', async function (tag, name) {
+  const device = await this.device(name);
+  await device.page.evaluate(async (t) => {
+    const { store } = window.__wallE;
+    const { id } = (await store.get('profiles', [])).find((p) => p.tag === t);
+    await store.set(`stars.${id}`, { 'make10:8': 2 });
+  }, tag);
+});
+
+When('{string} starts Make 20 on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  await device.tap(await device.shown('Hub', 'Make 10'));
+  await device.tap(await device.shown('Make10', '9'));
+  await device.make10Round();
+});
+
+Then('each rocket on the {word} had a full ten and a different part in 20 places', function (_name) {
+  for (const { have, places, full } of this.rockets) {
+    assert.ok(have > 10 && have < 20, `${have} in the tanks`);
+    assert.deepEqual({ places, full }, { places: 20, full: have });
+  }
+  assert.equal(new Set(this.rockets.map((r) => r.have)).size, this.rockets.length);
+});
+
+Then('the {word} said the ten and the part, and then 20, for each of them', async function (name) {
+  const said = (await (await this.device(name)).spoken()).join(' ');
+  const asked = [...said.matchAll(/10 and (\d) make (\d+)\. How many more to make 20\?/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(asked, this.rockets.map((r) => [r.have - 10, r.have]));
+  for (const { have, need } of this.rockets) assert.ok(said.includes(`${have} and ${need} make 20.`), `${have} and ${need}`);
+});
+
 Then('one rocket of each size from {int} to {int} came to the {word}, every one full', async function (from, to, name) {
   const sizes = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   assert.deepEqual(this.rockets.map((r) => r.target).sort((a, b) => a - b), sizes);
