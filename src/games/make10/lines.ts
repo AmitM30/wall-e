@@ -1,36 +1,21 @@
-import { BADGES, badgeLine, badgeNews, howLine, type Badge } from '../../core/badges';
-import { BUILDINGS, RANKS } from '../../core/stars';
+import type { LineGroup } from '../../core/endLines';
 import type { Line } from '../../core/voice';
 import { possibleOptions, type BondItem } from './items';
 import { MAKE10_LEVELS, levelItems } from './levels';
 
 /**
  * Everything Make 10 says, as lines a parent can record one at a time.
- * A key never has two texts, and every line is in `lineGroups` below.
+ * A key never has two texts, and every line is in one of the groups below (see games/allLines.ts).
  */
 
 const FILL: Line = { key: 'fill-rocket', text: 'Fill the rocket.' };
 const TOO_MANY: Line = { key: 'too-many', text: 'Too many!' };
 const NOT_FULL: Line = { key: 'not-full', text: 'Not full yet.' };
 const COUNT: Line = { key: 'count-spaces', text: 'Count the empty spaces.' };
-const TREAT: Line = { key: 'treat-waiting', text: 'A family treat is waiting there!' };
 
 const have = (n: number): Line => ({ key: `have-${n}`, text: `We have ${n}.` });
 const number = (n: number): Line => ({ key: `number-${n}`, text: `${n}.` });
 const howMany = (target: number): Line => ({ key: `how-many-${target}`, text: `How many more to make ${target}?` });
-const starsLine = (n: number): Line => ({ key: `stars-${n}`, text: `You earned ${n} ${n === 1 ? 'star' : 'stars'}!` });
-
-function rankLine(name: string): Line {
-  const article = /^[AEIOU]/.test(name) ? 'an' : 'a';
-  return { key: `rank-${name.toLowerCase().replaceAll(' ', '-')}`, text: `You are now ${article} ${name}!` };
-}
-
-type Building = (typeof BUILDINGS)[number];
-
-const buildingLine = (b: Building): Line => ({
-  key: `building-${b.id}`,
-  text: `And the Moon Base has a new ${b.name}!`,
-});
 
 /** When a rocket arrives; the first of a level also says what to do. */
 export function roundLines(item: BondItem, first: boolean): Line[] {
@@ -63,38 +48,12 @@ export function countLines(need: number): Line[] {
  */
 export const countSpeechMs = (need: number): number => 1800 + need * 600;
 
-/** What a finished level brought. */
-export interface LevelEnd {
-  stars: number;
-  badges: Badge[];
-  rankUp: string | null;
-  opened: Building | undefined;
-  /** Whether a family treat waits at the building that opened. */
-  treat: boolean;
-}
-
-export function endLines({ stars, badges, rankUp, opened, treat }: LevelEnd): Line[] {
-  return [
-    starsLine(stars),
-    ...(badges.length > 0 ? badgeNews(badges) : []),
-    ...(rankUp ? [rankLine(rankUp)] : []),
-    ...(opened ? [buildingLine(opened)] : []),
-    ...(treat ? [TREAT] : []),
-  ];
-}
-
-export interface LineGroup {
-  title: string;
-  lines: Line[];
-}
-
 /**
- * Every line there is to record, in the order worth recording: most often heard first.
- * The groups follow the moments of a game, so that after any of them one voice says all
- * of a moment. (A wrong stack comes last: most of its sums are right for another rocket,
- * and so are in the groups before it.)
+ * The lines of Make 10 itself, in groups that follow the moments of a game, so that after any
+ * of them one voice says all of a moment. `wrong` comes after the lines every game shares:
+ * most of its sums are right for another rocket, and so are in the groups before it.
  */
-export function lineGroups(): LineGroup[] {
+export function make10Lines(): { play: LineGroup[]; wrong: LineGroup } {
   const oneToNine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const sixToNine = [6, 7, 8, 9];
   const fillable = [5, ...sixToNine, 10];
@@ -106,28 +65,13 @@ export function lineGroups(): LineGroup[] {
   const fillsOne = new Set(fillable.flatMap(right).map((l) => l.key));
   // By key, because two rockets can have the same wrong sum.
   const fillsNone = new Map(everySum.filter((l) => !fillsOne.has(l.key)).map((l) => [l.key, l]));
-  const fromMake10 = BADGES.filter((b) => b.levels.some((key) => key.startsWith('make10:')));
-  const fromLander = BADGES.filter((b) => !fromMake10.includes(b));
-  return [
-    { title: 'When a rocket arrives', lines: [FILL, ...fillable.map(howMany), ...oneToNine.map(have), ...oneToNine.map(number)] },
-    { title: 'When the stack is right, making 5', lines: right(5) },
-    { title: 'When the stack is right, making 6 to 9', lines: sixToNine.flatMap(right) },
-    { title: 'When the stack is right, making 10', lines: right(10) },
-    {
-      title: 'When a level ends',
-      lines: [
-        ...[1, 2, 3].map(starsLine),
-        ...badgeNews(fromMake10),
-        // Nobody becomes a Cadet: it is where every player starts.
-        ...RANKS.slice(1).map((r) => rankLine(r.name)),
-        ...BUILDINGS.map(buildingLine),
-        TREAT,
-      ],
-    },
-    { title: 'When the stack is wrong', lines: [TOO_MANY, NOT_FULL, COUNT, ...fillsNone.values()] },
-    {
-      title: "Lunar Lander's badges, and how to earn each badge",
-      lines: [...fromLander.map(badgeLine), ...BADGES.map(howLine)],
-    },
-  ];
+  return {
+    play: [
+      { title: 'When a rocket arrives', lines: [FILL, ...fillable.map(howMany), ...oneToNine.map(have), ...oneToNine.map(number)] },
+      { title: 'When the stack is right, making 5', lines: right(5) },
+      { title: 'When the stack is right, making 6 to 9', lines: sixToNine.flatMap(right) },
+      { title: 'When the stack is right, making 10', lines: right(10) },
+    ],
+    wrong: { title: 'When the stack is wrong', lines: [TOO_MANY, NOT_FULL, COUNT, ...fillsNone.values()] },
+  };
 }

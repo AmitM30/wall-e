@@ -1,12 +1,12 @@
 import * as Phaser from 'phaser';
-import { badgeNews, newBadges } from '../../core/badges';
+import { badgeNews } from '../../core/badges';
 import { gameById, isLevelOpen } from '../../core/catalog';
 import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { bankStars } from '../../core/levelEnd';
+import { getStars, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
-import { getTreats } from '../../core/treats';
 import { C, H, HEX, W, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { closerCard, endCard, type Sample } from './endCards';
@@ -490,20 +490,9 @@ export class LanderScene extends Phaser.Scene {
   /** Bank the stars; report new badges, and a new rank or a new Moon Base building, if any. */
   private async award(m: Mission, earned: number): Promise<News> {
     if (earned === 0) return { badges: [], rankUp: null, opened: null, treat: false };
-    const familyBefore = await familyStars();
-    const award = await awardStars(this.childId, ENTRY.levels[m.id - 1].key, earned);
-    this.stars = award.map;
-    const badges = newBadges(award.before, award.map);
-    const before = rankFor(award.total - award.gained);
-    const after = rankFor(award.total);
-    const [opened] = buildingsOpened(familyBefore, familyBefore + award.gained);
-    const id = opened ? buildingByName(opened)?.id : undefined;
-    return {
-      badges,
-      rankUp: after.index > before.index ? after.name : null,
-      opened: opened ?? null,
-      treat: Boolean(id && (await getTreats())[id]?.text),
-    };
+    const { map, badges, rankUp, opened, treat } = await bankStars(this.childId, ENTRY.levels[m.id - 1].key, earned);
+    this.stars = map;
+    return { badges, rankUp, opened: opened?.name ?? null, treat };
   }
 
   /** The end card. `fresh` the first time, and not when it comes back from "Look closer". */

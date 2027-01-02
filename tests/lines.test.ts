@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BADGES, badgeLine, badgeNews, howLine } from '../src/core/badges';
+import { endLines, type LevelEnd } from '../src/core/endLines';
 import { BUILDINGS, RANKS } from '../src/core/stars';
 import type { Line } from '../src/core/voice';
 import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/items';
 import { MAKE10_LEVELS, levelItems } from '../src/games/make10/levels';
-import { countLines, endLines, lineGroups, roundLines, sumLines, type LevelEnd } from '../src/games/make10/lines';
+import { lineGroups } from '../src/games/allLines';
+import { countLines, roundLines, sumLines } from '../src/games/make10/lines';
 
 const words = (lines: Line[]) => lines.map((l) => l.text).join(' ');
 const bond = (have: number, target: number) => bondItems(target).find((i) => i.have === have) as BondItem;
