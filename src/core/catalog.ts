@@ -79,6 +79,15 @@ export function isLevelOpen(game: GameEntry, stars: StarMap, index: number): boo
   return (stars[game.levels[index - 1].key] ?? 0) >= game.unlockStars;
 }
 
+/**
+ * The level to point the child at: the first open one that does not yet have the
+ * stars that open the next. Null when every level has them.
+ */
+export function nextLevel(game: GameEntry, stars: StarMap): number | null {
+  const index = game.levels.findIndex((l, i) => isLevelOpen(game, stars, i) && (stars[l.key] ?? 0) < game.unlockStars);
+  return index < 0 ? null : index;
+}
+
 export function gameStars(game: GameEntry, stars: StarMap): number {
   return game.levels.reduce((sum, l) => sum + (stars[l.key] ?? 0), 0);
 }

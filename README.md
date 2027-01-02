@@ -12,11 +12,14 @@ Maths and physics learning games for kids, built as one installable web app.
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10), gentle and thrifty landings (Lander) |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
 | Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 5 for "Making 10". Worked out from the stars, never stored or sent |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
+
+After a Make 10 level the child is back on its level path, where the next level to play pulses.
+Nothing starts by itself, and the home button is there.
 
 Every game is always visible; the ones that fit the player's age come first.
 There are no coins, shops, streaks or leaderboards.

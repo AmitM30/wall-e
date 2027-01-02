@@ -13,7 +13,6 @@ const TOO_MANY: Line = { key: 'too-many', text: 'Too many!' };
 const NOT_FULL: Line = { key: 'not-full', text: 'Not full yet.' };
 const COUNT: Line = { key: 'count-spaces', text: 'Count the empty spaces.' };
 const TREAT: Line = { key: 'treat-waiting', text: 'A family treat is waiting there!' };
-const GOODBYE: Line = { key: 'goodbye', text: 'See you next time.' };
 
 const have = (n: number): Line => ({ key: `have-${n}`, text: `We have ${n}.` });
 const number = (n: number): Line => ({ key: `number-${n}`, text: `${n}.` });
@@ -73,7 +72,6 @@ export function endLines({ stars, badges, rankUp, opened, treat }: LevelEnd): Li
     ...(rankUp ? [rankLine(rankUp)] : []),
     ...(opened ? [buildingLine(opened)] : []),
     ...(treat ? [TREAT] : []),
-    GOODBYE,
   ];
 }
 
@@ -104,7 +102,6 @@ export function lineGroups(): LineGroup[] {
       title: 'When a level ends',
       lines: [
         ...[1, 2, 3].map(starsLine),
-        GOODBYE,
         ...badgeNews(fromMake10),
         // Nobody becomes a Cadet: it is where every player starts.
         ...RANKS.slice(1).map((r) => rankLine(r.name)),

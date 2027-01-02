@@ -140,7 +140,7 @@ try {
   const sentence = `${round.have} and ${wrong} make ${round.have + wrong}. ${wrong > round.need ? 'Too many!' : 'Not full yet.'}`;
   check((await spoken()) === `${firstWords} ${sentence}`, `and the voice says why: "${sentence}"`);
   await waitFor(`${scene('Make10')}.busy === false`, 'the wrong stack bounces back');
-  for (let n = 0; n < 10; n++) {
+  for (let n = 0; n < 6; n++) {
     await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.launches === ${n}`, `launch ${n + 1} is ready`);
     round = await readRound();
     await sleep(150);
@@ -150,14 +150,58 @@ try {
       await page.screenshot({ path: `${SHOTS}/5-make10-right.png` });
     }
   }
-  await waitFor(`${scene('Make10')}.launches === 10`, 'ten launches finish the level', 20000);
+  await waitFor(`${scene('Make10')}.launches === 6`, 'six launches finish the level', 20000);
   await sleep(2600);
   await page.screenshot({ path: `${SHOTS}/6-make10-stars.png` });
-  check((await starsOf('Comet')) === 2, 'nine of ten right first time earns 2 stars');
+  check((await starsOf('Comet')) === 2, 'five of six right first time earns 2 stars');
   check((await shownIn('Make10')).texts.includes('Making 5'), 'the end screen shows the new badge, Making 5');
   check((await spoken()).includes('You earned 2 stars! New badge! Making 5.'), 'and the voice names it');
-  await page.mouse.click(512, 610);
-  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the tick returns to the hub');
+  // ---- The tick goes to the level path, and the next level is played straight from there
+  const pulsing = () =>
+    page.evaluate(`(() => {
+      const s = ${scene('Make10')};
+      return s.children.list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.name).join();
+    })()`);
+  const attempts = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) => {
+          indexedDB.open('wall-e').onsuccess = (e) => {
+            const count = e.target.result.transaction('attempts').objectStore('attempts').count();
+            count.onsuccess = () => {
+              e.target.result.close();
+              done(count.result);
+            };
+          };
+        }),
+    );
+  const stops = () => page.evaluate(`${scene('Make10')}.children.list.filter((o) => o.name.startsWith('stop-')).length`);
+  // Two fingers that lift from the tick together: its pointerup fires twice in one frame.
+  await page.evaluate(`(() => {
+    const tick = ${scene('Make10')}.children.list.find((o) => o.list?.[1]?.text === '\\u2713');
+    tick.emit('pointerup');
+    tick.emit('pointerup');
+  })()`);
+  await waitFor(`${scene('Make10')}.children.getByName('stop-2') !== null`, 'the tick goes to the level path');
+  await sleep(900);
+  check((await stops()) === 5, 'two fingers on the tick draw the path once');
+  check((await pulsing()) === 'stop-2', 'level 2 is the one that pulses');
+  await page.screenshot({ path: `${SHOTS}/6b-make10-path.png` });
+  const before = await attempts();
+  await page.mouse.click(331, 310);
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 2 starts from the path');
+  round = await readRound();
+  check((await stops()) === 0, 'and no stop of the path is left behind the level');
+  check(round.target === 10 && (await page.evaluate(`${scene('Make10')}.launches`)) === 0, 'with a fresh count, making 10');
+  const listeners = await page.evaluate(`['dragstart', 'drag', 'dragend'].map((e) => ${scene('Make10')}.input.listenerCount(e)).join()`);
+  check(listeners === '1,1,1', 'and nothing left listening from level 1');
+  await sleep(700);
+  await drag(round.stacks.find((k) => k.n === round.need));
+  await waitFor(`${scene('Make10')}.launches === 1`, 'one drag launches one rocket', 20000);
+  check((await attempts()) === before + 1, 'and is counted once');
+  await page.screenshot({ path: `${SHOTS}/6c-make10-level-2.png` });
+  await page.mouse.click(48, 48);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the home button returns to the hub');
   await sleep(1200);
   await page.screenshot({ path: `${SHOTS}/7-hub-after-level.png` });
 

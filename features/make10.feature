@@ -1,0 +1,25 @@
+@browser
+Feature: Make 10 goes straight on to the next level
+  A level is six launches. Then the child is back on the level path, where the
+  level to play next pulses. Nothing starts by itself.
+
+  Scenario: A finished level leads to the next one on the path
+    Given "Comet", age 5, plays on the tablet
+    When "Comet" starts Make 10 on the tablet
+    And "Comet" finishes the level on the tablet with every launch right first time
+    Then the level took six launches
+    When "Comet" taps the tick on the tablet
+    Then level 2 pulses on the tablet's level path
+    When "Comet" starts level 2 from the path on the tablet
+    And "Comet" drags the right stack once on the tablet
+    Then the tablet has counted one launch, and one more attempt
+
+  Scenario: With one star, the same level pulses again
+    Given "Comet", age 5, plays on the tablet
+    When "Comet" starts Make 10 on the tablet
+    And "Comet" finishes the level on the tablet with 2 launches wrong at first
+    And "Comet" taps the tick on the tablet
+    Then level 1 pulses on the tablet's level path
+    When "Comet" goes back to the hub on the tablet
+    And "Comet" opens Make 10 on the tablet
+    Then level 1 pulses on the tablet's level path
