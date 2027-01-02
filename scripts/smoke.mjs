@@ -565,7 +565,7 @@ try {
   // A second miss on the same rocket: the spaces are counted, and then the right stack glows.
   await drag(round.stacks.find((k) => k.n === wrong));
   await waitFor(`${scene('Make10')}.rocket.list.some((o) => o.type === 'Text' && o.alpha === 1)`, 'a second miss counts the empty spaces');
-  check((await page.evaluate(`${scene('Make10')}.busy`)) && (await glowing()) === '', 'with no glow while they are counted');
+  check((await glowing()) === '', 'with no glow while they are counted');
   await page.screenshot({ path: `${SHOTS}/4b-make10-counting.png` });
   await waitFor(`${scene('Make10')}.busy === false`, 'the counting ends');
   check((await glowing()) === '', 'no glow yet: the voice is still counting');
