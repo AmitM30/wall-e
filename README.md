@@ -34,6 +34,10 @@ on it shows how many blocks may stay. The child drags a crate to the rocket, and
 hop from the tank into it. Only the crate that leaves what the sign says lets the rocket go. Each
 tank size from 5 to 10 comes once, and after a second miss the blocks that have to go are counted.
 
+While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
+gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
+the fuel to keep for the third star, and goes out when the fuel falls below it.
+
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
 Nothing starts by itself, and the home button is there.
 
@@ -132,6 +136,14 @@ was tried. It is worked out from the saved attempts; the parent page counts this
 
 - The device's own copy is the one the games use. Sync runs when the hub opens and
   after each level, never blocks play, and sends what it missed next time.
+- A device sends a player only when that player was made, edited or joined on it, or when
+  the service turns out not to know them. An edit so reaches every linked device. If two
+  devices edit the same player, the one that syncs last wins.
+- A device that has not updated its game yet still sends all its players, and so can undo
+  an edit until it updates. An installed app runs the old version once more when it is opened
+  after a release, so this can happen at that opening too, even to an edit made before the
+  update. After such a release, open, close and open the game again on every device. Then check
+  each child's age and correct it once, on one device.
 - The service keeps each child's tag, age, character, stars, skills and attempts,
   and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.
@@ -141,8 +153,6 @@ was tried. It is worked out from the saved attempts; the parent page counts this
 - A child with a player on two devices shows twice after linking. A parent can join
   the two on the parent page, with or without a code. The newer player always goes
   into the older one, and stays as a hidden pointer so that every device follows.
-- A player edited on one device keeps the change there. Another linked device does not
-  take it over yet: it keeps its own copy of the tag, age and character, and sends that.
 - A parent can delete the online copy. Nothing is left but a mark that the code was
   deleted, so that no device can bring it back; each device keeps its own progress
   and is unlinked at its next sync. Cloudflare keeps point-in-time backups of the

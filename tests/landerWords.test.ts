@@ -144,13 +144,25 @@ describe('the end card', () => {
       'Next star: use no more than 1/2 of the fuel.',
     ]);
     expect(card(4, 1.6, 0.3)[2]).toBe('Next star: land at 1 m/s or slower.');
-    expect(card(4, 6.3, 0.3)).toEqual(['Crash', 'Too fast: 6.3 m/s.', 'Safe is under 2 m/s. Start the engine sooner.']);
+    expect(card(4, 6.3, 0.3)).toEqual(['Crash', 'Too fast: 6.3 m/s.', 'Safe is 2 m/s or slower. Start the engine sooner.']);
   });
 
   it('never rounds a landing down onto a limit it broke', () => {
     expect(card(4, 1.04, 0.3)[1]).toBe('You landed at 1.1 m/s.');
     expect(card(4, 2.04, 0.3)[1]).toBe('Too fast: 2.1 m/s.');
     expect(card(4, 1, 0.3)[1]).toBe('You landed at 1.0 m/s.');
+  });
+
+  it('rounds the fuel left down, so that it changes with the star and the budget line', () => {
+    const m = MISSIONS[2];
+    const left = (part: number) => readings(m, { ...initialState(m), fuel: m.tank * part }).fuel;
+    expect([left(1 - m.par), left(1 - m.par - 1e-6), left(0.5), left(0.5 - 1e-6)]).toEqual(['5/8', '1/2', '1/2', '3/8']);
+  });
+
+  it('rounds the speed in flight up too, so that it agrees with its colour', () => {
+    const m = MISSIONS[3];
+    const at = (v: number) => readings(m, { ...initialState(m), v }).speed;
+    expect([at(-1), at(-1.04), at(-2), at(-2.04)]).toEqual(['1.0 m/s', '1.1 m/s', '2.0 m/s', '2.1 m/s']);
   });
 
   it('says so when a fuel limit was broken, and only in fractions', () => {

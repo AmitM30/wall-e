@@ -85,3 +85,29 @@ Then('the flight on the {word} shows the speed in m\\/s and the forces in newton
   assert.match(texts, /\d m\/s/);
   assert.match(texts, /pull 3710 N/);
 });
+
+const tankStar = (device) => device.page.evaluate(() => window.__wallE.game.scene.getScene('Lander').targets.tank);
+
+Then('the fuel tank on the {word} has no star', async function (name) {
+  assert.equal(await tankStar(await this.device(name)), 'none');
+});
+
+Then('the fuel tank on the {word} has a lit star', async function (name) {
+  assert.equal(await tankStar(await this.device(name)), 'lit');
+});
+
+When('{string} holds the engine on the {word} until most of the fuel is gone', async function (_tag, name) {
+  const { page } = await this.device(name);
+  await page.mouse.move(512, 300);
+  await page.mouse.down();
+  await page.waitForFunction(() => {
+    const { s, mission } = window.__wallE.game.scene.getScene('Lander');
+    return s.fuel < mission.tank * 0.5;
+  }, { timeout: 30_000 });
+  await page.mouse.up();
+});
+
+Then('the fuel tank on the {word} has a star that has gone out', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.equal(await tankStar(device), 'out'));
+});

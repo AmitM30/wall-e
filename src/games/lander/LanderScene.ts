@@ -7,11 +7,28 @@ import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
 import { getTreats } from '../../core/treats';
-import { C, H, HEX, W, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, button, drawStar, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { closerCard, endCard, type Sample } from './endCards';
 import { MISSIONS } from './missions';
-import { DT, fuelUsedFrac, initialState, judge, starsForFlight, step, weight, type LanderState, type Mission } from './physics';
+import {
+  DT,
+  GENTLE_SPEED,
+  fuelUsedFrac,
+  initialState,
+  judge,
+  overBudget,
+  speedLook,
+  speedStar,
+  starsForFlight,
+  step,
+  tankStar,
+  weight,
+  type LanderState,
+  type Mission,
+  type SpeedLook,
+  type TankStar,
+} from './physics';
 import { shownAt, type Shown } from './stages';
 import { briefWords, endWords, flightWords, readings, type Flight, type News } from './words';
 
@@ -33,9 +50,23 @@ const NEWTONS_PER_PX = 50;
 const GAUGE = { x: 926, y: 170, w: 44, h: 320 };
 
 /** The speed bar moves with the lander, left of it and of its arrows. It is full at `full` times the safe speed. */
-const SPEED_BAR = { x: LX - 150, w: 26, h: 130, full: 5 };
+const SPEED_BAR = { x: LX - 150, w: 26, h: 150, full: 5 };
+
+/** Too fast, safe, and gentle in the gold of the stars. */
+const LOOK: Record<SpeedLook, { fill: number; text: string }> = {
+  fast: { fill: C.bad, text: HEX.bad },
+  safe: { fill: C.good, text: HEX.good },
+  gentle: { fill: C.fuelLight, text: HEX.fuel },
+};
 
 type Phase = 'select' | 'brief' | 'flying' | 'landing' | 'debrief';
+
+/** The mark for "safe", around its own middle. */
+function drawTick(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  g.lineStyle(4, C.good, 1).beginPath();
+  g.moveTo(-10, 0).lineTo(-3, 7).lineTo(9, -7);
+  return g.strokePath();
+}
 
 export class LanderScene extends Phaser.Scene {
   private phase: Phase = 'select';
@@ -57,6 +88,12 @@ export class LanderScene extends Phaser.Scene {
   private gauge!: Phaser.GameObjects.Graphics;
   private speedBar!: Phaser.GameObjects.Container;
   private speedFill!: Phaser.GameObjects.Graphics;
+  /** The star for a gentle speed, beside the bar or beside the number. */
+  private speedStar!: Phaser.GameObjects.Graphics;
+  /** The bar's tick, beside the "safe" line of the missions with numbers. */
+  private safeTick!: Phaser.GameObjects.Graphics;
+  /** What the flight shows of the star targets now. */
+  private targets: { speed: SpeedLook; tank: TankStar } = { speed: 'gentle', tank: 'none' };
   /** Everything to read in flight. A card hides it. */
   private hud!: Phaser.GameObjects.Container;
   private shown!: Shown;
@@ -280,15 +317,17 @@ export class LanderScene extends Phaser.Scene {
     this.tHint = label(W / 2, GROUND_Y + 60, words.controls, 22, HEX.ink);
 
     if (this.shown.numbers) {
-      put(panel(this, 24, 120, 220, 214, 0.8));
+      put(panel(this, 24, 120, 240, 214, 0.8));
       label(44, 148, words.height).setOrigin(0, 0.5);
       label(44, 234, words.speed).setOrigin(0, 0.5);
-      label(44, 310, words.safe).setOrigin(0, 0.5);
+      const safe = label(44, 310, words.safe).setOrigin(0, 0.5);
+      this.safeTick = put(drawTick(this.add.graphics())).setPosition(safe.x + safe.width + 18, safe.y);
     }
     this.tHeight = put(txt(this, 44, 186, '', 40).setOrigin(0, 0.5));
     this.tSpeed = put(txt(this, 44, 272, '', 40).setOrigin(0, 0.5));
     this.tNet = label(24, 368, '', 20).setOrigin(0, 0.5);
-    this.speedBar = put(this.makeSpeedBar(words.speed)).setVisible(!this.shown.numbers);
+    this.speedBar = put(this.makeSpeedBar(m, words.speed)).setVisible(!this.shown.numbers);
+    if (this.shown.numbers) this.speedStar = put(this.add.graphics());
 
     label(GAUGE.x + GAUGE.w / 2, GAUGE.y - 26, words.fuel, 18, HEX.ink);
     this.gauge = put(this.add.graphics());
@@ -308,22 +347,31 @@ export class LanderScene extends Phaser.Scene {
 
   /**
    * Speed as a colour and a length, for missions that have no numbers yet.
-   * The safe part has a line across its top and a tick beside it, so it does not depend on the colour.
+   * So that it does not depend on the colour, each target has a line across its top
+   * and a mark beside it: a tick for the safe part, a star for the gentle part.
    */
-  private makeSpeedBar(name: string): Phaser.GameObjects.Container {
+  private makeSpeedBar(m: Mission, name: string): Phaser.GameObjects.Container {
     const { x, w, h, full } = SPEED_BAR;
     const safe = h / full;
+    const gentle = (safe * GENTLE_SPEED) / m.safeSpeed;
     const back = this.add.graphics();
     back.fillStyle(C.slot, 1).fillRect(-w / 2, -h, w, h);
     back.fillStyle(C.freshDark, 1).fillRect(-w / 2, -safe, w, safe);
+    back.fillStyle(C.fuelDark, 1).fillRect(-w / 2, -gentle, w, gentle);
     this.speedFill = this.add.graphics();
     const front = this.add.graphics();
     front.lineStyle(3, C.hull, 1).strokeRect(-w / 2, -h, w, h);
     front.lineBetween(-w / 2 - 8, -safe, w / 2 + 8, -safe);
-    front.lineStyle(4, C.good, 1).beginPath();
-    front.moveTo(-w / 2 - 28, -safe / 2).lineTo(-w / 2 - 21, -safe / 2 + 7).lineTo(-w / 2 - 9, -safe / 2 - 7);
-    front.strokePath();
-    return this.add.container(x, 0, [back, this.speedFill, front, txt(this, 0, -h - 16, name, 18, HEX.ink, false)]);
+    const tick = drawTick(this.add.graphics()).setPosition(-w / 2 - 18, -safe / 2);
+    // A dark line under the gold one, so that it shows on the green fill too.
+    front.lineStyle(2, C.skyDeep, 1).lineBetween(-w / 2, -gentle + 2, w / 2, -gentle + 2);
+    front.lineStyle(2, C.fuelLight, 1).lineBetween(-w / 2, -gentle, w / 2 + 8, -gentle);
+    const parts: Phaser.GameObjects.GameObject[] = [back, this.speedFill, front, tick, txt(this, 0, -h - 16, name, 18, HEX.ink, false)];
+    if (!this.shown.numbers) {
+      this.speedStar = this.add.graphics().setPosition(w / 2 + 19, -gentle / 2);
+      parts.push(this.speedStar);
+    }
+    return this.add.container(x, 0, parts);
   }
 
   // ----------------------------------------------------------------- loop
@@ -363,13 +411,19 @@ export class LanderScene extends Phaser.Scene {
 
     const now = readings(m, s);
     const speed = Math.abs(s.v);
-    const zone = speed <= m.safeSpeed ? 'good' : speed <= m.safeSpeed * 2.5 ? 'fuel' : 'bad';
+    const used = fuelUsedFrac(m, s);
+    this.targets = { speed: speedLook(m, speed), tank: tankStar(m, this.starsOn(m.id), used) };
+    const look = LOOK[this.targets.speed];
     this.tHeight.setText(now.height);
-    this.tSpeed.setText(now.speed).setColor(HEX[zone]);
+    this.tSpeed.setText(now.speed).setColor(look.text);
+    this.speedStar.clear();
+    const [sx, sy, sr] = this.shown.numbers ? [228, this.tSpeed.y, 14] : [0, 0, 10];
+    drawStar(this.speedStar, sx, sy, sr, speedStar(m, speed, used), C.hullDark);
+    if (this.shown.numbers) this.safeTick.setVisible(this.targets.speed !== 'fast');
     this.tNet.setText(now.net);
     const { w, h, full } = SPEED_BAR;
     const filled = h * Math.min(1, speed / (m.safeSpeed * full));
-    this.speedFill.clear().fillStyle(C[zone], 1).fillRect(-w / 2, -filled, w, filled);
+    this.speedFill.clear().fillStyle(look.fill, 1).fillRect(-w / 2, -filled, w, filled);
     // Level with the lander, but never off the top of the screen.
     this.speedBar.y = Math.max(y, h + 34);
 
@@ -397,14 +451,20 @@ export class LanderScene extends Phaser.Scene {
     const gq = this.gauge;
     gq.clear();
     gq.fillStyle(C.slot, 1).fillRect(GAUGE.x, GAUGE.y, GAUGE.w, GAUGE.h);
-    const low = m.fuelLimit !== undefined && 1 - left > m.fuelLimit;
-    gq.fillStyle(low ? C.bad : C.fuel, 1).fillRect(GAUGE.x, GAUGE.y + GAUGE.h * (1 - left), GAUGE.w, GAUGE.h * left);
+    gq.fillStyle(overBudget(m, used) ? C.bad : C.fuel, 1).fillRect(GAUGE.x, GAUGE.y + GAUGE.h * (1 - left), GAUGE.w, GAUGE.h * left);
     gq.lineStyle(2, C.hull, 0.7);
     for (let i = 1; i < 8 && m.fuelLimit !== undefined; i++) {
       const ty = GAUGE.y + (GAUGE.h * i) / 8;
       gq.lineBetween(GAUGE.x, ty, GAUGE.x + (i % 2 === 0 ? 20 : 12), ty);
     }
     gq.lineStyle(3, C.hull, 1).strokeRect(GAUGE.x, GAUGE.y, GAUGE.w, GAUGE.h);
+    // The third star, where the fuel has to stay above. It sits on a dark disc to show against the fuel.
+    if (this.targets.tank !== 'none') {
+      const x = GAUGE.x + GAUGE.w / 2;
+      const y = GAUGE.y + GAUGE.h * m.par;
+      gq.fillStyle(C.slot, 1).fillCircle(x, y, 16);
+      drawStar(gq, x, y, 13, this.targets.tank === 'lit', C.hullDark);
+    }
     this.tFuel.setText(now.fuel);
 
     // Ghost of the previous try on this mission, at the same moment in time.

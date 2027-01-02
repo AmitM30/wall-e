@@ -16,6 +16,7 @@ import {
   joinFamily,
   lastSyncAt,
   makeFamilyCode,
+  syncNow,
   type DeleteResult,
   type LinkResult,
 } from '../core/sync';
@@ -36,6 +37,8 @@ const el = (): HTMLElement => document.getElementById('parent') as HTMLElement;
 export function openParent(onClose: () => void): void {
   const root = el();
   root.hidden = false;
+  // The newest players should be there by the time the sum is solved. Nothing redraws when they arrive.
+  void syncNow();
   const a = 12 + Math.floor(Math.random() * 8);
   const b = 3 + Math.floor(Math.random() * 6);
   root.innerHTML = `

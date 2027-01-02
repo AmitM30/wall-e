@@ -72,6 +72,8 @@ export async function fetchProgress(code: string): Promise<ProgressResponse | nu
 interface Outcome {
   /** Whether anything on this device changed. */
   changed: boolean;
+  /** Whether the answer showed players the service still needs, which one more round can bring it. */
+  more: boolean;
   /** Whether everything here reached the service, and everything there is here. */
   complete: boolean;
 }
@@ -83,13 +85,9 @@ let again = false;
  * Sends what is new and folds in what the family's other devices did. Returns
  * whether anything on this device changed. Never throws. One run at a time:
  * a call during a run is answered by one more run, so nothing just earned is missed.
+ * A run that finds players the service does not know is followed by one more too.
  */
 export const syncNow = async (): Promise<boolean> => (await sync()).changed;
-
-/** Waits for a sync that is on its way. With none, as most of the time, there is nothing to wait for. */
-export async function syncSettled(): Promise<void> {
-  await running;
-}
 
 function sync(): Promise<Outcome> {
   if (running) {
@@ -99,13 +97,16 @@ function sync(): Promise<Outcome> {
   running = (async () => {
     let changed = false;
     let last: Outcome;
+    // Only once: a player the service refuses must not keep this going.
+    let repeated = false;
     do {
       again = false;
       last = await syncOnce();
       changed ||= last.changed;
+      if (last.more && !repeated) again = repeated = true;
     } while (again);
     running = null;
-    return { changed, complete: last.complete };
+    return { ...last, changed };
   })();
   return running;
 }
@@ -113,31 +114,36 @@ function sync(): Promise<Outcome> {
 async function syncOnce(): Promise<Outcome> {
   let changed = false;
   let complete = false;
+  let more = false;
   try {
     const code = await familyCode();
-    if (!code || isOffline()) return { changed, complete };
+    if (!code || isOffline()) return { changed, complete, more };
     while (!complete) {
       const batch = await store.unsyncedAttempts(MAX_ATTEMPTS_PER_SYNC);
       const attempts = batch.map(({ id, synced, ...attempt }) => attempt);
-      const server = await postSync(code, { ...(await store.familyState()), attempts });
+      const state = await store.outgoing();
+      const server = await postSync(code, { ...state, attempts });
       const isLast = attempts.length < MAX_ATTEMPTS_PER_SYNC;
       const kept = await store.atomic(async () => {
         // Erased or unlinked while the request was on its way: the answer belongs to nobody here.
         if ((await familyCode()) !== code) return false;
         await store.markSynced(attempts.map((a) => a.uid));
+        more = await store.playersAnswered(state.profiles, server.profiles);
         if (await store.mergeFromServer(code, server)) changed = true;
-        if (isLast) await store.set(LAST_SYNC, Date.now());
+        if (isLast && !more) await store.set(LAST_SYNC, Date.now());
         return true;
       });
       if (!kept) break;
       complete = isLast;
     }
   } catch (e) {
+    // A run that failed, as when the service says there were too many requests, is not followed at once.
+    more = false;
     // Should unlinking fail, the next sync is told the same and tries again.
     if (e instanceof FamilyDeleted) await unlink(e.code).catch(() => {});
     // Otherwise offline, too slow, or a fault at the service. Unsent attempts stay unsynced and go next time.
   }
-  return { changed, complete };
+  return { changed, complete, more };
 }
 
 /** This device goes on by itself, with all its progress. */
