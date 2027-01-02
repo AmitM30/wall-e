@@ -74,6 +74,8 @@ interface Piece {
   homeY: number;
   w: number;
   h: number;
+  /** The number under a stack in the tray. */
+  label?: Phaser.GameObjects.Text;
 }
 
 export class PatternPathScene extends Phaser.Scene {
@@ -108,6 +110,8 @@ export class PatternPathScene extends Phaser.Scene {
   /** Whether the right piece is to glow whenever nothing is in hand. */
   private helpDue = false;
   private finger: Phaser.GameObjects.Arc | null = null;
+  /** The wait before the finger shows. */
+  private hint: Phaser.Time.TimerEvent | null = null;
   /** The stars of the finished level, banked as soon as the last turn is won. */
   private ending: Promise<LevelEnd> | null = null;
 
@@ -131,6 +135,7 @@ export class PatternPathScene extends Phaser.Scene {
     this.dimRight = null;
     this.helpDue = false;
     this.finger = null;
+    this.hint = null;
     this.ending = null;
 
     starfield(this, 90);
@@ -233,7 +238,7 @@ export class PatternPathScene extends Phaser.Scene {
         this.phase = 'ready';
         this.startedAt = this.time.now;
         say(...this.question(this.turnIndex === 0));
-        if (this.turnIndex === 0 && this.firstEver) this.fingerHint();
+        this.fingerHint();
       }),
     );
   }
@@ -278,7 +283,7 @@ export class PatternPathScene extends Phaser.Scene {
       this.pieces.push(piece);
       c.setScale(0);
       this.tweens.add({ targets: c, scale: 1, duration: 300, delay: i * 110, ease: 'Back.easeOut' });
-      if (stack) this.keep(txt(this, x, TRAY_BASE + 32, String(cell), 36).setDepth(3));
+      if (stack) piece.label = this.keep(txt(this, x, TRAY_BASE + 40, String(cell), 36).setDepth(3));
     });
   }
 
@@ -379,6 +384,8 @@ export class PatternPathScene extends Phaser.Scene {
     // A tap only plays its note: the gap shows where a block goes.
     if (!p.wasCanceled) this.bounce(this.cells[this.turn.item.gap]);
     if (this.helpDue) this.lightRight();
+    // The child has only touched something: the finger comes back if it is still wanted.
+    this.fingerHint();
   }
 
   private sendHome(piece: Piece, done?: () => void): void {
@@ -434,7 +441,8 @@ export class PatternPathScene extends Phaser.Scene {
   private drive(piece: Piece): void {
     this.phase = 'driving';
     const { gap } = this.turn.item;
-    this.pieces.filter((p) => p !== piece).forEach((p) => this.tweens.add({ targets: p.c, alpha: 0, duration: 250 }));
+    const done = this.pieces.flatMap((p) => [...(p === piece ? [] : [p.c]), ...(p.label ? [p.label] : [])]);
+    this.tweens.add({ targets: done, alpha: 0, duration: 250 });
     // The piece is now a place of the road.
     this.turn.road[gap] = piece.cell;
     this.cells[gap] = piece.c;
@@ -636,8 +644,10 @@ export class PatternPathScene extends Phaser.Scene {
 
   /** The first turn ever: a ghost finger shows the drag, once nobody has moved. */
   private fingerHint(): void {
+    if (!this.firstEver || this.turnIndex > 0) return;
     const turn = this.turn;
-    this.time.delayedCall(4500, () => {
+    this.hint?.remove();
+    this.hint = this.time.delayedCall(4500, () => {
       if (this.turn !== turn || this.phase !== 'ready' || this.tries > 0 || this.dragging) return;
       const right = this.pieces.find((p) => p.cell === turn.answer)!;
       const gap = this.cells[turn.item.gap];

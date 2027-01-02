@@ -36,12 +36,15 @@ function drawMark(g: Phaser.GameObjects.Graphics, kind: Kind, r: number): void {
     return;
   }
   if (kind === 'wave') {
-    const pts = Array.from({ length: 25 }, (_, i) => {
-      const t = i / 24;
-      return new Phaser.Math.Vector2((t - 0.5) * r * 2.1, -Math.sin(t * Math.PI * 3) * r * 0.48);
-    });
-    g.lineStyle(r * 0.5 + 6, edge, 1).strokePoints(pts);
-    g.lineStyle(r * 0.5 - 1, 0xffffff, 1).strokePoints(pts);
+    // Two waves, one over the other: one alone can be read as a letter.
+    for (const dy of [-r * 0.46, r * 0.46]) {
+      const pts = Array.from({ length: 25 }, (_, i) => {
+        const t = i / 24;
+        return new Phaser.Math.Vector2((t - 0.5) * r * 2.2, dy - Math.sin(t * Math.PI * 2) * r * 0.3);
+      });
+      g.lineStyle(r * 0.34 + 5, edge, 1).strokePoints(pts);
+      g.lineStyle(r * 0.34 - 1, 0xffffff, 1).strokePoints(pts);
+    }
     return;
   }
   const pts: Phaser.Math.Vector2[] = [];
