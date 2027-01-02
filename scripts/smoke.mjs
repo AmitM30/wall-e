@@ -677,6 +677,102 @@ try {
   }
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+
+  // ---- The places: Moon Base, Mars Camp, Ring Station, and the longest rank name
+  const keep = (tag, count) =>
+    page.evaluate(
+      async (t, n) => {
+        const st = window.__wallE.store;
+        const p = (await st.get('profiles', [])).find((k) => k.tag === t);
+        const levels = Array.from({ length: Math.ceil(n / 3) }, (_, i) => [`kept:${i}`, Math.min(3, n - 3 * i)]);
+        await st.set('stars.' + p.id, Object.fromEntries(levels));
+        window.__wallE.game.scene.start('Hub');
+      },
+      tag,
+      count,
+    );
+  const orbitStars = await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const all = await st.get('profiles', []);
+    const map = (tag) => st.get('stars.' + all.find((k) => k.tag === tag).id, {});
+    return { orbit: await map('Orbit'), comet: await map('Comet') };
+  });
+  const cometStars = await starsOf('Comet');
+  const seen = async () => (await shownIn('Hub')).texts;
+  await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  const arrowNamed = (name) =>
+    page.evaluate((wanted) => {
+      const hub = window.__wallE.game.scene.getScene('Hub');
+      const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+      const found = all(hub.children.list).find((o) => o.name === wanted);
+      return found && { gift: Boolean(found.getByName('arrow-gift')), pulses: hub.tweens.getTweensOf(found).length > 0 };
+    }, name);
+  const reopen = async () => {
+    await page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart());
+    await sleep(1500);
+  };
+  for (const [family, place, name] of [
+    [30, 'Moon Base', '24-moon-base-half'],
+    [51, 'Moon Base', '24b-moon-base-nearly'],
+    [52, 'Moon Base', '24d-moon-base-just-completed'],
+    [106, 'Mars Camp', '25-mars-camp-half'],
+    [202, 'Ring Station', '26-ring-station-half'],
+    [242, 'Ring Station', '26b-ring-station-complete'],
+  ]) {
+    await keep('Orbit', family - cometStars);
+    await sleep(1500);
+    // A place completed on the way here is shown once before the one being built.
+    if (family === 106 || family === 202) await reopen();
+    check((await seen()).includes(place), `${family} family stars show ${place}`);
+    if (family === 52) check((await arrowNamed('place-next'))?.pulses, 'a place just completed is shown, and the arrow on pulses');
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  }
+  await page.evaluate(() => window.__wallE.store.set('treats', { 'rocket-pad': { text: 'Pizza night', given: false } }));
+  await reopen();
+  check((await seen()).includes('Ring Station') && (await arrowNamed('place-back'))?.gift, 'a gift on the arrow says a treat waits that way');
+  await page.screenshot({ path: `${SHOTS}/25c-gift-on-arrow.png` });
+  await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  await reopen();
+  await page.mouse.click(40, 606);
+  await sleep(1200);
+  check((await seen()).includes('Mars Camp') && !(await seen()).includes('Ring Station'), 'the arrow leads back to Mars Camp');
+  await page.screenshot({ path: `${SHOTS}/25b-mars-camp-complete.png` });
+  await page.mouse.click(40, 606);
+  await sleep(1200);
+  check((await seen()).includes('Moon Base'), 'and again to the Moon Base');
+  await page.screenshot({ path: `${SHOTS}/24c-moon-base-complete.png` });
+  check((await seen()).some((t) => t.endsWith('Universe Legend')), 'the badge shows the top rank');
+  await keep('Orbit', 68);
+  await sleep(1500);
+  check((await seen()).some((t) => t.endsWith('Cosmic Commander')), 'and the longest rank name');
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.screenshot({ path: `${SHOTS}/27-card-longest-rank.png` });
+  await page.mouse.click(40, 400);
+  await sleep(400);
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.mouse.click(726, 148);
+  await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Who is playing?" with a long rank name');
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/27b-who-is-playing-long-rank.png` });
+  await page.mouse.click(512, 360);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub as Orbit');
+  await sleep(700);
+  await openParentPage();
+  const rows = await page.$$eval('input.treat', (all) => all.length);
+  check(rows === 15 && (await page.$$eval('th.place', (h) => h.map((e) => e.textContent).join())) === 'Moon Base,Mars Camp,Ring Station', 'the parent page lists every place with its five buildings');
+  await (await page.$('th.place')).evaluate((e) => e.closest('table').scrollIntoView());
+  await page.screenshot({ path: `${SHOTS}/28-parent-places.png`, fullPage: true });
+  await page.click('#back');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+  // As it was before.
+  await page.evaluate(async (was) => {
+    const st = window.__wallE.store;
+    const all = await st.get('profiles', []);
+    for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
+    window.__wallE.game.scene.start('Hub');
+  }, orbitStars);
   await sleep(900);
 
   // ---- A second "Comet", as if made on another device: a parent joins the two

@@ -181,6 +181,7 @@ describe('the end card', () => {
     const opened: News = { badges: [], rankUp: 'Pilot', opened: 'Rocket pad', treat: true };
     expect(endWords(f, opened, false).next).toBe('New in the Moon Base: Rocket pad. A family treat is waiting!');
     expect(endWords(f, { ...opened, treat: false }, false).next).toBe('New in the Moon Base: Rocket pad');
+    expect(endWords(f, { ...opened, opened: 'Greenhouse', treat: false }, false).next).toBe('New in Mars Camp: Greenhouse');
     expect(endWords(f, opened, true)).toMatchObject({ next: expect.stringMatching(/^15 minutes of flying/), isNews: false });
   });
 });

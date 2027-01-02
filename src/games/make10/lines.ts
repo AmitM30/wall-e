@@ -1,5 +1,5 @@
 import { BADGES, badgeLine, badgeNews, howLine, type Badge } from '../../core/badges';
-import { BUILDINGS, RANKS } from '../../core/stars';
+import { BUILDINGS, PLACES, RANKS, placeOf, type Building } from '../../core/stars';
 import type { Line } from '../../core/voice';
 import { possibleOptions, type BondItem, type RoundItem } from './items';
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from './levels';
@@ -26,16 +26,17 @@ const howMany = (target: number): Line => ({ key: `how-many-${target}`, text: `H
 const starsLine = (n: number): Line => ({ key: `stars-${n}`, text: `You earned ${n} ${n === 1 ? 'star' : 'stars'}!` });
 
 function rankLine(name: string): Line {
-  const article = /^[AEIOU]/.test(name) ? 'an' : 'a';
+  // No U: "a Universe Legend".
+  const article = /^[AEIO]/.test(name) ? 'an' : 'a';
   return { key: `rank-${name.toLowerCase().replaceAll(' ', '-')}`, text: `You are now ${article} ${name}!` };
 }
 
-type Building = (typeof BUILDINGS)[number];
-
-const buildingLine = (b: Building): Line => ({
-  key: `building-${b.id}`,
-  text: `And the Moon Base has a new ${b.name}!`,
-});
+function buildingLine(b: Building): Line {
+  const place = placeOf(b.id);
+  // The Moon Base lines keep their first wording, so that a recording of one stays right.
+  const name = place === PLACES[0] ? b.name : b.name.toLowerCase();
+  return { key: `building-${b.id}`, text: `And ${place.called} has a new ${name}!` };
+}
 
 /** When a rocket arrives; the first of a level also says what to do. */
 export function roundLines(item: BondItem, first: boolean): Line[] {
