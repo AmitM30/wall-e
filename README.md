@@ -1,10 +1,11 @@
 # wall-e: Space-Block Academy
 
-Maths and physics learning games for kids, built as one installable web app.
+Maths, shape and physics learning games for kids, built as one installable web app.
 
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
+| Mirror Blocks | 4-7 | Build the other side of a block picture, then fold it over | Symmetry: twins across a line, matching colours, a flat mirror, two mirrors |
 | Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
 | Lunar Lander | 10-12 | Fire the engine against gravity: hold it on, or set its push with a lever | Gravity, forces, newtons, net force, fractions |
 
@@ -13,9 +14,9 @@ Maths and physics learning games for kids, built as one installable web app.
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads), gentle and thrifty landings (Lander) |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads; Mirror Blocks: six pictures a level, as Make 10), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
-| Badges | Ten round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
+| Badges | Twelve round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
 | Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
@@ -38,6 +39,15 @@ tank size from 5 to 10 comes once, and after a second miss the blocks that have 
 The last level is Make 20. The rocket has two tanks side by side, ten places each. The left one is
 full and the right one holds 1 to 9 blocks, which the child fills as in the first levels. It stands
 as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six rockets are the same.
+
+In Mirror Blocks one side of a picture is built, and the child taps places to build the other.
+A big button folds the picture over its mirror: blocks that match click together, and blocks that
+are wrong, and twins that are missing, wobble and stay to be fixed. A fold with any wobble is one
+miss. Level 1 shows the shape to trace, level 2 lights the twin of a block that is touched, and
+from level 3 there is no help until a second miss, when the places still wrong glow. Level 3 adds a
+tray of colours, level 4 lays the mirror flat, and level 5 has two mirrors. Before a level the child
+picks one of three picture packs: adventure, animals or space. The pictures are our own block art,
+kept in `games/mirror/pictures.ts` as the part a child is given, so each is symmetric by make.
 
 In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple
 enough to work out: twice the pull goes twice as far, twice the friction or twice the load half
@@ -68,7 +78,7 @@ While a Lander mission is flown, the speed (a bar, later a number) turns green w
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
 the fuel to keep for the third star, and goes out when the fuel falls below it.
 
-After a level of Make 10 or Push and Roll the child is back on its level path, where the next
+After a level of Make 10, Mirror Blocks or Push and Roll the child is back on its level path, where the next
 level to play pulses. Nothing starts by itself, and the home button is there.
 
 Every game is always visible, in learning order; the ones that fit the player's age are marked "For you".
@@ -77,8 +87,8 @@ There are no coins, shops, streaks or leaderboards.
 ## Design rules
 
 1. **The concept is the controller.** If you can win without the maths, redesign the game.
-2. **No reading for ages 5-6.** Voice, numerals and animation only. Push and Roll needs none either.
-3. **Failure is cheap.** Make-10 and Push and Roll have no fail state; the lander crashes and retries at once.
+2. **No reading for ages 5-6.** Voice, numerals and animation only. Mirror Blocks and Push and Roll need none either.
+3. **Failure is cheap.** Make-10, Mirror Blocks and Push and Roll have no fail state; the lander crashes and retries at once.
 4. **Symbols beside mechanics.** Every action shows its number sentence or its sum, once the game has taught it.
    The Lander brings one idea at a time: no word, unit or number shows before the mission that teaches it.
 5. **Rewards inform, never pay.** No currency, loot or guilt streaks.
@@ -129,6 +139,8 @@ src/
   games/
     allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
+    mirror/               pictures.ts (the block art), levels.ts (turns, folds and which picture), lines.ts,
+                          art.ts and the scene
     pushroll/             physics.ts, levels.ts (pads and stars), lines.ts, art.ts and the scene
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads;
                           pictures.ts and lever.ts draw the path's stages, the brief cards and the lever
@@ -233,7 +245,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: three games (Make 10 with nine levels, Push and Roll with five, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
+Done: four games (Make 10 with nine levels, Mirror Blocks with five, Push and Roll with five, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

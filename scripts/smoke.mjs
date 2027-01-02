@@ -196,6 +196,118 @@ async function pushAndRoll() {
   await device.close();
 }
 
+/** Mirror Blocks, with a player of its own on a device of its own. */
+async function mirrorBlocks() {
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const S = `window.__wallE.game.scene.getScene('Mirror')`;
+  const waitFor = async (expr, label) => {
+    await page.waitForFunction(expr, { timeout: 30000 }).catch(() => {
+      throw new Error(`FAILED (timeout): ${label}`);
+    });
+    console.log(`ok  ${label}`);
+  };
+  const shot = (name) => page.screenshot({ path: `${SHOTS}/mirror-${name}.png` });
+  const ready = (label) => waitFor(`${S}.phase === 'build'`, label);
+  const toDo = () => page.evaluate(`${S}.toDo()`);
+  const tap = async ({ x, y, letter }) => {
+    const tray = await page.evaluate(
+      `(() => { const b = ${S}.tray.find((c) => c.getData('letter') === '${letter}'); return b && ${S}.colour !== '${letter}' ? [b.x, b.y] : null; })()`,
+    );
+    if (tray) await page.mouse.click(...tray);
+    await page.mouse.click(x, y);
+  };
+  const fold = () => page.mouse.click(928, 418);
+  const startLevel = async (n, card) => {
+    await waitFor(`${S}.children?.getByName('path') != null`, 'the level path of Mirror Blocks');
+    const at = await page.evaluate(`(({ x, y }) => [x, y])(${S}.children.getByName('path').getByName('stop-${n}'))`);
+    await page.mouse.click(...at);
+    await waitFor(`${S}.phase === 'pack'`, 'three pictures to choose a pack by');
+    await sleep(500);
+    if (n === 1) await shot('packs');
+    await page.mouse.click(512 + (card - 1) * 315, 400);
+    await ready(`level ${n} starts`);
+    await sleep(400);
+  };
+
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Mia');
+  await page.click('button.age:nth-child(2)');
+  await page.click('#create');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'a player of 5 reaches the hub');
+  await sleep(900);
+  await shot('hub-age-5');
+  await page.evaluate(`window.__wallE.game.scene.getScene('Hub').scene.start('Mirror')`);
+  await startLevel(1, 0);
+  await shot('1-start');
+  await fold();
+  await sleep(200);
+  check((await page.evaluate(`${S}.phase + ${S}.folds`)) === 'build0', 'folding with nothing built costs nothing');
+  // One twin short: a miss, then a second, then the help.
+  const list = await toDo();
+  for (const spot of list.slice(0, -1)) await tap(spot);
+  await shot('1-nearly');
+  await fold();
+  await sleep(250);
+  await shot('1-folding');
+  await waitFor(`${S}.children.list.some((o) => o.name === 'gap')`, 'the missing twin wobbles');
+  await shot('1-miss');
+  await ready('and the child may fix it');
+  check((await page.evaluate(`${S}.helpLayer.list.length`)) === 0, 'nothing glows after one miss');
+  await fold();
+  await waitFor(`${S}.phase === 'build' && ${S}.helpLayer.list.length === 1`, 'after a second miss the twin glows');
+  await sleep(300);
+  await shot('1-help');
+  for (let turn = 0; turn < 6; turn++) {
+    await waitFor(`${S}.phase === 'build' && ${S}.turnIndex === ${turn}`, `picture ${turn + 1} is ready`);
+    for (const spot of await toDo()) await tap(spot);
+    await fold();
+    await waitFor(`['whole', 'end'].includes(${S}.phase)`, 'and folds whole');
+    if (turn === 0) {
+      await sleep(700);
+      await shot('1-whole');
+    }
+  }
+  await waitFor(`${S}.phase === 'end'`, 'the level ends');
+  await sleep(2500);
+  await shot('1-end');
+  const stars = await page.evaluate(
+    async () => (await window.__wallE.store.get(`stars.${(await window.__wallE.store.get('profiles', []))[0].id}`, {}))['mirror-blocks:1'],
+  );
+  check(stars === 2, 'one picture with a miss leaves 2 stars');
+
+  // Every other level, as it starts and with a colour or a place wrong.
+  await page.evaluate(async () => {
+    const { store } = window.__wallE;
+    const [p] = await store.get('profiles', []);
+    await store.set(`stars.${p.id}`, Object.fromEntries([1, 2, 3, 4].map((n) => [`mirror-blocks:${n}`, 2])));
+  });
+  for (const [level, card] of [[2, 1], [3, 1], [4, 2], [5, 1]]) {
+    await page.evaluate(`${S}.scene.restart()`);
+    await sleep(200);
+    await startLevel(level, card);
+    await shot(`${level}-start`);
+    const spots = await toDo();
+    for (const spot of spots.slice(0, Math.ceil(spots.length / 2))) await tap(spot);
+    await fold();
+    await ready('half a side does not match');
+    await fold();
+    await waitFor(`${S}.phase === 'build' && ${S}.helpLayer.list.length > 0`, 'and the rest glows after a second try');
+    await sleep(300);
+    await shot(`${level}-help`);
+    for (const spot of await toDo()) await tap(spot);
+    await shot(`${level}-built`);
+    await fold();
+    await waitFor(`${S}.phase === 'whole'`, 'then the whole picture');
+    await sleep(700);
+    await shot(`${level}-whole`);
+  }
+  await device.close();
+}
+
 try {
   // However long the server takes to start, which is longer on a busy machine.
   for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
@@ -1280,6 +1392,7 @@ try {
   await old.close();
 
   await pushAndRoll();
+  await mirrorBlocks();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');
