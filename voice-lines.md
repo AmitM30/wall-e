@@ -51,14 +51,13 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-8-2-10 | 8 and 2 make 10! | `make-8-2-10.m4a` |
 | make-9-1-10 | 9 and 1 make 10! | `make-9-1-10.m4a` |
 
-## 3. When a level ends (19)
+## 3. When a level ends (18)
 
 | Key | Say this | File name |
 | --- | --- | --- |
 | stars-1 | You earned 1 star! | `stars-1.m4a` |
 | stars-2 | You earned 2 stars! | `stars-2.m4a` |
 | stars-3 | You earned 3 stars! | `stars-3.m4a` |
-| goodbye | See you next time. | `goodbye.m4a` |
 | new-badge | New badge! | `new-badge.m4a` |
 | badge-making-5 | Making 5. | `badge-making-5.m4a` |
 | badge-making-10 | Making 10. | `badge-making-10.m4a` |

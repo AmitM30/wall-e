@@ -27,8 +27,8 @@ describe('what Make 10 says', () => {
     expect(words(countLines(4))).toBe('Count the empty spaces. 1. 2. 3. 4.');
   });
 
-  it('ends a level with its stars and a goodbye', () => {
-    expect(words(endLines(plainEnd))).toBe('You earned 1 star! See you next time.');
+  it('ends a level with its stars, and no goodbye: the child may go straight on', () => {
+    expect(words(endLines(plainEnd))).toBe('You earned 1 star!');
   });
 
   it('ends a level with all its news, in order', () => {
@@ -41,7 +41,7 @@ describe('what Make 10 says', () => {
     };
     expect(words(endLines(end))).toBe(
       'You earned 3 stars! New badge! Making 5. Perfect ten. You are now an Explorer! ' +
-        'And the Moon Base has a new Rocket pad! A family treat is waiting there! See you next time.',
+        'And the Moon Base has a new Rocket pad! A family treat is waiting there!',
     );
     expect(words(endLines({ ...plainEnd, rankUp: 'Pilot' }))).toContain('You are now a Pilot!');
   });

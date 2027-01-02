@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/avatars';
-import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen } from '../src/core/catalog';
+import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen, nextLevel } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
@@ -138,6 +138,20 @@ describe('catalogue', () => {
     expect(gameStars(lander, { 'lander:1': 3, 'lander:2': 1, 'make10:1': 3 })).toBe(4);
   });
 
+  it('points at the first open level that does not yet open the next one', () => {
+    const make10 = gameById('make10');
+    expect(nextLevel(make10, {})).toBe(0);
+    // One star opens nothing, so the same level is still the one to play.
+    expect(nextLevel(make10, { 'make10:1': 1 })).toBe(0);
+    expect(nextLevel(make10, { 'make10:1': 2 })).toBe(1);
+    expect(nextLevel(make10, { 'make10:1': 3, 'make10:2': 1 })).toBe(1);
+    const all = Object.fromEntries(make10.levels.map((l) => [l.key, 2]));
+    expect(nextLevel(make10, all)).toBeNull();
+    // Stars past a locked level, as a joined player can have: the first gap still comes first.
+    expect(nextLevel(make10, { 'make10:3': 3 })).toBe(0);
+    expect(nextLevel(gameById('lander'), { 'lander:1': 1 })).toBe(1);
+  });
+
   it('level keys are unique and match each game', () => {
     const keys = CATALOG.flatMap((g) => g.levels.map((l) => l.key));
     expect(new Set(keys).size).toBe(keys.length);
@@ -155,12 +169,11 @@ describe('make-10 levels', () => {
     }
   });
 
-  it('gives one star for finishing, two at 80% first time, three for all', () => {
-    expect(starsForLaunches(0, 10)).toBe(1);
-    expect(starsForLaunches(7, 10)).toBe(1);
-    expect(starsForLaunches(8, 10)).toBe(2);
-    expect(starsForLaunches(9, 10)).toBe(2);
-    expect(starsForLaunches(10, 10)).toBe(3);
+  it('gives one star for finishing, two with at most one miss, three with none', () => {
+    expect(starsForLaunches(0, 6)).toBe(1);
+    expect(starsForLaunches(4, 6)).toBe(1);
+    expect(starsForLaunches(5, 6)).toBe(2);
+    expect(starsForLaunches(6, 6)).toBe(3);
     expect(starsForLaunches(0, 0)).toBe(0);
   });
 });

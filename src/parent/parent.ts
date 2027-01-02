@@ -1,5 +1,6 @@
 import { masteryPct } from '../core/elo';
 import { escapeHtml, whenText } from '../core/html';
+import { newVersionReady } from '../core/newVersion';
 import { listProfiles } from '../core/profiles';
 import { recentAccuracy, stateLabel } from '../core/progress';
 import { saveSettings, settings } from '../core/settings';
@@ -18,12 +19,13 @@ import {
   type LinkResult,
 } from '../core/sync';
 import { formatCode } from '../core/syncContract';
+import { VERSION_HTML } from '../core/version';
 import { confirmBox } from './confirmBox';
 import { joinHtml, wireJoin, type Player } from './joinSection';
 
 /**
  * Parent page: a plain HTML overlay behind a small maths gate.
- * Shows mastery per skill, and offers the family code, joining players, backup, switches and reset.
+ * Shows mastery per skill and the version, and offers the family code, joining players, backup, switches and reset.
  */
 
 const el = (): HTMLElement => document.getElementById('parent') as HTMLElement;
@@ -181,8 +183,13 @@ async function render(close: () => void, news = ''): Promise<void> {
       <div class="row" style="margin-top:32px">
         <button class="primary" id="back">Back to the game</button>
       </div>
+
+      <p class="version">${VERSION_HTML}</p>
+      <p id="new-version" aria-live="polite"></p>
     </div>`;
 
+  const newVersion = root.querySelector<HTMLElement>('#new-version')!;
+  void newVersionReady.then(() => (newVersion.textContent = 'A new version is ready. Close the app and open it again.'));
   const msg = root.querySelector<HTMLElement>('#family-msg')!;
   msg.textContent = news;
   wireFamily(close, msg);

@@ -241,7 +241,7 @@ export class Device {
     await this.switchPlayer();
     // The last card drawn.
     await this.shown('Profile', 'New player');
-    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|.*★.*)$/.test(t));
+    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|Version .*|.*★.*)$/.test(t));
     await this.tapCard(tag);
     await this.hub();
     return tags;
@@ -339,13 +339,65 @@ export class Device {
   async startMake10() {
     await this.tap(await this.shown('Hub', 'Make 10'));
     await this.tap(await this.shown('Make10', '1'));
+    return (await this.make10Round()).have;
+  }
+
+  /** In a Make 10 level: waits until the child may move, and returns what is on screen. */
+  make10Round() {
     return eventually(async () => {
-      const { busy, have } = await this.page.evaluate(() => {
+      const round = await this.page.evaluate(() => {
         const game = window.__wallE.game.scene.getScene('Make10');
-        return { busy: game.busy, have: game.round?.item.have };
+        if (game.busy) return null;
+        const { have, need } = game.round.item;
+        const stacks = game.stacks.map((s) => ({ n: s.n, x: s.homeX, y: s.homeY }));
+        return { have, need, stacks, launches: game.launches };
       });
-      assert.equal(busy, false, 'The rocket should arrive');
-      return have;
+      assert.ok(round, 'The rocket should arrive');
+      return round;
+    });
+  }
+
+  /** Drags one of the offered stacks to the rocket: the one that fits, or one that does not. */
+  async dragStack(fits = true) {
+    const { need, stacks } = await this.make10Round();
+    const { x, y } = stacks.find((s) => (s.n === need) === fits);
+    await sleep(500); // The stacks pop in.
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(600, 500, { steps: 6 });
+    await this.page.mouse.move(300, 480, { steps: 8 });
+    await this.page.mouse.up();
+  }
+
+  /** In a Make 10 level: plays it to its stars. The first try of the first `misses` launches is wrong. */
+  async finishMake10Level(misses = 0) {
+    let launches = 0;
+    for (;;) {
+      const round = await this.make10Round();
+      assert.equal(round.launches, launches, 'Each drag should count once');
+      if (launches < misses) {
+        await this.dragStack(false);
+        await this.make10Round();
+      }
+      await this.dragStack();
+      launches += 1;
+      const done = await eventually(async () => {
+        const game = await this.page.evaluate(() => {
+          const s = window.__wallE.game.scene.getScene('Make10');
+          return { launches: s.launches, busy: s.busy, tick: s.children.list.some((o) => o.list?.[1]?.text === '\u2713') };
+        });
+        assert.ok(game.tick || (game.launches === launches && !game.busy), 'The rocket should launch');
+        return game.tick;
+      });
+      if (done) return launches;
+    }
+  }
+
+  /** The stops of the Make 10 level path that pulse, by the number written on them. */
+  pulsingStops() {
+    return this.page.evaluate(() => {
+      const s = window.__wallE.game.scene.getScene('Make10');
+      return s.children.list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.list[1].text);
     });
   }
 

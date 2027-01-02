@@ -135,6 +135,14 @@ body {
   color: #7fdcff;
 }
 
+#parent .version {
+  margin: 32px 0 0;
+}
+
+#parent .version small {
+  color: #9aa3c7;
+}
+
 #parent .code {
   margin: 0;
   font-size: 40px;
