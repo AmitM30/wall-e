@@ -32,6 +32,13 @@ Feature: A parent can put a player right
     Then "Lunar Lander" comes first on the tablet, marked "For you"
     And the family's online copy says "Comet" is 10
 
+  Scenario: Tapping on while the edit waits changes nothing
+    Given "Comet", age 6, plays on the tablet with a family code
+    When the hub reopens on the tablet over a slow connection
+    And a parent changes the age of "Comet" to 10 on the tablet, and taps age 5 and "Save" while it waits
+    Then "Lunar Lander" comes first on the tablet, marked "For you"
+    And the family's online copy says "Comet" is 10
+
   Scenario: Going straight from a treat to "Edit" keeps both
     Given "Comet", age 6, plays on the tablet
     When a parent types the treat "Pizza night" on the tablet, and taps "Edit" for "Comet" at once

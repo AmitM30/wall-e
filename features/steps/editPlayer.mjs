@@ -28,6 +28,19 @@ When(
   },
 );
 
+When(
+  'a parent changes the age of {string} to {int} on the {word}, and taps age {int} and "Save" while it waits',
+  async function (tag, age, name, other) {
+    const device = await this.device(name);
+    await edit(device, tag, { age }, async () => {
+      await device.page.waitForFunction(() => document.querySelector('#hint')?.textContent === 'One moment...');
+      await device.pickAge(other);
+      await device.page.click('#create');
+      await this.letNewsArrive();
+    });
+  },
+);
+
 /** All a device keeps, by table. */
 const kept = async (device) => ({
   kv: await device.saved('kv'),

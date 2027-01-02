@@ -26,6 +26,8 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
   // Nobody is given an age they did not pick: it decides which games come first.
   let age = player?.age ?? null;
   let avatar = player?.avatar ?? Math.floor(Math.random() * AVATARS.length);
+  /** From a tap on Save until it is done: what was chosen stays as it is, and a second tap does nothing. */
+  let saving = false;
 
   root.hidden = false;
   root.innerHTML = `
@@ -61,6 +63,7 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
   const done = root.querySelector<HTMLButtonElement>('#create')!;
   root.querySelectorAll<HTMLButtonElement>('button.age').forEach((b) =>
     b.addEventListener('click', () => {
+      if (saving) return;
       age = Number(b.textContent);
       root.querySelectorAll('button.age').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
       done.disabled = false;
@@ -69,6 +72,7 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
   );
   root.querySelectorAll<HTMLButtonElement>('.swatch').forEach((b) =>
     b.addEventListener('click', () => {
+      if (saving) return;
       avatar = Number(b.dataset.i);
       root.querySelectorAll('.swatch').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
     }),
@@ -82,13 +86,15 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
       resolve(result);
     };
     const save = async () => {
-      if (done.disabled || age === null) return;
+      if (saving || age === null) return;
       const tag = cleanTag(tagInput.value);
       if (tag.length < 2) {
         err.textContent = 'Type a tag of at least 2 letters.';
         return;
       }
+      saving = true;
       done.disabled = true;
+      tagInput.readOnly = true;
       if (player) {
         // A sync on its way left with the player as they were, and its answer would put that back.
         hint.textContent = 'One moment...';
@@ -101,7 +107,9 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
       if (!(player && same(player)) && (await listProfiles()).some(same)) {
         err.textContent = 'That tag is already in use here. Pick another.';
         hint.textContent = '';
+        saving = false;
         done.disabled = false;
+        tagInput.readOnly = false;
         return;
       }
       if (player) {
