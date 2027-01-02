@@ -4,6 +4,7 @@ import { MAX_PROFILES, listProfiles, setActive, type Profile } from '../core/pro
 import { sfx, unlockAudio } from '../core/sfx';
 import { getStars, rankFor, totalStars } from '../core/stars';
 import { C, H, HEX, W, starfield, txt } from '../core/ui';
+import { VERSION } from '../core/version';
 import { openProfileForm } from '../parent/profileForm';
 
 /** "Who is playing?" The first screen, and the way to switch player. */
@@ -15,6 +16,7 @@ export class ProfileScene extends Phaser.Scene {
   create(): void {
     starfield(this, 110, H);
     txt(this, W / 2, 130, 'Who is playing?', 46);
+    txt(this, W / 2, H - 36, VERSION, 16, HEX.dim, false);
     void this.build();
   }
 

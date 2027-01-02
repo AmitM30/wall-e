@@ -19,11 +19,21 @@ export async function startGame(clips = {}) {
     await cp('public', publicDir, { recursive: true, filter: (from) => resolve(from) !== resolve('public/voice') });
     await mkdir(voice);
     for (const [file, content] of Object.entries(clips)) await writeFile(join(voice, file), content);
-    await build({ logLevel: 'error', publicDir, build: { outDir, emptyOutDir: true } });
+    const buildIt = () => build({ logLevel: 'error', publicDir, build: { outDir, emptyOutDir: true } });
+    await buildIt();
     // The name matters, not only the address: the game talks to the local Worker only from "localhost".
     const server = await preview({ logLevel: 'error', build: { outDir }, preview: { host: 'localhost', port: 0 } });
     return {
       url: server.resolvedUrls.local[0],
+      /** Puts a new version in its place, as the deploy workflow does after a merge. Only its version differs. */
+      async release() {
+        process.env.RELEASE = 'true';
+        try {
+          await buildIt();
+        } finally {
+          delete process.env.RELEASE;
+        }
+      },
       async stop() {
         await server.close();
         await removeFiles();
