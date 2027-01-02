@@ -34,8 +34,8 @@ When('a new version comes out, and both devices download it', async function () 
   for (const { page } of devices) {
     await page.evaluate(async () => {
       const tookOver = new Promise((done) => navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }));
-      // A browser looks for a new version whenever the game opens. Asking here puts it in the middle of a level.
-      await (await navigator.serviceWorker.ready).update();
+      // As when the game comes back to the front, which is when it looks for a new version.
+      document.dispatchEvent(new Event('visibilitychange'));
       await tookOver;
     });
     // Time enough for a page that would reload.

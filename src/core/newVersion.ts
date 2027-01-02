@@ -5,6 +5,9 @@
  * that is open stays as it is until the app is closed: a child may be in the middle of a level.
  * It does not hold the new version back until then, because iPadOS 15 can forget a version
  * that is held back when the app closes, and would never get to it (WebKit bug 199110).
+ *
+ * So an open page can outlive the files of its own version: nothing may be loaded by a hashed
+ * name, such as with `import()`, after the game has started.
  */
 export const newVersionReady = new Promise<void>((ready) => {
   // Missing in some private windows, and there is nothing to wait for there.

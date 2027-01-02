@@ -129,10 +129,10 @@ days without use; Home Screen apps are exempt. The parent page (top-right menu o
 the hub) has a one-tap progress export as a backup.
 
 To see which version is loaded, look at the bottom of "Who is playing?", of the parent page
-or of the progress page. The game looks for a new version each time it opens, and never changes
-while it is open. Once a new version is on the device, the parent page says "A new version is
-ready. Close the app and open it again." On an iPad, close it by swiping it away in the app
-switcher: going to the Home Screen only hides it.
+or of the progress page. The game looks for a new version each time it opens or comes back
+to the front, and never changes while it is open. Once a new version is on the device, the
+parent page says "A new version is ready. Close the app and open it again." On an iPad, close
+it by swiping it away in the app switcher: going to the Home Screen only hides it.
 
 ## Recorded voice
 
