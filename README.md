@@ -4,7 +4,7 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
-| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank | Counting, number bonds to 5, to 6 to 9 and to 10 |
+| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9 and to 10, taking away within 10 |
 | Lunar Lander | 10-12 | Fire the engine against gravity: hold it on, or set its push with a lever | Gravity, forces, newtons, net force, fractions |
 
 ## How progress works
@@ -13,9 +13,9 @@ Maths and physics learning games for kids, built as one installable web app.
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
-| Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
+| Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
 | Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
-| Moon Base | Buildings appear on the hub | The family's stars added together |
+| Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
 In Make 10 a wrong stack bounces back. After a second miss the empty spaces are counted
@@ -28,6 +28,11 @@ nearly empty and mixed. A rocket is as big as its tank, and its tank has as many
 number to make. A level with two numbers plays both, three launches each. With 6 and 7 there are 2
 to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
 same. A level a child has opened stays open, also when new levels are put in before it.
+
+The last level is Take away. A rocket arrives with a full tank, too heavy to lift off, and a sign
+on it shows how many blocks may stay. The child drags a crate to the rocket, and that many blocks
+hop from the tank into it. Only the crate that leaves what the sign says lets the rocket go. Each
+tank size from 5 to 10 comes once, and after a second miss the blocks that have to go are counted.
 
 The Lander path has nine missions in five stages, which stand apart on the path:
 
@@ -87,11 +92,11 @@ src/
     catalog.ts            every game and its levels: add a level here
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
-    stars.ts              stars, ranks and Moon Base thresholds
+    stars.ts              stars, ranks, and the places with their buildings
     glow.ts               the light on the right answer after a second miss
     levelPath.ts          a game's level path, drawn; pathLayout.ts says where each stop goes
     badges.ts             the badges, their pictures, and which stars earn them
-    treats.ts             family treats tied to Moon Base buildings
+    treats.ts             family treats tied to the buildings
     store.ts              IndexedDB (Dexie), local-first, with export
     syncContract.ts       what travels between the game and the sync service
     sync.ts  merge.ts     talks to the sync service and folds in its answer
@@ -101,10 +106,10 @@ src/
     sfx.ts                synthesised sound effects, and the one audio context
     voice.ts              says lines: a parent's recording of each, or the device's speech
     ui.ts                 colours, text, buttons, badge patches
-  scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base),
-                          and the player's card with the sash of badges
+  scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built),
+                          the building pictures, and the player's card with the sash of badges
   games/
-    make10/               one folder per game; lines.ts holds all that Make 10 says
+    make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads;
                           pictures.ts and lever.ts draw the path's stages, the brief cards and the lever
   parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
@@ -146,6 +151,14 @@ was tried. It is worked out from the saved attempts; the parent page counts this
 
 - The device's own copy is the one the games use. Sync runs when the hub opens and
   after each level, never blocks play, and sends what it missed next time.
+- A device sends a player only when that player was made, edited or joined on it, or when
+  the service turns out not to know them. An edit so reaches every linked device. If two
+  devices edit the same player, the one that syncs last wins.
+- A device that has not updated its game yet still sends all its players, and so can undo
+  an edit until it updates. An installed app runs the old version once more when it is opened
+  after a release, so this can happen at that opening too, even to an edit made before the
+  update. After such a release, open, close and open the game again on every device. Then check
+  each child's age and correct it once, on one device.
 - The service keeps each child's tag, age, character, stars, skills and attempts,
   and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.
@@ -155,8 +168,6 @@ was tried. It is worked out from the saved attempts; the parent page counts this
 - A child with a player on two devices shows twice after linking. A parent can join
   the two on the parent page, with or without a code. The newer player always goes
   into the older one, and stays as a hidden pointer so that every device follows.
-- A player edited on one device keeps the change there. Another linked device does not
-  take it over yet: it keeps its own copy of the tag, age and character, and sends that.
 - A parent can delete the online copy. Nothing is left but a mark that the code was
   deleted, so that no device can bring it back; each device keeps its own progress
   and is unlinked at its next sync. Cloudflare keeps point-in-time backups of the
@@ -202,7 +213,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: two games (Make 10 with seven levels, Lunar Lander with nine), players, stars, ranks, badges, shared Moon Base,
+Done: two games (Make 10 with eight levels, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

@@ -4,6 +4,19 @@ Feature: Make 10 shows the right stack after a second miss
   counted, and when the voice has counted them the right stack glows. It hides while a stack is
   in hand, and ends only when a stack is dropped in the rocket.
 
+  Scenario: Taking away, what has to go is counted and then the right crate glows
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as Take away on the tablet
+    When "Comet" starts Take away on the tablet
+    And "Comet" drags a wrong stack on the tablet
+    Then no stack glows on the tablet
+    And the tank on the tablet is full again
+    When "Comet" drags a wrong stack on the tablet
+    Then the tablet counted what has to go
+    And the right stack comes to glow on the tablet
+    When "Comet" drags the right stack once on the tablet
+    Then the tablet has counted one launch, and one more attempt
+
   Scenario: The right stack glows after the counting, and a launch after it is not a first try
     Given "Comet", age 5, plays on the tablet
     When "Comet" starts Make 10 on the tablet

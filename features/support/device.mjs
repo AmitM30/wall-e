@@ -129,6 +129,26 @@ export class Device {
     };
   }
 
+  /** Loses whatever is asked of the sync service, until the function this returns is called. */
+  async cutOffSync() {
+    const { page, syncUrl } = this;
+    let lost = 0;
+    const sort = (request) => {
+      if (!request.url().startsWith(syncUrl)) return request.continue();
+      // The question a browser asks first goes through, so that the sync itself is what fails.
+      if (request.method() === 'OPTIONS') return request.continue();
+      lost += 1;
+      return request.abort('failed');
+    };
+    await page.setRequestInterception(true);
+    page.on('request', sort);
+    return async () => {
+      await eventually(async () => assert.ok(lost > 0, `The ${this.name} should have tried to sync`));
+      page.off('request', sort);
+      await page.setRequestInterception(false);
+    };
+  }
+
   // ---- The canvas. Phaser draws it, so its text is read from the running scene.
 
   /** The text a scene shows now, each with its place; what is hidden is left out. Empty if that scene is not on screen. */
@@ -248,7 +268,10 @@ export class Device {
     await this.switchPlayer();
     // The last card drawn.
     await this.shown('Profile', 'New player');
-    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|Version .*|.*★.*)$/.test(t));
+    // Under each tag are the rank and, on a line of their own, the stars.
+    const texts = (await this.texts('Profile')).map((t) => t.text);
+    const ranks = texts.filter((_, i) => texts[i + 1]?.startsWith('★'));
+    const tags = texts.filter((t) => !ranks.includes(t) && !/^(Who is playing\?|New player|Version .*|★.*)$/.test(t));
     await this.tapCard(tag);
     await this.hub();
     return tags;
@@ -371,8 +394,9 @@ export class Device {
         if (game.busy) return null;
         const { have, need, target } = game.round.item;
         const stacks = game.stacks.map((s) => ({ n: s.n, x: s.homeX, y: s.homeY }));
-        const places = game.rocket.list.filter((o) => o.type === 'Image').length;
-        return { have, need, target, places, stacks, launches: game.launches };
+        const images = game.rocket.list.filter((o) => o.type === 'Image');
+        const full = images.filter((o) => o.texture.key === 'block-fuel').length;
+        return { have, need, target, places: images.length, full, stacks, launches: game.launches };
       });
       assert.ok(round, 'The rocket should arrive');
       return round;
@@ -512,6 +536,30 @@ export class Device {
           };
         }),
       skill,
+    );
+  }
+
+  /** Writes this many stars into storage for a child, as if earned here, three to a level. */
+  async keepStars(tag, count) {
+    const { id } = (await this.saved('kv')).find((row) => row.key === 'profiles').value.find((p) => p.tag === tag);
+    const levels = Array.from({ length: Math.ceil(count / 3) }, (_, i) => [`kept:${i}`, Math.min(3, count - 3 * i)]);
+    await this.page.evaluate(
+      (row) =>
+        new Promise((resolve, reject) => {
+          const opening = indexedDB.open('wall-e');
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const writing = db.transaction('kv', 'readwrite');
+            writing.objectStore('kv').put(row);
+            writing.onerror = () => reject(writing.error);
+            writing.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        }),
+      { key: `stars.${id}`, value: Object.fromEntries(levels) },
     );
   }
 

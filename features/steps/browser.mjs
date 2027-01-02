@@ -430,7 +430,8 @@ Then('the saved player, stars and attempts are still there', async function () {
   for (const table of ['kv', 'skills', 'attempts']) {
     // Attempts gain two fields for syncing; everything else stays as it was.
     const rows = (await device.saved(table)).map(({ uid, synced, ...row }) => row);
-    assert.deepEqual(rows, this.previous[table]);
+    // The hub notes which place it showed last, which an older version did not. Nothing else is new.
+    assert.deepEqual(rows.filter((row) => row.key !== 'placeSeen'), this.previous[table]);
   }
 });
 
@@ -464,6 +465,52 @@ Then('the {word} has sent nothing to the sync service', async function (name) {
   await device.page.waitForNetworkIdle({ idleTime: 500 });
   assert.deepEqual(device.sent, []);
 });
+
+// ---- Players on every device
+
+Given('{string}, age {int}, is made on the {word} as well', async function (tag, age, name) {
+  await (await this.device(name)).makeAnotherPlayer(tag, age);
+});
+
+/** The players the device keeps and shows, once what is on its way has arrived. */
+async function hasPlayers(world, name, tags) {
+  const device = await world.device(name);
+  await device.page.waitForNetworkIdle({ idleTime: 300 });
+  await eventually(async () => {
+    const { value } = (await device.saved('kv')).find((row) => row.key === 'profiles');
+    assert.deepEqual(
+      value.filter((p) => !p.mergedInto).map((p) => p.tag).sort(),
+      tags,
+    );
+  });
+}
+
+Then('the {word} has the players {string} and {string}', async function (name, first, second) {
+  await hasPlayers(this, name, [first, second].sort());
+});
+
+Then('the {word} has the one player {string}', async function (name, tag) {
+  await hasPlayers(this, name, [tag]);
+});
+
+When(
+  'a parent joins {string} into {string} on the {word}, while the sync service cannot be reached',
+  async function (goes, stays, name) {
+    const device = await this.device(name);
+    await device.openParentPage();
+    const restore = await device.cutOffSync();
+    for (const tag of [stays, goes]) {
+      const cards = await device.page.$$('#join .pick');
+      for (const card of cards) if ((await card.$eval('b', (b) => b.textContent)) === tag) await card.click();
+    }
+    this.parentAt = device;
+    await device.askedAfter('#join-go');
+    await device.page.click('#box-yes');
+    await device.page.waitForFunction(() => !document.querySelector('#join'));
+    await restore();
+    await device.closeParentPage();
+  },
+);
 
 // ---- The progress page
 

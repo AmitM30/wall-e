@@ -49,6 +49,16 @@ export const SKILLS: Skill[] = [
     masteryTheta: 1100,
   },
   {
+    id: 'take-away-10',
+    band: 'junior',
+    name: 'Take away within 10',
+    prereqs: ['bonds-10'],
+    ncert: 'Class 1, Joyful Mathematics',
+    games: ['make10'],
+    startTheta: 950,
+    masteryTheta: 1060,
+  },
+  {
     id: 'forces-thrust',
     band: 'senior',
     name: 'Forces: thrust against weight',

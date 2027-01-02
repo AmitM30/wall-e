@@ -34,7 +34,7 @@ describe('editing a player', () => {
     });
     const before = { skills: await store.allSkills(), attempts: await store.allAttempts() };
 
-    await editProfile(made.id, 'Nova', 10, 5);
+    await editProfile(made.id, { tag: 'Nova', age: 10, avatar: 5 });
 
     expect(await saved()).toEqual([{ ...made, tag: 'Nova', age: 10, avatar: 5 }, other]);
     expect(await getStars(made.id)).toEqual({ 'make10:1': 3 });
@@ -43,20 +43,20 @@ describe('editing a player', () => {
 
   it('holds to the same limits as a new player', async () => {
     const { id } = await addProfile('Comet', 6, 2);
-    await editProfile(id, '  <b>The Great   Comet</b>', 40, 23);
+    await editProfile(id, { tag: '  <b>The Great   Comet</b>', age: 40, avatar: 23 });
     expect(await saved()).toMatchObject([{ id, tag: 'bThe Great C', age: 14, avatar: 3 }]);
   });
 
   it('keeps what else is stored with the player, whoever wrote it', async () => {
     await store.set('profiles', [{ ...player('a', 1), later: 'a field of a newer version' }]);
-    await editProfile('a', 'A', 10, 0);
+    await editProfile('a', { tag: 'A', age: 10, avatar: 0 });
     expect(await saved()).toEqual([{ ...player('a', 1), age: 10, later: 'a field of a newer version' }]);
   });
 
   it('changes who they are now if they were joined into another in the meantime', async () => {
     await store.set('profiles', [player('a', 1), player('b', 2)]);
     await joinPlayers('a', 'b');
-    await editProfile('b', 'Comet', 10, 4);
+    await editProfile('b', { tag: 'Comet', age: 10, avatar: 4 });
     expect(await saved()).toEqual([
       { ...player('a', 1), tag: 'Comet', age: 10, avatar: 4 },
       { ...player('b', 2), mergedInto: 'a' },
@@ -66,14 +66,14 @@ describe('editing a player', () => {
   it('makes nobody of a player who is not there any more', async () => {
     const { id } = await addProfile('Comet', 6, 2);
     await store.resetAll();
-    await editProfile(id, 'Comet', 10, 2);
+    await editProfile(id, { tag: 'Comet', age: 10, avatar: 2 });
     expect(await listProfiles()).toEqual([]);
   });
 
   it('shows in the one who is playing', async () => {
     const made = await addProfile('Comet', 6, 2);
     setActive(made);
-    await editProfile(made.id, 'Comet', 10, 2);
+    await editProfile(made.id, { tag: 'Comet', age: 10, avatar: 2 });
     expect(await loadActive()).toEqual({ ...made, age: 10 });
   });
 });

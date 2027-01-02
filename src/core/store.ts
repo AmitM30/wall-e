@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { joinedPlayers } from './join';
-import { mergeFamily } from './merge';
+import { mergeFamily, stillToSend } from './merge';
 import type { SyncResponse, WireProfile, WireStars, WireTreats } from './syncContract';
 
 /**
@@ -53,6 +53,10 @@ export const LAST_SYNC = 'lastSync';
 /** kv keys of the family treats and of the time a parent last changed them. */
 export const TREATS = 'treats';
 export const TREATS_AT = 'treatsAt';
+/** kv key of the ids of the players still to be sent to the sync service: made or changed here, or unknown to it. */
+export const UNSENT_PLAYERS = 'unsentPlayers';
+/** kv key of the place last shown on the hub as being built, as an index into PLACES. Stays on this device. */
+export const PLACE_SEEN = 'placeSeen';
 const STARS_PREFIX = 'stars.';
 const NOTHING: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 
@@ -224,6 +228,34 @@ class Store {
     };
   }
 
+  /** A player made or changed here goes with the next sync. Call it in the atomic() that makes the change. */
+  async sendPlayer(id: string): Promise<void> {
+    const waiting = await this.get<string[]>(UNSENT_PLAYERS, []);
+    if (!waiting.includes(id)) await this.set(UNSENT_PLAYERS, [...waiting, id]);
+  }
+
+  /** What a sync sends: familyState, but only the players there is something to say about. */
+  async outgoing(): Promise<SyncResponse> {
+    return this.atomic(async () => {
+      const waiting = new Set(await this.get<string[]>(UNSENT_PLAYERS, []));
+      const state = await this.familyState();
+      return { ...state, profiles: state.profiles.filter((p) => waiting.has(p.id)) };
+    });
+  }
+
+  /**
+   * Notes which players still have to be sent, now that a sync which sent these
+   * is answered, and returns whether another should follow at once. Call it in
+   * the atomic() that folds the answer in, and before that.
+   */
+  async playersAnswered(sent: WireProfile[], answer: WireProfile[]): Promise<boolean> {
+    const before = await this.get<string[]>(UNSENT_PLAYERS, []);
+    const { profiles } = await this.familyState();
+    const { waiting, more } = stillToSend(before, sent, profiles, answer);
+    if (waiting.join() !== before.join()) await this.set(UNSENT_PLAYERS, waiting);
+    return more;
+  }
+
   /**
    * Folds in what the sync service sent for a family code, and returns whether
    * anything here changed. Does nothing if this device no longer has that code:
@@ -240,7 +272,8 @@ class Store {
 
   /** Only inside atomic(). */
   private async merge(server: SyncResponse): Promise<boolean> {
-    const { merged, changed } = mergeFamily(await this.familyState(), server);
+    const waiting = new Set(await this.get<string[]>(UNSENT_PLAYERS, []));
+    const { merged, changed } = mergeFamily(await this.familyState(), server, waiting);
     if (changed) {
       await this.set('profiles', merged.profiles);
       for (const [childId, levels] of Object.entries(merged.stars)) await this.set(STARS_PREFIX + childId, levels);

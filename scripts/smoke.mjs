@@ -127,7 +127,7 @@ try {
     const { left, right, top, bottom } = o.getBounds();
     return { text: o.text, left, right, top, bottom };
   })`);
-  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed', 'the path has seven stops, in order');
+  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed,Take away', 'the path has eight stops, in order');
   const clash = names.find((a, i) => a.left < 0 || a.right > 1024 || names.some((b, k) => k > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
   check(!clash, `no name on it runs into another${clash ? `: ${clash.text}` : ''}`);
   await tapStop(1);
@@ -257,11 +257,13 @@ try {
   );
   check((await spoken()).endsWith(` ${round.have}. How many more to make 7?`), 'and the voice asks for 7');
   await page.screenshot({ path: `${SHOTS}/6d-make10-make-7.png` });
-  const tooMany = round.stacks.find((k) => k.n > round.need);
-  await drag(tooMany);
-  await sleep(260 + tooMany.n * 110 + 500);
+  // A bigger stack if one is offered, which spills. Both wrong ones may be smaller.
+  const other7 = [...round.stacks].sort((a, b) => b.n - a.n).find((k) => k.n !== round.need);
+  await drag(other7);
+  await sleep(260 + other7.n * 110 + 500);
   await page.screenshot({ path: `${SHOTS}/6e-make10-make-7-wrong.png` });
-  check((await spoken()).endsWith(` ${round.have} and ${tooMany.n} make ${round.have + tooMany.n}. Too many!`), 'a stack that is too big spills');
+  const why = other7.n > round.need ? 'Too many!' : 'Not full yet.';
+  check((await spoken()).endsWith(` ${round.have} and ${other7.n} make ${round.have + other7.n}. ${why}`), `a wrong stack says "${why}"`);
   await waitFor(`${scene('Make10')}.busy === false`, 'and bounces back');
   const launched = await page.evaluate(`${scene('Make10')}.launches`);
   await drag(round.stacks.find((k) => k.n === round.need));
@@ -269,6 +271,66 @@ try {
   await page.screenshot({ path: `${SHOTS}/6f-make10-make-7-right.png` });
   check((await spoken()).endsWith(` ${round.have} and ${round.need} make 7.`), `the right one is said as "${round.have} and ${round.need} make 7."`);
   await waitFor(`${scene('Make10')}.launches === ${launched + 1}`, 'and the rocket launches', 20000);
+
+  // ---- Take away: the rocket arrives full, and a crate takes out what may not stay.
+  // A star of its own opens the level. It is taken back at once, so that no count below changes.
+  const setStars = (change) =>
+    page.evaluate(async (more) => {
+      const st = window.__wallE.store;
+      const key = 'stars.' + (await st.get('profiles', [])).find((k) => k.tag === 'Comet').id;
+      const was = await st.get(key, {});
+      await st.set(key, more.all ?? { ...was, ...more.add });
+      return was;
+    }, change);
+  const realStars = await setStars({ add: { 'make10:8': 1 } });
+  await page.evaluate(`${scene('Make10')}.scene.restart()`);
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'back on the path again');
+  await sleep(300);
+  await tapStop(8);
+  await setStars({ all: realStars });
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'the take-away level starts');
+  const take = await page.evaluate(`(() => {
+    const s = ${scene('Make10')};
+    return { full: s.round.item.target, need: s.round.item.need, stacks: s.stacks.map((k) => ({ n: k.n, x: k.homeX, y: k.homeY })) };
+  })()`);
+  const stay = take.full - take.need;
+  const inTank = () => page.evaluate(`${scene('Make10')}.tank.blocks.filter((b) => b.texture.key === 'block-fuel').length`);
+  check((await inTank()) === take.full, `its tank is full, with ${take.full} blocks`);
+  check((await spoken()).endsWith(` Too heavy! Keep ${stay}.`), `and the voice says "Too heavy! Keep ${stay}."`);
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/6g-take-rest.png` });
+  check(take.full === 5, 'the first rocket to take from has a tank of 5');
+  await waitFor(`${scene('Make10')}.children.list.some((o) => o.type === 'Arc')`, 'and a finger shows the drag');
+  await sleep(550);
+  await page.screenshot({ path: `${SHOTS}/6g2-take-finger.png` });
+  // The crate that takes the most, if it is not the right one, so that the picture shows a lot of it.
+  const other = [...take.stacks].sort((a, b) => b.n - a.n).find((k) => k.n !== take.need);
+  const takeSentence = `${take.full} take away ${other.n} leaves ${take.full - other.n}. ${other.n > take.need ? 'Not enough left.' : 'Too many left.'}`;
+  await drag(other);
+  await sleep(260 + (other.n - 1) * 95);
+  await page.screenshot({ path: `${SHOTS}/6h-take-hop.png` });
+  await sleep((other.n - 1) * 95 + 800);
+  await page.screenshot({ path: `${SHOTS}/6i-take-wrong.png` });
+  check((await spoken()).endsWith(` ${takeSentence}`), `the wrong crate is said as "${takeSentence}"`);
+  await waitFor(`${scene('Make10')}.busy === false`, 'and the blocks hop back');
+  check((await inTank()) === take.full, 'into a tank that is full again');
+  await drag(other);
+  await waitFor(`${scene('Make10')}.rocket.list.filter((o) => o.type === 'Text' && o.alpha === 1).length === ${take.need}`, 'a second miss counts what has to go');
+  await page.screenshot({ path: `${SHOTS}/6j-take-counting.png` });
+  check((await spoken()).includes(' Count what has to go. 1.'), 'out loud');
+  await waitFor(
+    `${scene('Make10')}.stacks.filter((k) => k.c.getByName('glow')).map((k) => k.n).join() === '${take.need}'`,
+    `and then the right crate, ${take.need}, glows`,
+  );
+  await sleep(650);
+  await page.screenshot({ path: `${SHOTS}/6k-take-glow.png` });
+  const gone = await page.evaluate(`${scene('Make10')}.launches`);
+  await drag(take.stacks.find((k) => k.n === take.need));
+  await sleep(200 + take.need * 190 + 800);
+  await page.screenshot({ path: `${SHOTS}/6l-take-right.png` });
+  check((await spoken()).endsWith(` ${take.full} take away ${take.need} leaves ${stay}.`), 'the right crate is said as a number sentence');
+  check((await inTank()) === stay, `and ${stay} blocks stay`);
+  await waitFor(`${scene('Make10')}.launches === ${gone + 1}`, 'so the rocket launches', 20000);
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the home button returns to the hub');
   await sleep(1200);
@@ -503,6 +565,14 @@ try {
   await page.waitForSelector('#export');
   check((await page.$eval('#parent', (e) => e.textContent)).includes('Comet age 6'), '"Save" does too, and it shows the new age');
   check((await starsOf('Comet')) === 2, 'and the stars are still there');
+  // What a family code would send later: every player made or changed here, each once.
+  const toSend = () =>
+    page.evaluate(async () => {
+      const st = window.__wallE.store;
+      const ids = await st.get('unsentPlayers', []);
+      return (await st.get('profiles', [])).filter((p) => ids.includes(p.id)).map((p) => p.tag);
+    });
+  check((await toSend()).sort().join() === 'Comet,Orbit', 'and the player waits to be sent with the next sync');
   await page.screenshot({ path: `${SHOTS}/16b-parent-edited.png` });
   check(await page.$('#family-make'), 'the parent page offers to make a family code');
   await page.type('#family-input', 'abc');
@@ -699,6 +769,102 @@ try {
   }
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+
+  // ---- The places: Moon Base, Mars Camp, Ring Station, and the longest rank name
+  const keep = (tag, count) =>
+    page.evaluate(
+      async (t, n) => {
+        const st = window.__wallE.store;
+        const p = (await st.get('profiles', [])).find((k) => k.tag === t);
+        const levels = Array.from({ length: Math.ceil(n / 3) }, (_, i) => [`kept:${i}`, Math.min(3, n - 3 * i)]);
+        await st.set('stars.' + p.id, Object.fromEntries(levels));
+        window.__wallE.game.scene.start('Hub');
+      },
+      tag,
+      count,
+    );
+  const orbitStars = await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const all = await st.get('profiles', []);
+    const map = (tag) => st.get('stars.' + all.find((k) => k.tag === tag).id, {});
+    return { orbit: await map('Orbit'), comet: await map('Comet') };
+  });
+  const cometStars = await starsOf('Comet');
+  const seen = async () => (await shownIn('Hub')).texts;
+  await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  const arrowNamed = (name) =>
+    page.evaluate((wanted) => {
+      const hub = window.__wallE.game.scene.getScene('Hub');
+      const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+      const found = all(hub.children.list).find((o) => o.name === wanted);
+      return found && { gift: Boolean(found.getByName('arrow-gift')), pulses: hub.tweens.getTweensOf(found).length > 0 };
+    }, name);
+  const reopen = async () => {
+    await page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart());
+    await sleep(1500);
+  };
+  for (const [family, place, name] of [
+    [30, 'Moon Base', '24-moon-base-half'],
+    [51, 'Moon Base', '24b-moon-base-nearly'],
+    [52, 'Moon Base', '24d-moon-base-just-completed'],
+    [106, 'Mars Camp', '25-mars-camp-half'],
+    [202, 'Ring Station', '26-ring-station-half'],
+    [242, 'Ring Station', '26b-ring-station-complete'],
+  ]) {
+    await keep('Orbit', family - cometStars);
+    await sleep(1500);
+    // A place completed on the way here is shown once before the one being built.
+    if (family === 106 || family === 202) await reopen();
+    check((await seen()).includes(place), `${family} family stars show ${place}`);
+    if (family === 52) check((await arrowNamed('place-next'))?.pulses, 'a place just completed is shown, and the arrow on pulses');
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  }
+  await page.evaluate(() => window.__wallE.store.set('treats', { 'rocket-pad': { text: 'Pizza night', given: false } }));
+  await reopen();
+  check((await seen()).includes('Ring Station') && (await arrowNamed('place-back'))?.gift, 'a gift on the arrow says a treat waits that way');
+  await page.screenshot({ path: `${SHOTS}/25c-gift-on-arrow.png` });
+  await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  await reopen();
+  await page.mouse.click(40, 606);
+  await sleep(1200);
+  check((await seen()).includes('Mars Camp') && !(await seen()).includes('Ring Station'), 'the arrow leads back to Mars Camp');
+  await page.screenshot({ path: `${SHOTS}/25b-mars-camp-complete.png` });
+  await page.mouse.click(40, 606);
+  await sleep(1200);
+  check((await seen()).includes('Moon Base'), 'and again to the Moon Base');
+  await page.screenshot({ path: `${SHOTS}/24c-moon-base-complete.png` });
+  check((await seen()).some((t) => t.endsWith('Universe Legend')), 'the badge shows the top rank');
+  await keep('Orbit', 68);
+  await sleep(1500);
+  check((await seen()).some((t) => t.endsWith('Cosmic Commander')), 'and the longest rank name');
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.screenshot({ path: `${SHOTS}/27-card-longest-rank.png` });
+  await page.mouse.click(40, 400);
+  await sleep(400);
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.mouse.click(726, 148);
+  await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Who is playing?" with a long rank name');
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/27b-who-is-playing-long-rank.png` });
+  await page.mouse.click(512, 360);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub as Orbit');
+  await sleep(700);
+  await openParentPage();
+  const rows = await page.$$eval('input.treat', (all) => all.length);
+  check(rows === 15 && (await page.$$eval('th.place', (h) => h.map((e) => e.textContent).join())) === 'Moon Base,Mars Camp,Ring Station', 'the parent page lists every place with its five buildings');
+  await (await page.$('th.place')).evaluate((e) => e.closest('table').scrollIntoView());
+  await page.screenshot({ path: `${SHOTS}/28-parent-places.png`, fullPage: true });
+  await page.click('#back');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+  // As it was before.
+  await page.evaluate(async (was) => {
+    const st = window.__wallE.store;
+    const all = await st.get('profiles', []);
+    for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
+    window.__wallE.game.scene.start('Hub');
+  }, orbitStars);
   await sleep(900);
 
   // ---- A second "Comet", as if made on another device: a parent joins the two
@@ -726,6 +892,7 @@ try {
   await page.click('#box-yes');
   await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one', 5000);
   check((await starsOf('Comet')) === 5, 'with the stars of both');
+  check((await toSend()).includes('comet'), 'and the join waits to be sent too');
   await page.click('#back');
 
   // ---- Progress page, as a parent would open it on a phone

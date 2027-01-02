@@ -1,3 +1,4 @@
+import { buildingByName, placeOf } from '../../core/stars';
 import type { Badge } from '../../core/badges';
 import { levelNumber } from '../../core/catalog';
 import { nearestFraction } from './fractions';
@@ -31,7 +32,7 @@ export interface Flight {
 export interface News {
   badges: Badge[];
   rankUp: string | null;
-  /** A new Moon Base building, and whether a family treat waits there. */
+  /** A new building, and whether a family treat waits there. */
   opened: string | null;
   treat: boolean;
 }
@@ -132,7 +133,7 @@ function speedLine({ mission, outcome, speed }: Flight): string {
 }
 
 function newsLine({ rankUp, opened, treat }: News): string | null {
-  if (opened) return `New in the Moon Base: ${opened}${treat ? '. A family treat is waiting!' : ''}`;
+  if (opened) return `New in ${placeOf(buildingByName(opened)!.id).called}: ${opened}${treat ? '. A family treat is waiting!' : ''}`;
   return rankUp ? `New rank: ${rankUp}` : null;
 }
 

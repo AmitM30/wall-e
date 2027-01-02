@@ -3,8 +3,8 @@ import { BADGES, badgeLine, badgeNews, howLine } from '../src/core/badges';
 import { BUILDINGS, RANKS } from '../src/core/stars';
 import type { Line } from '../src/core/voice';
 import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/items';
-import { MAKE10_LEVELS, levelItems } from '../src/games/make10/levels';
-import { countLines, endLines, lineGroups, roundLines, sumLines, type LevelEnd } from '../src/games/make10/lines';
+import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from '../src/games/make10/levels';
+import { countGoneLines, countLines, endLines, heavyLines, lineGroups, roundLines, sumLines, takeLines, type LevelEnd } from '../src/games/make10/lines';
 
 const words = (lines: Line[]) => lines.map((l) => l.text).join(' ');
 const bond = (have: number, target: number) => bondItems(target).find((i) => i.have === have) as BondItem;
@@ -38,6 +38,13 @@ describe('what Make 10 says', () => {
     expect(words(endLines(plainEnd))).toBe('You earned 1 star!');
   });
 
+  it('names the place a new building stands in', () => {
+    const said = (id: string) => words(endLines({ ...plainEnd, opened: BUILDINGS.find((b) => b.id === id) }));
+    expect(said('cargo-bay')).toContain('And the Moon Base has a new Cargo bay!');
+    expect(said('greenhouse')).toContain('And Mars Camp has a new greenhouse!');
+    expect(said('robot-workshop')).toContain('And the Ring Station has a new robot workshop!');
+  });
+
   it('ends a level with all its news, in order', () => {
     const end = {
       stars: 3,
@@ -51,6 +58,7 @@ describe('what Make 10 says', () => {
         'And the Moon Base has a new Rocket pad! A family treat is waiting there!',
     );
     expect(words(endLines({ ...plainEnd, rankUp: 'Pilot' }))).toContain('You are now a Pilot!');
+    expect(words(endLines({ ...plainEnd, rankUp: 'Universe Legend' }))).toContain('You are now a Universe Legend!');
   });
 });
 
@@ -64,6 +72,12 @@ describe('the list of lines to record', () => {
       ...roundLines(item, false),
       ...possibleOptions(item).flatMap((n) => sumLines(item, n)),
       ...countLines(item.need),
+    ]),
+    ...Object.keys(TAKE_LEVELS).flatMap((key) => levelPlan(key).items).flatMap((item) => [
+      ...heavyLines(item, true),
+      ...heavyLines(item, false),
+      ...possibleOptions(item).flatMap((n) => takeLines(item, n)),
+      ...countGoneLines(item.need),
     ]),
     ...[1, 2, 3].flatMap((stars) => endLines({ ...plainEnd, stars })),
     ...RANKS.slice(1).flatMap((r) => endLines({ ...plainEnd, rankUp: r.name })),
