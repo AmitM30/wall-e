@@ -15,7 +15,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
 | Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
-| Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete; arrows lead back to finished ones. The later ones wait for games still to come | The family's stars added together |
+| Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
 In Make 10 a wrong stack bounces back. After a second miss the empty spaces are counted

@@ -3,10 +3,10 @@ import { drawAvatar } from '../core/avatars';
 import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
-import { PLACES, familyStars, getStars, nextBuildingAt, placeAt, rankFor, totalStars, type StarMap } from '../core/stars';
-import { store } from '../core/store';
+import { PLACES, familyStars, getStars, hubPlace, nextBuildingAt, placeAt, rankFor, totalStars, type StarMap } from '../core/stars';
+import { PLACE_SEEN, store } from '../core/store';
 import { syncNow } from '../core/sync';
-import { getTreats, placeToShow, treatState, type Treats } from '../core/treats';
+import { getTreats, readyPlaces, treatState, type Treats } from '../core/treats';
 import { C, H, HEX, W, button, drawStar, panel, starfield, txt } from '../core/ui';
 import { hush } from '../core/voice';
 import { openParent } from '../parent/parent';
@@ -34,8 +34,10 @@ export class HubScene extends Phaser.Scene {
   /** True while a card is open over the hub. A redraw would close it in the child's face, so it waits. */
   private cardOpen = false;
   private redrawDue = false;
-  /** The place the arrows led to, or null for the one the hub picks itself. */
-  private browsed: number | null = null;
+  /** The place on show, which a redraw keeps, or null on a new visit. */
+  private onShow: number | null = null;
+  /** True while the arrow on from a just completed place pulses. */
+  private pulsing = false;
   /** Everything drawn of the place on show. */
   private strip: Phaser.GameObjects.Container | null = null;
 
@@ -49,7 +51,10 @@ export class HubScene extends Phaser.Scene {
     this.redrawDue = false;
     this.strip = null;
     // A redraw after a sync leaves the child where they were looking.
-    if (!this.redrawing) this.browsed = null;
+    if (!this.redrawing) {
+      this.onShow = null;
+      this.pulsing = false;
+    }
     starfield(this, 110, GROUND_Y);
     this.gear();
     this.input.once('pointerdown', unlockAudio);
@@ -73,7 +78,10 @@ export class HubScene extends Phaser.Scene {
 
     const family = await familyStars();
     const treats = await getTreats();
-    this.drawPlace(family, treats, this.browsed ?? placeToShow(treats, family));
+    const place = hubPlace(placeAt(family), await store.get<number | null>(PLACE_SEEN, null), this.onShow);
+    await store.set(PLACE_SEEN, place.seen);
+    this.pulsing ||= place.justDone;
+    this.drawPlace(family, treats, place.show);
     void this.sync();
   }
 
@@ -218,6 +226,7 @@ export class HubScene extends Phaser.Scene {
       for (const o of this.strip.list) this.tweens.killTweensOf(o);
       this.strip.destroy();
     }
+    this.onShow = index;
     const strip = (this.strip = this.add.container(0, 0));
     const put = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
       strip.add(o);
@@ -226,6 +235,13 @@ export class HubScene extends Phaser.Scene {
     const place = PLACES[index];
     const colours = GROUNDS[place.id];
     const building = placeAt(family);
+
+    if (place.id === 'ring-station') {
+      // The station's own ring, faint, behind everything: where this is, without a word.
+      const ring = put(this.add.graphics());
+      ring.lineStyle(22, C.hull, 0.1).strokeEllipse(W / 2, GROUND_Y, W - 60, 270, 64);
+      ring.lineStyle(3, C.hull, 0.25).strokeEllipse(W / 2, GROUND_Y, W - 38, 292, 64);
+    }
 
     const ground = put(this.add.graphics());
     ground.fillStyle(colours.top, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
@@ -280,23 +296,48 @@ export class HubScene extends Phaser.Scene {
 
     const to = (other: number) => {
       sfx.tap();
-      this.browsed = other;
+      this.pulsing = false;
       this.drawPlace(family, treats, other);
     };
-    if (index > 0) put(this.arrow(40, -1, () => to(index - 1))).setName('place-back');
-    if (index < building) put(this.arrow(W - 40, 1, () => to(index + 1))).setName('place-next');
+    const ready = readyPlaces(treats, family);
+    if (index > 0) {
+      const gift = ready.some((i) => i < index);
+      put(this.arrow(40, -1, gift, () => to(index - 1))).setName('place-back');
+    }
+    if (index < building) {
+      const gift = ready.some((i) => i > index);
+      const next = put(this.arrow(W - 40, 1, gift, () => to(index + 1))).setName('place-next');
+      if (this.pulsing) {
+        this.tweens.add({ targets: next, scale: 1.16, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    }
   }
 
-  /** A round button at the edge of the strip, pointing the way it leads. */
-  private arrow(x: number, way: 1 | -1, onTap: () => void): Phaser.GameObjects.Container {
+  /** A round button at the edge of the strip, pointing the way it leads, with a gift if one waits that way. */
+  private arrow(x: number, way: 1 | -1, gift: boolean, onTap: () => void): Phaser.GameObjects.Container {
     const g = this.add.graphics();
     g.fillStyle(C.panel, 0.95).fillCircle(0, 0, 30);
     g.lineStyle(3, C.panelEdge, 1).strokeCircle(0, 0, 30);
     g.fillStyle(0xffffff, 1).fillTriangle(-9 * way, -15, -9 * way, 15, 14 * way, 0);
     const c = this.add.container(x, GROUND_Y - 44, [g]);
+    if (gift) {
+      const present = this.add.graphics().setName('arrow-gift');
+      this.drawGift(present, 14 * way, -30, 28);
+      c.add(present);
+    }
     c.setSize(76, 96);
     c.setInteractive({ useHandCursor: true });
-    c.on('pointerup', onTap);
+    // Only a press that began here counts, as with button() in ui.ts.
+    let pressedBy: Phaser.Input.Pointer | null = null;
+    c.on('pointerdown', (p: Phaser.Input.Pointer) => (pressedBy = p));
+    c.on('pointerout', (p: Phaser.Input.Pointer) => {
+      if (p === pressedBy) pressedBy = null;
+    });
+    c.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p !== pressedBy) return;
+      pressedBy = null;
+      onTap();
+    });
     return c;
   }
 

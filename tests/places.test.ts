@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, PLACES, RANKS, buildingsOpened, nextBuildingAt, placeAt, placeOf, rankFor } from '../src/core/stars';
-import { placeToShow } from '../src/core/treats';
+import { BUILDINGS, PLACES, RANKS, buildingsOpened, hubPlace, nextBuildingAt, placeAt, placeOf, rankFor } from '../src/core/stars';
+import { readyPlaces } from '../src/core/treats';
 
 const shown = (stars: number) => PLACES[placeAt(stars)].name;
 
@@ -71,13 +71,36 @@ describe('the ladders past the first two games', () => {
     expect(buildingsOpened(0, 242)).toHaveLength(15);
   });
 
-  it('shows first the place with a treat ready to open', () => {
+  it('says which places have a treat ready to open', () => {
     const treat = { text: 'pizza night', given: false };
-    expect(placeToShow({}, 70)).toBe(1);
-    expect(placeToShow({ 'rocket-pad': treat }, 70)).toBe(0);
-    expect(placeToShow({ 'rocket-pad': { ...treat, given: true } }, 70)).toBe(1);
+    expect(readyPlaces({}, 70)).toEqual([]);
+    expect(readyPlaces({ 'rocket-pad': treat }, 70)).toEqual([0]);
+    expect(readyPlaces({ 'rocket-pad': { ...treat, given: true } }, 70)).toEqual([]);
     // Wrapped is not ready.
-    expect(placeToShow({ 'greenhouse': treat }, 70)).toBe(1);
-    expect(placeToShow({ 'habitat-dome': treat, 'docking-arm': treat }, 162)).toBe(1);
+    expect(readyPlaces({ greenhouse: treat }, 70)).toEqual([]);
+    expect(readyPlaces({ 'rocket-pad': treat, 'docking-arm': treat }, 162)).toEqual([0, 2]);
+  });
+
+  it('goes straight to the place being built when nothing is remembered, as at the update', () => {
+    expect(hubPlace(1, null, null)).toEqual({ show: 1, justDone: false, seen: 1 });
+  });
+
+  it('shows a completed place once, and then the next one', () => {
+    expect(hubPlace(0, 0, null)).toEqual({ show: 0, justDone: false, seen: 0 });
+    expect(hubPlace(1, 0, null)).toEqual({ show: 0, justDone: true, seen: 1 });
+    expect(hubPlace(1, 1, null)).toEqual({ show: 1, justDone: false, seen: 1 });
+  });
+
+  it('never swaps places in front of the child on a redraw', () => {
+    // The completing star arrived by sync.
+    expect(hubPlace(1, 0, 0)).toEqual({ show: 0, justDone: true, seen: 1 });
+    // Looking back at a finished place.
+    expect(hubPlace(1, 1, 0)).toEqual({ show: 0, justDone: false, seen: 1 });
+    // Looking back while another place is completed: that one is still to be shown.
+    expect(hubPlace(2, 1, 0)).toEqual({ show: 0, justDone: false, seen: 1 });
+  });
+
+  it('copes with stars that went down', () => {
+    expect(hubPlace(0, 1, null)).toEqual({ show: 0, justDone: false, seen: 0 });
   });
 });

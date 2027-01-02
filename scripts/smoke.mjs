@@ -637,20 +637,40 @@ try {
   });
   const cometStars = await starsOf('Comet');
   const seen = async () => (await shownIn('Hub')).texts;
-  // The rocket pad's treat is still ready, so its place would be shown first.
   await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  const arrowNamed = (name) =>
+    page.evaluate((wanted) => {
+      const hub = window.__wallE.game.scene.getScene('Hub');
+      const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+      const found = all(hub.children.list).find((o) => o.name === wanted);
+      return found && { gift: Boolean(found.getByName('arrow-gift')), pulses: hub.tweens.getTweensOf(found).length > 0 };
+    }, name);
+  const reopen = async () => {
+    await page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart());
+    await sleep(1500);
+  };
   for (const [family, place, name] of [
     [30, 'Moon Base', '24-moon-base-half'],
     [51, 'Moon Base', '24b-moon-base-nearly'],
+    [52, 'Moon Base', '24d-moon-base-just-completed'],
     [106, 'Mars Camp', '25-mars-camp-half'],
     [202, 'Ring Station', '26-ring-station-half'],
     [242, 'Ring Station', '26b-ring-station-complete'],
   ]) {
     await keep('Orbit', family - cometStars);
     await sleep(1500);
+    // A place completed on the way here is shown once before the one being built.
+    if (family === 106 || family === 202) await reopen();
     check((await seen()).includes(place), `${family} family stars show ${place}`);
+    if (family === 52) check((await arrowNamed('place-next'))?.pulses, 'a place just completed is shown, and the arrow on pulses');
     await page.screenshot({ path: `${SHOTS}/${name}.png` });
   }
+  await page.evaluate(() => window.__wallE.store.set('treats', { 'rocket-pad': { text: 'Pizza night', given: false } }));
+  await reopen();
+  check((await seen()).includes('Ring Station') && (await arrowNamed('place-back'))?.gift, 'a gift on the arrow says a treat waits that way');
+  await page.screenshot({ path: `${SHOTS}/25c-gift-on-arrow.png` });
+  await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  await reopen();
   await page.mouse.click(40, 606);
   await sleep(1200);
   check((await seen()).includes('Mars Camp') && !(await seen()).includes('Ring Station'), 'the arrow leads back to Mars Camp');

@@ -120,10 +120,10 @@ export const PLACES = [
     called: 'the Ring Station',
     buildings: [
       { id: 'docking-arm', name: 'Docking arm', stars: 162 },
-      { id: 'solar-wings', name: 'Solar wings', stars: 182 },
-      { id: 'robot-workshop', name: 'Robot workshop', stars: 202 },
-      { id: 'star-window', name: 'Star window', stars: 222 },
-      { id: 'garden-pod', name: 'Garden pod', stars: 242 },
+      { id: 'solar-wing', name: 'Solar wing', stars: 182 },
+      { id: 'star-window', name: 'Star window', stars: 202 },
+      { id: 'garden-pod', name: 'Garden pod', stars: 222 },
+      { id: 'robot-workshop', name: 'Robot workshop', stars: 242 },
     ],
   },
 ];
@@ -161,4 +161,19 @@ export function placeOf(buildingId: string): Place {
 export function placeAt(total: number): number {
   const i = PLACES.findIndex((p) => p.buildings.some((b) => total < b.stars));
   return i < 0 ? PLACES.length - 1 : i;
+}
+
+/**
+ * Which place the hub shows, given the one being built (`building`), the one last
+ * shown as being built (`seen`, null if never) and the one on show before a redraw
+ * (`onShow`, null on a new visit). A place just completed is shown once more, so
+ * that the child sees its last building, and a redraw never swaps places in front
+ * of them. `justDone` says that the way on is news; `seen` is what to remember.
+ */
+export function hubPlace(building: number, seen: number | null, onShow: number | null) {
+  const last = seen ?? building;
+  const show = Math.min(onShow ?? last, building);
+  // A child who has gone further back has not seen the completed place yet.
+  const saw = show >= Math.min(last, building);
+  return { show, justDone: saw && show < building, seen: saw ? building : last };
 }

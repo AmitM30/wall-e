@@ -1,4 +1,4 @@
-import { PLACES, placeAt } from './stars';
+import { PLACES } from './stars';
 import { TREATS, TREATS_AT, store } from './store';
 import { cleanTreat } from './syncContract';
 
@@ -28,13 +28,11 @@ export function treatState(treat: Treat | undefined, buildingStars: number, fami
   return treat.given ? 'given' : 'ready';
 }
 
-/**
- * Which place the hub shows first, as an index into PLACES: the earliest one with
- * a treat ready to open, so that it is not missed, or else the one being built.
- */
-export function placeToShow(treats: Treats, familyStars: number): number {
-  const ready = PLACES.findIndex((p) => p.buildings.some((b) => treatState(treats[b.id], b.stars, familyStars) === 'ready'));
-  return ready < 0 ? placeAt(familyStars) : ready;
+/** The places, as indexes into PLACES, where a treat is ready to open. */
+export function readyPlaces(treats: Treats, familyStars: number): number[] {
+  return PLACES.flatMap((p, i) =>
+    p.buildings.some((b) => treatState(treats[b.id], b.stars, familyStars) === 'ready') ? [i] : [],
+  );
 }
 
 export async function getTreats(): Promise<Treats> {

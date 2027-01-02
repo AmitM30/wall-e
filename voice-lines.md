@@ -110,10 +110,10 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-water-tower | And Mars Camp has a new water tower! | `building-water-tower.m4a` |
 | building-radio-mast | And Mars Camp has a new radio mast! | `building-radio-mast.m4a` |
 | building-docking-arm | And the Ring Station has a new docking arm! | `building-docking-arm.m4a` |
-| building-solar-wings | And the Ring Station has a new solar wings! | `building-solar-wings.m4a` |
-| building-robot-workshop | And the Ring Station has a new robot workshop! | `building-robot-workshop.m4a` |
+| building-solar-wing | And the Ring Station has a new solar wing! | `building-solar-wing.m4a` |
 | building-star-window | And the Ring Station has a new star window! | `building-star-window.m4a` |
 | building-garden-pod | And the Ring Station has a new garden pod! | `building-garden-pod.m4a` |
+| building-robot-workshop | And the Ring Station has a new robot workshop! | `building-robot-workshop.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
 ## 6. When the stack is wrong (26)

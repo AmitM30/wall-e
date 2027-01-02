@@ -14,6 +14,8 @@ const texts = async (device) => (await device.texts('Hub')).map((t) => t.text);
 
 Given('{string} has earned {int} stars on the {word}', async function (tag, stars, name) {
   const device = await this.device(name);
+  // A request cut off by the reload would never count as over, and the network never as quiet.
+  await device.page.waitForNetworkIdle({ idleTime: 300 });
   await device.keepStars(tag, stars);
   await device.reopenHub();
 });
@@ -53,8 +55,43 @@ Then('the treat card on the {word} says {string}', async function (name, treat) 
   await device.shown('Hub', treat);
 });
 
-When('{string} shuts the treat card on the {word}', async function (_tag, name) {
+/** The hub's arrow of this name: whether it carries a gift, and whether it pulses. */
+const arrow = (device, name) =>
+  device.page.evaluate((wanted) => {
+    const scene = window.__wallE.game.scene.getScene('Hub');
+    const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+    const found = all(scene.children.list).find((o) => o.name === wanted);
+    return found && { gift: Boolean(found.getByName('arrow-gift')), pulses: scene.tweens.getTweensOf(found).length > 0 };
+  }, name);
+
+Then('the arrow forward on the {word} pulses', async function (name) {
   const device = await this.device(name);
-  await device.tap({ x: 512, y: 522 });
-  await eventually(async () => assert.ok(!(await texts(device)).includes('Show this to a grown-up')));
+  await eventually(async () => assert.equal((await arrow(device, 'place-next'))?.pulses, true));
+});
+
+Then('the arrow back on the {word} carries a gift', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.equal((await arrow(device, 'place-back'))?.gift, true));
+});
+
+When('a parent looks in on the {word} while the sync service is slow to answer', async function (name) {
+  // The family puts one device down before picking up the next: let what was just played arrive.
+  for (const device of this.devices.values()) await device.page.waitForNetworkIdle({ idleTime: 300 });
+  const device = await this.device(name);
+  this.letNewsArrive = await device.holdBackSync();
+  // Closing the parent page draws the hub anew, and that hub asks for news. No reload: the page stays.
+  await device.openParentPage();
+  await device.closeParentPage();
+  await device.hub();
+});
+
+When("the family's new stars reach the hub on the {word}", async function (name) {
+  const device = await this.device(name);
+  const before = (await texts(device)).find((t) => t.startsWith('Family stars'));
+  await this.letNewsArrive();
+  // The hub was redrawn once it counts more.
+  await eventually(async () => {
+    const now = (await texts(device)).find((t) => t.startsWith('Family stars'));
+    assert.ok(now && now !== before, `The hub should count the new stars, but says: ${now}`);
+  });
 });

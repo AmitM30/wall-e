@@ -141,7 +141,7 @@ export function drawBuilding(g: Phaser.GameObjects.Graphics, x: number, gy: numb
       dot(-28, -76, 10, C.accent);
       arc(36, -76, 18, 0.7, Math.PI * 2 - 0.7, 9, C.fuel);
       break;
-    case 'solar-wings':
+    case 'solar-wing':
       // Two wide panels on a mast.
       block(-5, -88, 10, 88, C.hullDark);
       block(-22, -8, 44, 8, C.hullDark);
