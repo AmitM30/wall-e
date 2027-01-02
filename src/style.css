@@ -218,6 +218,12 @@ body {
   padding: 10px 12px;
 }
 
+#parent .wrapped-game {
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+#parent button.open-now,
 #parent button.give {
   font-size: 15px;
   padding: 8px 12px;

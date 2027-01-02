@@ -29,6 +29,8 @@ const game = new Phaser.Game({
   width: W * DENSITY,
   height: H * DENSITY,
   backgroundColor: '#0b1026',
+  // Smoothed edges take a good part of the time of a frame. On a sharp screen nobody sees them.
+  render: { antialiasGL: DENSITY < 2 },
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,

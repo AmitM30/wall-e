@@ -214,6 +214,10 @@ describe('the end card', () => {
     expect(endWords(f, { ...opened, treat: false }, false).next).toBe('New in the Moon Base: Rocket pad');
     expect(endWords(f, { ...opened, opened: 'Greenhouse', treat: false }, false).next).toBe('New in Mars Camp: Greenhouse');
     expect(endWords(f, opened, true)).toMatchObject({ next: expect.stringMatching(/^15 minutes of flying/), isNews: false });
+    // A new game tomorrow takes the place of the next star, and stands under any other news.
+    const tomorrow = { ...noNews, newGame: true };
+    expect(endWords(f, tomorrow, false).next).toBe('A new game opens tomorrow.');
+    expect(endWords(f, { ...tomorrow, rankUp: 'Pilot' }, false).next).toBe('New rank: Pilot\nA new game opens tomorrow.');
   });
 });
 
