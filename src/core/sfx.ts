@@ -9,6 +9,7 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let thrustNode: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
 let humNode: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
+let rollNode: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
 let noiseBuf: AudioBuffer | null = null;
 
 /** The game's one audio context. The voice plays through it too, so it is there even with the effects off. */
@@ -85,6 +86,13 @@ function burst(dur: number, gain: number, from: number, to: number, delay = 0): 
   src.stop(t0 + dur + 0.05);
 }
 
+/** What a wheel sounds like on each ground: the ring of ice, the rumble of grass, the crunch of sand. */
+const ROLLING = {
+  ice: { type: 'highpass', hz: 5200, loud: 0.07 },
+  grass: { type: 'lowpass', hz: 420, loud: 0.3 },
+  sand: { type: 'bandpass', hz: 1500, loud: 0.34 },
+} as const;
+
 const SCALE = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16];
 
 export const sfx = {
@@ -94,6 +102,11 @@ export const sfx = {
   },
   pick(): void {
     tone(520, 0.06, 'triangle', 0.08);
+  },
+  /** The air pusher letting go. */
+  puff(): void {
+    burst(0.3, 0.4, 2800, 250);
+    tone(150, 0.18, 'sine', 0.1, 0, 60);
   },
   boing(): void {
     tone(320, 0.28, 'sine', 0.16, 0, 110);
@@ -118,6 +131,39 @@ export const sfx = {
   touchdown(): void {
     burst(0.35, 0.25, 900, 200);
     tone(196, 0.18, 'sine', 0.14);
+  },
+  /** The rumble of a rolling cart, on this ground. `speed` is 0 to 1. Call again as either changes. */
+  roll(ground: keyof typeof ROLLING, speed: number): void {
+    const c = ac();
+    if (!c || !master) return;
+    if (!rollNode) {
+      const src = c.createBufferSource();
+      src.buffer = noise(c);
+      src.loop = true;
+      const filter = c.createBiquadFilter();
+      const gain = c.createGain();
+      gain.gain.value = 0.0001;
+      src.connect(filter).connect(gain).connect(master);
+      src.start();
+      rollNode = { src, gain, filter };
+    }
+    const { type, hz, loud } = ROLLING[ground];
+    rollNode.filter.type = type;
+    rollNode.filter.frequency.value = hz * (0.6 + 0.4 * speed);
+    rollNode.gain.gain.setTargetAtTime(Math.max(0.0001, loud * Math.min(1, speed)), c.currentTime, 0.04);
+  },
+  rollOff(): void {
+    const c = ctx;
+    if (!c || !rollNode) return;
+    const { src, gain } = rollNode;
+    rollNode = null;
+    gain.gain.setTargetAtTime(0.0001, c.currentTime, 0.03);
+    src.stop(c.currentTime + 0.2);
+  },
+  /** A soft bump: the bale, or a crate set down. */
+  thud(): void {
+    burst(0.25, 0.3, 500, 90);
+    tone(110, 0.2, 'sine', 0.2, 0, 55);
   },
   /** The engine's noise, softer when it pushes less: `level` is 0 to 1. Call again to change it. */
   thrustOn(level = 1): void {

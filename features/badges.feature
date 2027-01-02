@@ -6,7 +6,7 @@ Feature: Badges show what a child can do
   Scenario: A new player's sash waits for its first badge
     Given "Comet", age 5, plays on the tablet
     When "Comet" opens their card on the tablet
-    Then the sash on the tablet has eight badges, each only an outline
+    Then the sash on the tablet has ten badges, each only an outline
 
   Scenario: A badge still to be earned says how to earn it
     Given "Comet", age 5, plays on the tablet
@@ -42,7 +42,7 @@ Feature: Badges show what a child can do
     When "Orbit" goes back to the hub on the tablet
     And "Orbit" switches to "Comet" from their card on the tablet
     And "Comet" opens their card on the tablet
-    Then the sash on the tablet has eight badges, each only an outline
+    Then the sash on the tablet has ten badges, each only an outline
 
   Scenario: News from another device does not close a card the child has open
     Given "Orbit", age 11, plays on the tablet and the laptop with one family code

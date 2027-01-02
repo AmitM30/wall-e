@@ -102,18 +102,18 @@ Then('nothing else that the {word} keeps has changed', async function (name) {
   assert.deepEqual(await kept(await this.device(name)), expected);
 });
 
-Then('{string} comes first on the {word}, marked "For you"', async function (game, name) {
+Then('{string} is marked "For you" on the {word}', async function (game, name) {
   const device = await this.device(name);
   // The answer to a sync can redraw the hub once more.
   await device.page.waitForNetworkIdle({ idleTime: 300 });
   await eventually(async () => {
     await device.hub();
     const texts = await device.texts('Hub');
-    const games = texts.filter((t) => ['Make 10', 'Lunar Lander'].includes(t.text)).sort((a, b) => a.x - b.x);
+    const games = texts.filter((t) => ['Make 10', 'Push and Roll', 'Lunar Lander'].includes(t.text)).sort((a, b) => a.x - b.x);
     const marks = texts.filter((t) => t.text === 'For you');
-    assert.equal(games[0].text, game);
-    assert.equal(marks.length, 1);
-    assert.ok(Math.abs(marks[0].x - games[0].x) < 200, `The mark should be on ${game}`);
+    assert.deepEqual(games.map((g) => g.text), ['Make 10', 'Push and Roll', 'Lunar Lander']);
+    const { x } = games.find((g) => g.text === game);
+    assert.ok(marks.some((m) => Math.abs(m.x - x) < 150), `The mark should be on ${game}`);
   });
 });
 

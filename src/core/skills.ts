@@ -4,7 +4,8 @@
  * check it against the child's actual textbook.
  */
 
-export type Band = 'junior' | 'senior';
+/** Ages 5-6, 7-10 and 10-12. */
+export type Band = 'junior' | 'middle' | 'senior';
 
 export interface Skill {
   id: string;
@@ -67,6 +68,46 @@ export const SKILLS: Skill[] = [
     games: ['make10'],
     startTheta: 1000,
     masteryTheta: 1150,
+  },
+  {
+    id: 'push-distance',
+    band: 'middle',
+    name: 'A bigger push goes farther',
+    prereqs: [],
+    ncert: 'Classes 2 to 5 (approximate): pushing and pulling',
+    games: ['push-roll'],
+    startTheta: 950,
+    masteryTheta: 1050,
+  },
+  {
+    id: 'friction',
+    band: 'middle',
+    name: 'Friction: rough ground slows sooner',
+    prereqs: ['push-distance'],
+    ncert: 'Classes 2 to 5 (approximate): forces around us',
+    games: ['push-roll'],
+    startTheta: 950,
+    masteryTheta: 1050,
+  },
+  {
+    id: 'heavy-light',
+    band: 'middle',
+    name: 'Heavy things need a bigger push',
+    prereqs: ['push-distance'],
+    ncert: 'Classes 2 to 5 (approximate): heavy and light',
+    games: ['push-roll'],
+    startTheta: 950,
+    masteryTheta: 1050,
+  },
+  {
+    id: 'slope-speed',
+    band: 'middle',
+    name: 'A higher start rolls faster',
+    prereqs: ['friction'],
+    ncert: 'Classes 2 to 5 (approximate): slopes and speed',
+    games: ['push-roll'],
+    startTheta: 950,
+    masteryTheta: 1050,
   },
   {
     id: 'forces-thrust',

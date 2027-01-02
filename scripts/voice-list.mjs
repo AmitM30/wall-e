@@ -37,7 +37,7 @@ export function strayFiles(groups, clips, files) {
 }
 
 async function main() {
-  const { module } = await runnerImport('./src/games/make10/lines.ts');
+  const { module } = await runnerImport('./src/games/allLines.ts');
   const groups = module.lineGroups();
   writeFileSync('voice-lines.md', voiceList(groups));
 

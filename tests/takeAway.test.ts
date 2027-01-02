@@ -5,7 +5,8 @@ import { applyAttempt, newSkillState } from '../src/core/progress';
 import { skillById } from '../src/core/skills';
 import { makeOptions, possibleOptions, type RoundItem } from '../src/games/make10/items';
 import { SESSION_LAUNCHES, TAKE_LEVELS, launchTargets, levelPlan, smallestFirst } from '../src/games/make10/levels';
-import { countGoneLines, heavyLines, lineGroups, takeLines } from '../src/games/make10/lines';
+import { countGoneLines, heavyLines, takeLines } from '../src/games/make10/lines';
+import { lineGroups } from '../src/games/allLines';
 import { takeItems } from '../src/games/make10/takeItems';
 
 const SIZES = [5, 6, 7, 8, 9, 10];

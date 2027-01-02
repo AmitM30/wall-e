@@ -48,6 +48,21 @@ export const CATALOG: GameEntry[] = [
     ],
   },
   {
+    id: 'push-roll',
+    scene: 'PushRoll',
+    title: 'Push and Roll',
+    minAge: 7,
+    maxAge: 10,
+    unlockStars: 1,
+    levels: [
+      { key: 'push-roll:1', name: 'Push' },
+      { key: 'push-roll:2', name: 'Friction' },
+      { key: 'push-roll:3', name: 'Heavy and light' },
+      { key: 'push-roll:4', name: 'Slope and speed' },
+      { key: 'push-roll:5', name: 'All together' },
+    ],
+  },
+  {
     id: 'lander',
     scene: 'Lander',
     title: 'Lunar Lander',
@@ -82,11 +97,6 @@ export function ageDistance(game: GameEntry, age: number): number {
 }
 
 export const fitsAge = (game: GameEntry, age: number): boolean => ageDistance(game, age) === 0;
-
-/** Every game, best fit for this age first. Nothing is hidden. */
-export function gamesFor(age: number): GameEntry[] {
-  return [...CATALOG].sort((a, b) => ageDistance(a, age) - ageDistance(b, age));
-}
 
 /**
  * Open after enough stars on the level before it. What a child has once opened stays open:

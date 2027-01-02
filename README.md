@@ -5,6 +5,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
+| Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
 | Lunar Lander | 10-12 | Fire the engine against gravity: hold it on, or set its push with a lever | Gravity, forces, newtons, net force, fractions |
 
 ## How progress works
@@ -12,9 +13,9 @@ Maths and physics learning games for kids, built as one installable web app.
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
-| Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
+| Badges | Ten round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
 | Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
@@ -38,6 +39,15 @@ The last level is Make 20. The rocket has two tanks side by side, ten places eac
 full and the right one holds 1 to 9 blocks, which the child fills as in the first levels. It stands
 as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six rockets are the same.
 
+In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple
+enough to work out: twice the pull goes twice as far, twice the friction or twice the load half
+as far, and on the ramp twice the height twice as far. A level has three pads, one after the
+other: 3 stars for a pad right first time, 2 within three tries, 1 after that. There is no fail
+state: a cart that misses rolls back, and a ghost marks where it stopped. No one pull wins two
+pads of a level. Distances in metres show from level 4. For the parent page, a first miss on a
+pad does not count against the child: the first try is rated only if it lands, and otherwise the
+second one is. An air pusher does the pushing, because it pushes as hard all the way.
+
 The Lander path has nine missions in five stages, which stand apart on the path:
 
 | Missions | Stage | What is new |
@@ -58,17 +68,17 @@ While a Lander mission is flown, the speed (a bar, later a number) turns green w
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
 the fuel to keep for the third star, and goes out when the fuel falls below it.
 
-After a Make 10 level the child is back on its level path, where the next level to play pulses.
-Nothing starts by itself, and the home button is there.
+After a level of Make 10 or Push and Roll the child is back on its level path, where the next
+level to play pulses. Nothing starts by itself, and the home button is there.
 
-Every game is always visible; the ones that fit the player's age come first.
+Every game is always visible, in learning order; the ones that fit the player's age are marked "For you".
 There are no coins, shops, streaks or leaderboards.
 
 ## Design rules
 
 1. **The concept is the controller.** If you can win without the maths, redesign the game.
-2. **No reading for ages 5-6.** Voice, numerals and animation only.
-3. **Failure is cheap.** Make-10 has no fail state; the lander crashes and retries at once.
+2. **No reading for ages 5-6.** Voice, numerals and animation only. Push and Roll needs none either.
+3. **Failure is cheap.** Make-10 and Push and Roll have no fail state; the lander crashes and retries at once.
 4. **Symbols beside mechanics.** Every action shows its number sentence or its sum, once the game has taught it.
    The Lander brings one idea at a time: no word, unit or number shows before the mission that teaches it.
 5. **Rewards inform, never pay.** No currency, loot or guilt streaks.
@@ -80,7 +90,7 @@ npm install
 npm run dev        # local dev server
 npm test           # unit tests, plus the sync service's BDD scenarios
 npm run build      # typecheck + production build into dist/
-npm run smoke      # plays one round of each game in headless Chrome (build first)
+npm run smoke      # plays each game in headless Chrome (build first)
 npm run bdd        # every BDD scenario in features/, including several devices in Chrome
 npm run voice:list # writes voice-lines.md, the lines a parent can record, and says how many are done
 npm run worker:dev # the sync service on this machine, with its own local database
@@ -101,6 +111,8 @@ src/
     stars.ts              stars, ranks, and the places with their buildings
     glow.ts               the light on the right answer after a second miss
     levelPath.ts          a game's level path, drawn; pathLayout.ts says where each stop goes
+    levelEnd.ts           saves a level's stars and says what they brought
+    starsScreen.ts        the end of a level: stars, what is new, a tick; endLines.ts is what is said
     badges.ts             the badges, their pictures, and which stars earn them
     treats.ts             family treats tied to the buildings
     store.ts              IndexedDB (Dexie), local-first, with export
@@ -115,7 +127,9 @@ src/
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built),
                           the building pictures, and the player's card with the sash of badges
   games/
+    allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
+    pushroll/             physics.ts, levels.ts (pads and stars), lines.ts, art.ts and the scene
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads;
                           pictures.ts and lever.ts draw the path's stages, the brief cards and the lever
   parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
@@ -219,7 +233,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: two games (Make 10 with eight levels, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
+Done: three games (Make 10 with nine levels, Push and Roll with five, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.
