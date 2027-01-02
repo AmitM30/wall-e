@@ -58,6 +58,14 @@ Feature: A parent can put a player right
     Then "Lunar Lander" comes first on the tablet, marked "For you"
     And the family's online copy says "Comet" is 10
 
+  Scenario: "Save" with an old age on the screen does not undo another device's edit
+    Given "Comet", age 6, plays on the tablet and the laptop with one family code
+    When a parent changes the age of "Comet" to 10 on the laptop
+    And the hub reopens on the tablet over a slow connection
+    And a parent opens "Edit" for "Comet" on the tablet, the news arrives, and they tap "Save" with nothing changed
+    Then the family's online copy says "Comet" is 10
+    And the tablet keeps "Comet" at age 10
+
   Scenario: A second edit made before the answer comes is the one that stays
     Given "Comet", age 6, plays on the tablet with a family code
     When the hub reopens on the tablet over a slow connection

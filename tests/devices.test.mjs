@@ -12,10 +12,13 @@ let db;
 let lose;
 /** The players of the last request the service got. */
 let posted;
+/** Set to do something while the next answer is on its way. */
+let meanwhile;
 
 beforeEach(() => {
   db = openDb();
   lose = null;
+  meanwhile = null;
   vi.stubGlobal('location', { hostname: 'localhost' });
   vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('fetch', async (url, init) => {
@@ -26,6 +29,9 @@ beforeEach(() => {
     // The limit on requests has tests of its own.
     const env = { DB: db, LIMITER: { limit: async () => ({ success: true }) } };
     const response = await service.fetch(new Request(url, init), env);
+    const during = meanwhile;
+    meanwhile = null;
+    await during?.();
     if (fault === 'answer') throw new TypeError('Failed to fetch');
     return response;
   });
@@ -44,12 +50,15 @@ async function device() {
 /** As a game from before this change: every player goes, every time, and the answer wins. */
 async function oldSync(old) {
   const code = await old.familyCode();
-  const body = JSON.stringify({ ...(await old.store.familyState()), attempts: [] });
+  const batch = await old.store.unsyncedAttempts(500);
+  const attempts = batch.map(({ id, synced, ...attempt }) => attempt);
+  const body = JSON.stringify({ ...(await old.store.familyState()), attempts });
   const response = await fetch('http://localhost:8797/v1/sync', {
     method: 'POST',
     headers: { Authorization: `Bearer ${code}` },
     body,
   });
+  await old.store.markSynced(attempts.map((a) => a.uid));
   await old.store.mergeFromServer(code, await response.json());
 }
 
@@ -69,7 +78,7 @@ async function family() {
 describe('an edited player', () => {
   it('reaches the other device, and stays through every later sync', async () => {
     const { tablet, laptop, id } = await family();
-    await tablet.editProfile(id, 'Comet', 10, 0);
+    await tablet.editProfile(id, { tag: 'Comet', age: 10, avatar: 0 });
     await tablet.syncNow();
     for (const d of [laptop, laptop, tablet, laptop]) {
       await d.syncNow();
@@ -82,7 +91,7 @@ describe('an edited player', () => {
   it('arrives later when made offline', async () => {
     const { tablet, laptop, id } = await family();
     vi.stubGlobal('navigator', { onLine: false });
-    await tablet.editProfile(id, 'Nova', 10, 0);
+    await tablet.editProfile(id, { tag: 'Nova', age: 10, avatar: 0 });
     await tablet.syncNow();
     vi.stubGlobal('navigator', { onLine: true });
     await laptop.syncNow();
@@ -93,10 +102,10 @@ describe('an edited player', () => {
 
   it('goes to whoever was edited and synced last', async () => {
     const { tablet, laptop, id } = await family();
-    await tablet.editProfile(id, 'Comet', 10, 0);
+    await tablet.editProfile(id, { tag: 'Comet', age: 10, avatar: 0 });
     await tablet.syncNow();
     await laptop.syncNow();
-    await laptop.editProfile(id, 'Comet', 11, 0);
+    await laptop.editProfile(id, { tag: 'Comet', age: 11, avatar: 0 });
     await laptop.syncNow();
     await tablet.syncNow();
     expect([await ages(tablet), await ages(laptop), online()]).toEqual([[['Comet', 11]], [['Comet', 11]], [['Comet', 11]]]);
@@ -104,17 +113,30 @@ describe('an edited player', () => {
 
   it('is not made by "Save" with nothing changed', async () => {
     const { tablet, laptop, id } = await family();
-    await tablet.editProfile(id, 'Comet', 10, 0);
+    await tablet.editProfile(id, { tag: 'Comet', age: 10, avatar: 0 });
     await tablet.syncNow();
     // The laptop has not heard of it yet.
-    await laptop.editProfile(id, 'Comet', 6, 0);
+    const [opened] = await laptop.listProfiles();
+    await laptop.editProfile(id, laptop.changesTo(opened, 'Comet', 6, 0));
     await laptop.syncNow();
     expect(await ages(laptop)).toEqual([['Comet', 10]]);
   });
 
+  it('made while a request is on its way is kept, and sent next', async () => {
+    const { tablet, laptop, id } = await family();
+    await laptop.editProfile(id, { age: 8 });
+    await laptop.syncNow();
+    meanwhile = () => tablet.editProfile(id, { age: 10 });
+    await tablet.syncNow();
+    expect(await ages(tablet)).toEqual([['Comet', 10]]);
+    await tablet.syncNow();
+    await laptop.syncNow();
+    expect([await ages(laptop), online()]).toEqual([[['Comet', 10]], [['Comet', 10]]]);
+  });
+
   it('is taken back by a device with an old version, and the others follow it', async () => {
     const { tablet, laptop, id } = await family();
-    await tablet.editProfile(id, 'Comet', 10, 0);
+    await tablet.editProfile(id, { tag: 'Comet', age: 10, avatar: 0 });
     await tablet.syncNow();
     await oldSync(laptop);
     await tablet.syncNow();
@@ -195,18 +217,63 @@ describe('any order of edits, stars, joins and syncs', () => {
     const withOld = seed % 2 === 0;
     const devices = withOld ? [tablet, laptop, old] : [tablet, laptop];
     const updated = [tablet, laptop];
-    let best = 0;
+    // All that was ever played, as it was written: under whoever was playing then.
+    const stars = [];
+    const skills = [];
+    const attempts = [];
     const everyone = new Set([id]);
     for (let step = 0; step < 60; step++) {
       const d = pick(devices);
       const players = await d.listProfiles();
       const player = pick(players);
-      const what = pick(['sync', 'sync', 'sync', 'edit', 'star', 'add', 'join', 'lost']);
-      if (what === 'edit' && d !== old) await d.editProfile(player.id, player.tag, 4 + Math.floor(next() * 11), 0);
-      if (what === 'star') {
-        const stars = 1 + Math.floor(next() * 3);
-        best = Math.max(best, stars);
-        await d.awardStars(player.id, 'make10:1', stars);
+      const what = pick(['sync', 'sync', 'sync', 'edit', 'midway', 'play', 'play', 'add', 'join', 'lost']);
+      const age = () => 4 + Math.floor(next() * 11);
+      if (what === 'edit' && d !== old) await d.editProfile(player.id, { age: age() });
+      if (what === 'midway' && d !== old) {
+        const picked = age();
+        let asked = false;
+        meanwhile = async () => {
+          // Picking the age that is there already is no edit, and the answer may bring another.
+          asked = (await d.listProfiles()).some((p) => p.id === player.id && p.age !== picked);
+          await d.editProfile(player.id, { age: picked });
+        };
+        await d.syncNow();
+        // The answer on its way did not undo it. A round after it may have brought a join.
+        const now = (await d.listProfiles()).find((p) => p.id === player.id);
+        if (asked && now) expect(now.age, 'an edit made on the way stays').toBe(picked);
+      }
+      if (what === 'play') {
+        const level = pick(['make10:1', 'make10:2']);
+        const count = 1 + Math.floor(next() * 3);
+        stars.push({ childId: player.id, level, count });
+        await d.awardStars(player.id, level, count);
+        const skillId = pick(['bonds-5', 'bonds-10']);
+        const before = await d.store.getSkill(player.id, skillId);
+        const skill = {
+          childId: player.id,
+          skillId,
+          theta: 900 + step,
+          attempts: (before?.attempts ?? 0) + 1,
+          lastSeen: 1000 + step,
+          nextReview: null,
+          reviewStep: 0,
+          state: 'practising',
+          recent: [1],
+        };
+        skills.push(skill);
+        await d.store.putSkill(skill);
+        const itemKey = `step-${step}`;
+        attempts.push({ childId: player.id, itemKey });
+        await d.store.addAttempt({
+          childId: player.id,
+          skillId,
+          itemKey,
+          correct: true,
+          firstTry: true,
+          responseMs: 2000,
+          gameId: 'make10',
+          ts: Date.now(),
+        });
       }
       if (what === 'add' && everyone.size < 6) everyone.add((await d.addProfile(`P${step}`, 8, 0)).id);
       if (what === 'join' && d !== old && players.length > 1) await d.joinPlayers(players[0].id, players.at(-1).id);
@@ -214,6 +281,7 @@ describe('any order of edits, stars, joins and syncs', () => {
       if (what === 'sync' || what === 'lost') await (d === old ? oldSync(d).catch(() => {}) : d.syncNow());
     }
     lose = null;
+    meanwhile = null;
     for (let round = 0; round < 3; round++) for (const d of devices) await (d === old ? oldSync(d) : d.syncNow());
 
     const rows = db.rows('SELECT id, merged_into AS mergedInto FROM profiles');
@@ -222,10 +290,37 @@ describe('any order of edits, stars, joins and syncs', () => {
     for (const state of states) {
       expect(new Set(state.profiles.map((p) => p.id))).toEqual(everyone);
       expect(new Map(state.profiles.map((p) => [p.id, p.mergedInto]))).toEqual(new Map(rows.map((r) => [r.id, r.mergedInto])));
-      expect(state.stars).toEqual(states[0].stars);
     }
-    const top = Math.max(0, ...Object.values(states[0].stars).map((levels) => levels['make10:1']));
-    expect(top, 'the best result is kept').toBe(best);
+
+    // Nothing lost: for each child, the best stars and the richest skill of all that was written, under whoever they are now.
+    const became = new Map(rows.filter((r) => r.mergedInto).map((r) => [r.id, r.mergedInto]));
+    const child = (who) => (became.has(who) ? child(became.get(who)) : who);
+    const bestStars = {};
+    for (const { childId, level, count } of stars) {
+      const levels = (bestStars[child(childId)] ??= {});
+      levels[level] = Math.max(levels[level] ?? 0, count);
+    }
+    const richest = new Map();
+    for (const skill of skills) {
+      const childId = child(skill.childId);
+      const key = `${childId}/${skill.skillId}`;
+      const kept = richest.get(key);
+      if (!kept || (skill.attempts - kept.attempts || skill.lastSeen - kept.lastSeen) > 0) richest.set(key, { ...skill, childId });
+    }
+    const byKey = (list) => new Map(list.map((s) => [`${s.childId}/${s.skillId}`, s]));
+    const served = await (
+      await fetch('http://localhost:8797/v1/progress', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${await tablet.familyCode()}` },
+      })
+    ).json();
+    for (const state of [...states, served]) {
+      expect(state.stars).toEqual(bestStars);
+      expect(byKey(state.skills)).toEqual(richest);
+    }
+    const kept = db.rows('SELECT child_id AS childId, item_key AS itemKey FROM attempts');
+    const sorted = (list) => list.map((a) => `${a.itemKey} ${a.childId}`).sort();
+    expect(sorted(kept)).toEqual(sorted(attempts.map((a) => ({ ...a, childId: child(a.childId) }))));
     if (!withOld) for (const d of updated) expect(await ages(d)).toEqual(online());
     // Nothing is left to say.
     for (const d of updated) {

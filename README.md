@@ -131,7 +131,10 @@ was tried. It is worked out from the saved attempts; the parent page counts this
   the service turns out not to know them. An edit so reaches every linked device. If two
   devices edit the same player, the one that syncs last wins.
 - A device that has not updated its game yet still sends all its players, and so can undo
-  an edit until it updates. An edit lost that way has to be made once more.
+  an edit until it updates. An installed app runs the old version once more when it is opened
+  after a release, so this can happen at that opening too, even to an edit made before the
+  update. After such a release, open, close and open the game again on every device. Then check
+  each child's age and correct it once, on one device.
 - The service keeps each child's tag, age, character, stars, skills and attempts,
   and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.

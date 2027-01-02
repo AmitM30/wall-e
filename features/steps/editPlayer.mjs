@@ -37,6 +37,25 @@ When(
   },
 );
 
+When(
+  'a parent opens "Edit" for {string} on the {word}, the news arrives, and they tap "Save" with nothing changed',
+  async function (tag, name) {
+    const device = await this.device(name);
+    const age = async () => (await device.saved('kv')).find((row) => row.key === 'profiles').value[0].age;
+    await device.openParentPage();
+    await device.page.click(`button.edit[aria-label="Edit ${tag}"]`);
+    await device.page.waitForSelector('#tag');
+    const shown = () => device.page.$eval('button.age[aria-pressed="true"]', (b) => Number(b.textContent));
+    const old = await shown();
+    await this.letNewsArrive();
+    await eventually(async () => assert.notEqual(await age(), old, 'The newer age should have arrived'));
+    assert.equal(await shown(), old, 'The form should stay as the parent sees it');
+    await device.page.click('#create');
+    await device.page.waitForSelector('#family-msg');
+    await device.closeParentPage();
+  },
+);
+
 Then('the {word} keeps {string} at age {int}', async function (name, tag, age) {
   const device = await this.device(name);
   // A sync that is on its way may still change it.

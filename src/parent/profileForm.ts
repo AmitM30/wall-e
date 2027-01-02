@@ -4,6 +4,7 @@ import {
   MAX_AGE,
   MIN_AGE,
   addProfile,
+  changesTo,
   cleanTag,
   editProfile,
   listProfiles,
@@ -105,7 +106,7 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
         return;
       }
       if (player) {
-        await editProfile(player.id, tag, age, avatar);
+        await editProfile(player.id, changesTo(player, tag, age, avatar));
         void syncNow();
         close(null);
       } else {

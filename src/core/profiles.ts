@@ -93,16 +93,33 @@ export async function addProfile(tag: string, age: number, avatar: number): Prom
   return profile;
 }
 
-/** Changes a player's tag, age and character. Everything else, and all they have earned, stays. */
-export async function editProfile(id: string, tag: string, age: number, avatar: number): Promise<void> {
+/** What an edit can change. */
+export type Change = Partial<Pick<Profile, 'tag' | 'age' | 'avatar'>>;
+
+/**
+ * What a parent changed on the form, compared with the player it was opened with. A sync may bring
+ * newer values while the form is open: those the parent did not touch must not be put back.
+ */
+export function changesTo(opened: Profile, tag: string, age: number, avatar: number): Change {
+  return {
+    ...(cleanTag(tag) !== opened.tag && { tag }),
+    ...(age !== opened.age && { age }),
+    ...(avatar !== opened.avatar && { avatar }),
+  };
+}
+
+/** Changes a player's tag, age or character. Everything else, and all they have earned, stays. */
+export async function editProfile(id: string, change: Change): Promise<void> {
+  // "Save" with nothing changed is no edit: it must not undo one made on another device.
+  if (Object.keys(change).length === 0) return;
   await store.atomic(async () => {
     // A sync may have joined this player into another since the parent opened the form.
     const now = await currentId(id);
     const profiles = await allProfiles();
     const old = profiles.find((p) => p.id === now);
     if (!old) return;
-    const edited = { ...old, ...chosen(tag, age, avatar) };
-    // "Save" with nothing changed is no edit: it must not undo one made on another device.
+    const edited = { ...old, ...chosen(change.tag ?? old.tag, change.age ?? old.age, change.avatar ?? old.avatar) };
+    // The same as what is here already, as when both devices made the same correction.
     if (edited.tag === old.tag && edited.age === old.age && edited.avatar === old.avatar) return;
     await store.set(
       'profiles',

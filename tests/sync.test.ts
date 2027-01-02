@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeFamily, stillToSend } from '../src/core/merge';
-import { addProfile, editProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
+import { addProfile, changesTo, editProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
 import { awardStars, getStars } from '../src/core/stars';
 import { FAMILY_CODE, UNSENT_PLAYERS, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
 import {
@@ -370,13 +370,29 @@ describe('sync', () => {
     await store.set(FAMILY_CODE, CODE);
     const first = syncNow();
     await vi.waitFor(() => expect(calls).toHaveLength(1));
-    await editProfile('p1', 'Comet', 10, 2);
+    await editProfile('p1', { tag: 'Comet', age: 10, avatar: 2 });
     const second = syncNow();
     release();
     await Promise.all([first, second]);
     expect(calls.map((c) => c.body.profiles[0].age)).toEqual([5, 10]);
     expect(await listProfiles()).toEqual([{ ...comet, age: 10 }]);
     expect(await waiting()).toEqual([]);
+  });
+
+  it.each([
+    ['nothing', 2, 10, 2],
+    ['only the character', 7, 10, 7],
+  ])('keeps an age that arrived while the form was open, with %s changed', async (_what, picked, age, avatar) => {
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    const [opened] = await listProfiles();
+    const calls = fakeService(({ body: { attempts, ...state } }) => reply({ ...state, profiles: [{ ...comet, age: 10 }] }));
+    // Another device's edit lands, and then the parent taps "Save" on a form that still shows age 5.
+    await syncNow();
+    await editProfile(opened.id, changesTo(opened, opened.tag, opened.age, picked));
+    expect(await listProfiles()).toEqual([{ ...comet, age, avatar }]);
+    expect(await waiting()).toEqual(picked === comet.avatar ? [] : ['p1']);
+    expect(calls).toHaveLength(1);
   });
 
   it('sends a player the service does not know at once, and only once if it will not have them', async () => {
@@ -426,7 +442,7 @@ describe('sync', () => {
   it('still has an edit to send after an answer that never came', async () => {
     await store.set('profiles', [comet]);
     await store.set(FAMILY_CODE, CODE);
-    await editProfile('p1', 'Comet', 10, 2);
+    await editProfile('p1', { tag: 'Comet', age: 10, avatar: 2 });
     fakeService(() => Promise.reject(new TypeError('Failed to fetch')));
     await syncNow();
     expect(await waiting()).toEqual(['p1']);
@@ -606,7 +622,7 @@ describe('joining a family', () => {
     const calls = fakeService((call) => (call.method === 'GET' ? reply(family) : echo(call)));
     // The same player, as this device has since changed them.
     await store.set('profiles', [orbit]);
-    await editProfile('p2', 'Orbit', 12, 1);
+    await editProfile('p2', { tag: 'Orbit', age: 12, avatar: 1 });
     await joinFamily(CODE);
     expect((await listProfiles())[0].age).toBe(12);
     expect(calls[1].body.profiles).toEqual([{ ...orbit, age: 12 }]);
