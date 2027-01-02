@@ -109,6 +109,10 @@ this (`games.<player>`) is not synced: the day a game was finished is the earlie
 device first saw it and the last day it was practised, which does sync. So a game that a parent
 opened, or that opened by the next day and has not been played, is open on that device only.
 
+Known limit: a device that slept inside a game, and plays a level before it has synced, cannot
+know that the game was finished on another device the day before. It may then say "tomorrow" a
+day late.
+
 The parent page and the progress page list each child's ideas, path by path in teaching order:
 not met, practising or learned. An idea is learned with two stars on the last of its levels. It is
 worked out from the stars, like a badge, and never stored or sent. A child who has met none of

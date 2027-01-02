@@ -93,7 +93,8 @@ export function gameGate({ games, age, stars, practised, kept, today }: Facts): 
   // A promise is kept, whatever has happened since. A day after today means the clock was set back.
   let promised = kept.promised && { ...kept.promised, day: earlier(kept.promised.day, today) };
   const due = games.find((g) => g.id === promised?.game);
-  if (due && !open.has(due.id) && promised!.day < today) give(due);
+  // Only for the age it was made for: a parent may have put a wrong age right since.
+  if (due && fits(due) && !open.has(due.id) && promised!.day < today) give(due);
   if (promised && open.has(promised.game)) promised = undefined;
 
   const reached = { ...kept.reached };
@@ -105,7 +106,7 @@ export function gameGate({ games, age, stars, practised, kept, today }: Facts): 
 
   const wrappedNext = () => games.find((g) => fits(g) && !open.has(g.id));
   // A promise still to be kept is about the same game all day.
-  const pending = games.find((g) => g.id === promised?.game);
+  const pending = games.find((g) => g.id === promised?.game && fits(g));
   let next = pending ?? wrappedNext();
   let tomorrow = pending !== undefined;
   // The last open game of this age, and the one that unwrapped last, which in an odd case is another.

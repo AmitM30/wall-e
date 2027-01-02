@@ -255,6 +255,14 @@ describe('a longer catalogue', () => {
     expect(morning.open.has('pattern')).toBe(false);
   });
 
+  it('drops a promise that a lowered age no longer fits', () => {
+    const today = gate(9, enough('push-roll'));
+    expect(today).toMatchObject({ next: 'lander', tomorrow: true });
+    const corrected = gate(6, enough('push-roll'), { kept: today.kept });
+    expect(corrected).toMatchObject({ next: null, tomorrow: false });
+    expect(gate(6, enough('push-roll'), { kept: corrected.kept, today: TUE }).open.has('lander')).toBe(false);
+  });
+
   it('keeps the promise of another day however late the child comes back', () => {
     const today = at(7, enough('make', MANY), {}, MON);
     const parent = { ...today.kept, open: [...today.kept.open!, 'push'] };
@@ -319,6 +327,20 @@ describe('the three coming games, for a family that has had this version a week'
 });
 
 describe('two players who are one child', () => {
+  const hop = { game: 'hop', day: MON };
+  const float = { game: 'float', day: TUE };
+
+  it('keeps the older of two promises, whichever player made it', () => {
+    expect(mergeKept({ promised: hop }, { promised: float }).promised).toEqual(hop);
+    expect(mergeKept({ promised: float }, { promised: hop }).promised).toEqual(hop);
+    expect(mergeKept({}, { promised: float }).promised).toEqual(float);
+  });
+
+  it('drops a promise of a game the other player has open', () => {
+    expect(mergeKept({ promised: hop }, { open: ['hop'] }).promised).toBeUndefined();
+    expect(mergeKept({ promised: hop }, { open: ['hop'], promised: float }).promised).toEqual(float);
+  });
+
   it('keeps everything open, the earlier day, and does not unwrap what was seen', () => {
     const a: Kept = { reached: { make10: TUE }, open: ['make10'], wrapped: ['push-roll', 'lander'] };
     const b: Kept = { reached: { make10: MON }, open: ['make10', 'push-roll'], wrapped: ['lander'], latest: 'push-roll' };

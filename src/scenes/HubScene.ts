@@ -150,7 +150,9 @@ export class HubScene extends Phaser.Scene {
 
   private redraw(): void {
     this.redrawDue = false;
-    this.redrawing = true;
+    // On a new day it is a whole visit, which syncs: the game a child was told of may have been
+    // earned on another device. The date is then the new one, so the next redraw is not.
+    this.redrawing = dayOf(Date.now()) === this.day;
     this.scene.restart();
   }
 

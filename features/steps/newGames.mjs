@@ -130,6 +130,9 @@ const onlyThis = (page) => page.evaluate(() => window.__wallE.game.scene.getScen
 When('the {word} wakes up', async function (name) {
   const { page } = await this.device(name);
   await onlyThis(page);
+  // What the other devices did has to be with the service by now.
+  for (const device of this.devices.values()) await device.page.waitForNetworkIdle({ idleTime: 500 });
+  this.syncedBeforeWaking = syncs(await this.device(name));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 });
 
@@ -169,4 +172,18 @@ When('{string} taps {string} on the {word} and comes straight home', async funct
   await device.shown('Make10', '1');
   assert.equal(await saidOpen(device), 0, 'A tap on a game starts it, and the paper stays on');
   await device.goHome();
+});
+
+const syncs = (device) => device.sent.filter((request) => request.startsWith('POST') && request.endsWith('/v1/sync')).length;
+
+Then('the {word} has synced once since it woke', async function (name) {
+  const device = await this.device(name);
+  await device.page.waitForNetworkIdle({ idleTime: 1500 });
+  assert.equal(syncs(device) - this.syncedBeforeWaking, 1);
+});
+
+Then('the hub of the {word} is drawn again and on the screen', async function (name) {
+  const device = await this.device(name);
+  await device.hub();
+  assert.equal(await device.page.evaluate(() => window.__wallE.game.scene.isVisible('Hub')), true);
 });

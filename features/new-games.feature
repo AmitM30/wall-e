@@ -35,7 +35,8 @@ Feature: A new game opens the next day
   Scenario: A parent opens a game at once
     Given "Comet", age 5, plays on the tablet
     When a parent taps "Open now" for "Lunar Lander" and "Comet" on the tablet
-    Then "Lunar Lander" has unwrapped on the tablet, and the voice said so once
+    Then the hub of the tablet is drawn again and on the screen
+    And "Lunar Lander" has unwrapped on the tablet, and the voice said so once
     And "Push and Roll" is open on the tablet
     When the next day comes on the tablet
     Then "Lunar Lander" is open on the tablet
@@ -71,3 +72,13 @@ Feature: A new game opens the next day
     Then "Push and Roll" is still wrapped on the tablet some seconds later
     When "Comet" taps "Make 10" on the tablet and comes straight home
     Then "Push and Roll" has unwrapped on the tablet, and the voice said so once
+
+  Scenario: A tablet that slept on the hub hears of the game finished on the laptop
+    Given "Comet", age 7, plays on the tablet and the laptop with one family code
+    When "Comet" has 15 stars in "Make 10" on the laptop
+    And "Comet" finishes level 6 of Make 10 on the laptop
+    Then the end of the level on the laptop says "A new game opens tomorrow."
+    When the date changes on the tablet while the hub stays on the screen
+    And the tablet wakes up
+    Then "Push and Roll" has unwrapped on the tablet, and the voice said so once
+    And the tablet has synced once since it woke

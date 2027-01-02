@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameById } from '../src/core/catalog';
 import { endLines } from '../src/core/endLines';
-import { gamesFor, markUnwrapped, openNow } from '../src/core/gameGate';
+import { gamesFor, gamesForEach, markUnwrapped, openNow } from '../src/core/gameGate';
 import { bankStars } from '../src/core/levelEnd';
 import { toUnwrap } from '../src/core/newGames';
 import { addProfile, editProfile, joinPlayers } from '../src/core/profiles';
@@ -84,6 +84,21 @@ describe('a new game opens the next day', () => {
     expect((await gamesFor(nova.id)).open.has('lander')).toBe(false);
     await editProfile(comet.id, { age: 4 });
     expect((await gamesFor(comet.id)).open.has('lander')).toBe(true);
+  });
+
+  it('asks for several children at once, each with their own stars, age and record', async () => {
+    const comet = await addProfile('Comet', 7, 0);
+    const nova = await addProfile('Nova', 11, 1);
+    await playMake10(comet.id, 6);
+    const [a, b] = await gamesForEach([comet.id, nova.id]);
+    expect(a).toMatchObject({ next: 'push-roll', tomorrow: true });
+    expect([...a.open]).toEqual(['make10']);
+    expect(b.open.has('lander')).toBe(true);
+    expect(b).toMatchObject({ next: null, tomorrow: false });
+    const kv = (await store.exportAll()).kv as Record<string, { promised?: unknown; open: string[] }>;
+    expect(kv[`games.${comet.id}`].promised).toBeDefined();
+    expect(kv[`games.${nova.id}`]).toMatchObject({ open: ['lander'] });
+    expect(kv[`games.${nova.id}`].promised).toBeUndefined();
   });
 
   it('moves along when two players are joined', async () => {
