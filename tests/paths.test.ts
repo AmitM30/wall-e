@@ -211,7 +211,9 @@ describe('the rows on the hub', () => {
       expect(h).toBeGreaterThanOrEqual(84);
       // The pill on a tile stands 11 above it, and the badge ends at 108.
       expect(tops[0] - 11).toBeGreaterThan(108);
-      expect(tops[count - 1] + h).toBeLessThanOrEqual(464);
+      expect(tops[count - 1] + h).toBeLessThanOrEqual(435);
+      // A tile's "Next for you" glow ends 14 below it. The place's name begins at 465.
+      expect(465 - (tops[count - 1] + h + 14)).toBeGreaterThanOrEqual(16);
       tops.slice(1).forEach((top, i) => expect(top - 11).toBeGreaterThan(tops[i] + h));
     }
     expect(rowBoxes(2).h).toBeGreaterThan(rowBoxes(3).h);
