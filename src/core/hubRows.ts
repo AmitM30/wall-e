@@ -3,9 +3,12 @@
  * slides sideways. Pure: no drawing.
  */
 
-/** The room between the player's badge and the strip with the family's buildings. */
+/**
+ * The room between the player's badge and the strip with the family's buildings. A tile's glow
+ * reaches 14 below BOTTOM, and the strip's first words begin at 465: 16 clear pixels between them.
+ */
 const TOP = 122;
-const BOTTOM = 464;
+const BOTTOM = 435;
 const MAX_ROW = 150;
 
 export const TILE_W = 262;

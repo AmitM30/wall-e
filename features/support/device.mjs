@@ -56,6 +56,14 @@ export class Device {
     const context = await chrome.createBrowserContext();
     const page = await context.newPage();
     await page.setViewport(SCREENS[name]);
+    // Without the room the page leaves at its top for a status bar, so that this stays true. The
+    // smoke test checks that room.
+    await page.evaluateOnNewDocument(() =>
+      addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.setProperty('--below-status-bar', '0px');
+        dispatchEvent(new Event('resize'));
+      }),
+    );
     page.setDefaultTimeout(15_000);
     const device = new Device(name, context, page, gameUrl, syncUrl);
     page.on('response', (r) => r.url().startsWith(syncUrl) && device.answered.push(r.status()));

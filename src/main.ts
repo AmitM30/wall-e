@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './core/store';
-import { H, W } from './core/ui';
+import { SharpCamera } from './core/sharp';
+import { DENSITY, H, W } from './core/ui';
 import { BootScene } from './scenes/BootScene';
 import { HubScene } from './scenes/HubScene';
 import { ProfileScene } from './scenes/ProfileScene';
@@ -25,14 +26,15 @@ document.addEventListener('visibilitychange', () => {
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: W,
-  height: H,
+  width: W * DENSITY,
+  height: H * DENSITY,
   backgroundColor: '#0b1026',
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   input: { activePointers: 2 },
+  plugins: { scene: [{ key: 'sharp', plugin: SharpCamera, mapping: 'sharp' }] },
   scene: [BootScene, HubScene, ProfileScene, Make10Scene, PushRollScene, LanderScene],
 });
 
