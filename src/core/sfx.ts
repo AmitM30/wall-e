@@ -28,6 +28,15 @@ export function audioContext(): AudioContext | null {
 /** The context for the effects, or null when they are switched off. */
 const ac = (): AudioContext | null => (settings.sound ? audioContext() : null);
 
+/**
+ * The context for a sound that is over in a moment, or null when it could not be heard now. One
+ * set while the sound sleeps would wait, and all that waited would sound at once on waking.
+ */
+export function playable(): AudioContext | null {
+  const c = ac();
+  return c?.state === 'running' ? c : null;
+}
+
 /** Call from the first tap: browsers keep audio locked until a gesture. */
 export function unlockAudio(): void {
   const c = audioContext();
@@ -52,7 +61,7 @@ function tone(
   delay = 0,
   slideTo?: number,
 ): void {
-  const c = ac();
+  const c = playable();
   if (!c || !master) return;
   const t0 = c.currentTime + delay;
   const osc = c.createOscillator();
@@ -69,7 +78,7 @@ function tone(
 }
 
 function burst(dur: number, gain: number, from: number, to: number, delay = 0): void {
-  const c = ac();
+  const c = playable();
   if (!c || !master) return;
   const t0 = c.currentTime + delay;
   const src = c.createBufferSource();
