@@ -17,9 +17,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  # The checks run side by side, each on a machine of its own. `build` waits for all of them.
+  test:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  # Several devices syncing, in the Chrome that comes with the runner.
+  scenarios:
+    runs-on: ubuntu-latest
+    strategy:
+      # One part that fails does not hide what the others find.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run bdd -- --tags @browser --shard ${{ matrix.part }}/4
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run smoke
+      # What the screens looked like, to see what went wrong.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-shots
+          path: scripts/shots
+          retention-days: 7
+
+  # The one check a pull request needs. It always runs: a check that is skipped would count as passed.
+  build:
+    if: always()
+    needs: [test, scenarios, smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
       - uses: actions/checkout@v4
         with:
           # Every commit: the version is how many there are.
@@ -29,9 +82,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      # Several devices syncing, in the Chrome that comes with the runner.
-      - run: npm run bdd -- --tags @browser
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
