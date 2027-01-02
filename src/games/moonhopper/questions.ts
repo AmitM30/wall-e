@@ -60,7 +60,9 @@ function item(key: string, level: string, kind: Kind, from: number, hops: number
     'moon-hopper:5': kind === 'back' ? 1070 : 1060,
   };
   const step = level === 'moon-hopper:5' ? size + hops : size + 3 * hops;
-  return { key, kind, from, hops, answer, skillId: LEVELS[level].skillId, difficulty: base[level] + step };
+  // Landing on 0 is stranger than landing on a number: it is not a child's first hop back.
+  const zero = answer === 0 ? 5 : 0;
+  return { key, kind, from, hops, answer, skillId: LEVELS[level].skillId, difficulty: base[level] + step + zero };
 }
 
 const range = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);

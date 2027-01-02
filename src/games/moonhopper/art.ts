@@ -29,8 +29,11 @@ export function moon(scene: Phaser.Scene): void {
   for (const [x, y, w] of [[120, 702, 120], [430, 736, 84], [700, 692, 150], [940, 728, 90], [300, 482, 56], [820, 478, 70]]) {
     g.fillEllipse(x, y, w, w / 4);
   }
-  // The road the tiles are set in.
-  g.fillStyle(C.slot, 1).fillRoundedRect(12, TILE_TOP - 8, W - 24, TILE_H + 22, 16);
+}
+
+/** The road the tiles are set in: there on a level, not on the level path. */
+export function roadBed(scene: Phaser.Scene): void {
+  scene.add.graphics().fillStyle(C.slot, 1).fillRoundedRect(12, TILE_TOP - 8, W - 24, TILE_H + 22, 16);
 }
 
 export interface Tile {
