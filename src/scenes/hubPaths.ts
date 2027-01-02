@@ -80,10 +80,8 @@ export function drawPaths(
     const mid = top + h / 2;
     const colour = COLOURS[path.id];
     const count = path.games.length;
-    // "Next for you" is chosen among the open games only.
-    const open = path.games.filter((g) => gate.open.has(g.id));
-    const marked = nextGame(open, stars, age);
-    const next = marked === null ? null : path.games.indexOf(open[marked]);
+    // "Next for you" is never on a wrapped game.
+    const next = nextGame(path.games, stars, age, (g) => gate.open.has(g.id));
     // Where the child left it, and on a fresh row with what is new in view, or the next game. Always at a stop.
     const kept = slides[path.id];
     const inView = [path.games.findIndex((g) => fresh.includes(g.id)), next ?? -1, path.games.findIndex((g) => g.id === gate.next)];

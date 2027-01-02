@@ -7,8 +7,8 @@ import { gameGate, type Kept } from '../src/core/newGames';
 import type { StarMap } from '../src/core/stars';
 
 const physics = gamesOn('physics');
-const next = (stars: StarMap, age: number, games: GameEntry[] = physics) => {
-  const i = nextGame(games, stars, age);
+const next = (stars: StarMap, age: number, games: GameEntry[] = physics, isOpen?: (g: GameEntry) => boolean) => {
+  const i = nextGame(games, stars, age, isOpen);
   return i === null ? null : games[i].id;
 };
 /** This many stars on a game, three to a level, from its first level on. */
@@ -87,12 +87,24 @@ describe('learning paths', () => {
 });
 
 describe('what the hub marks, among the games that are open', () => {
-  /** As the hub does it: the gate says which games are open, and the mark is chosen among those. */
-  const hub = (age: number, got: StarMap, kept: Kept = {}) => {
-    const gate = gameGate({ games: CATALOG, age, stars: got, practised: {}, kept, today: '2027-01-02' });
-    const open = physics.filter((g) => gate.open.has(g.id));
-    return { open: open.map((g) => g.id), marked: next(got, age, open), kept: gate.kept };
+  /** As the hub does it: the gate says which games are open, and only one of those is marked. */
+  const hub = (age: number, got: StarMap, kept: Kept = {}, games: GameEntry[] = CATALOG) => {
+    const gate = gameGate({ games, age, stars: got, practised: {}, kept, today: '2027-01-02' });
+    const isOpen = (g: GameEntry) => gate.open.has(g.id);
+    const row = games.filter((g) => g.path === 'physics');
+    return { open: row.filter(isOpen).map((g) => g.id), marked: next(got, age, row, isOpen), kept: gate.kept };
   };
+
+  it('points at no easier game while the one that fits the age is still wrapped', () => {
+    // A game for 9 to 12 that comes before the lander in the catalogue: a new child of 11 has it open, and the lander wrapped.
+    const plot: GameEntry = { ...physics[1], id: 'plot', path: 'art', order: 40, minAge: 9, maxAge: 12, levels: [{ key: 'plot:1', name: 'Plot' }] };
+    const games = [...gamesOn('numbers'), plot, ...physics];
+    const first = hub(11, {}, {}, games);
+    expect(first).toMatchObject({ open: ['push-roll'], marked: null });
+    // Once it is open it is marked, and one star in the easier game would bring the mark there.
+    expect(hub(11, { 'plot:1': 3, 'lander:1': 1 }, first.kept, games)).toMatchObject({ open: ['push-roll', 'lander'], marked: 'lander' });
+    expect(hub(11, { 'push-roll:1': 1 }, first.kept, games)).toMatchObject({ marked: 'push-roll' });
+  });
 
   it('stays on the lander for a child of 11 after a first landing', () => {
     const first = hub(11, {});

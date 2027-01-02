@@ -167,15 +167,20 @@ export function nextLevel(game: GameEntry, stars: StarMap): number | null {
 
 /**
  * The game to point the child at on one path, as its place in `games` (one path, in
- * learning order): the first without enough stars. Null when there is none.
+ * learning order): the first open one without enough stars. Null when there is none.
  * A child starts at the game that fits their age best, the earlier one of two that fit
- * as well. The games before it are not pointed at until the child has a star in one of
- * them. Nothing is locked by this.
+ * as well, open or not. The games before it are not pointed at until the child has a star
+ * in one of them. Nothing is locked by this.
  */
-export function nextGame(games: GameEntry[], stars: StarMap, age: number): number | null {
+export function nextGame(
+  games: GameEntry[],
+  stars: StarMap,
+  age: number,
+  isOpen: (game: GameEntry) => boolean = () => true,
+): number | null {
   const distances = games.map((g) => ageDistance(g, age));
   const start = distances.indexOf(Math.min(...distances));
   const from = games.slice(0, start).some((g) => gameStars(g, stars) > 0) ? 0 : start;
-  const next = games.findIndex((g, i) => i >= from && !hasEnoughStars(g, stars));
+  const next = games.findIndex((g, i) => i >= from && isOpen(g) && !hasEnoughStars(g, stars));
   return next < 0 ? null : next;
 }
