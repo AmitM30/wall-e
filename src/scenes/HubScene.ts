@@ -95,10 +95,11 @@ export class HubScene extends Phaser.Scene {
     }
     const changed = await syncNow();
     if (!changed || visit !== this.visit || !this.scene.isActive()) return;
-    // The parent page is open on top: closing it redraws the hub anyway.
-    if (!this.input.enabled) return;
     // On the scene's own clock, so a game tapped in this very frame wins.
     this.time.delayedCall(0, () => {
+      // The parent page is open on top, maybe only since this very frame: closing it redraws the
+      // hub anyway. A redraw now would let its taps through to the games underneath.
+      if (!this.input.enabled) return;
       if (this.cardOpen) this.redrawDue = true;
       else this.redraw();
     });
