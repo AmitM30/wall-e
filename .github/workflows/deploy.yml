@@ -39,6 +39,9 @@ jobs:
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # One scenario builds the game with its version, which is the number of commits.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
