@@ -1403,6 +1403,22 @@ async function familyDay() {
   });
   const cometStars = await starsOf('Comet');
   const seen = async () => (await shownIn('Hub')).texts;
+  /** Waits until the hub shows a text that fits, or no longer does. */
+  const hubShows = async (fits, wanted = true) => {
+    for (let n = 0; n < 60; n++) {
+      if ((await seen()).some(fits) === wanted) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  /** Does what starts the hub anew, and waits until the new one is drawn: a sharp screen can take its time. */
+  const freshHub = async (start) => {
+    await page.evaluate(() => void (window.hubBefore = window.__wallE.game.scene.getScene('Hub').children.list[0]));
+    await start();
+    await page.waitForFunction(() => window.__wallE.game.scene.isActive('Hub') && window.__wallE.game.scene.getScene('Hub').children.list[0] !== window.hubBefore);
+    await hubShows((t) => t.startsWith('Family stars: '));
+    await sleep(700);
+  };
   await page.evaluate(() => window.__wallE.store.set('treats', {}));
   const arrowNamed = (name) =>
     page.evaluate((wanted) => {
@@ -1411,10 +1427,7 @@ async function familyDay() {
       const found = all(hub.children.list).find((o) => o.name === wanted);
       return found && { gift: Boolean(found.getByName('arrow-gift')), pulses: hub.tweens.getTweensOf(found).length > 0 };
     }, name);
-  const reopen = async () => {
-    await page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart());
-    await sleep(1500);
-  };
+  const reopen = () => freshHub(() => page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.restart()));
   for (const [family, place, name] of [
     [30, 'Moon Base', '24-moon-base-half'],
     [51, 'Moon Base', '24b-moon-base-nearly'],
@@ -1423,8 +1436,7 @@ async function familyDay() {
     [202, 'Ring Station', '26-ring-station-half'],
     [242, 'Ring Station', '26b-ring-station-complete'],
   ]) {
-    await keep('Orbit', family - cometStars);
-    await sleep(1500);
+    await freshHub(() => keep('Orbit', family - cometStars));
     // A place completed on the way here is shown once before the one being built.
     if (family === 106 || family === 202) await reopen();
     check((await seen()).includes(place), `${family} family stars show ${place}`);
@@ -1438,24 +1450,27 @@ async function familyDay() {
   await page.evaluate(() => window.__wallE.store.set('treats', {}));
   await reopen();
   await page.mouse.click(40, 606);
-  await sleep(1200);
-  check((await seen()).includes('Mars Camp') && !(await seen()).includes('Ring Station'), 'the arrow leads back to Mars Camp');
+  check((await hubShows((t) => t === 'Mars Camp')) && (await hubShows((t) => t === 'Ring Station', false)), 'the arrow leads back to Mars Camp');
+  await sleep(700);
   await page.screenshot({ path: `${SHOTS}/25b-mars-camp-complete.png` });
   await page.mouse.click(40, 606);
-  await sleep(1200);
-  check((await seen()).includes('Moon Base'), 'and again to the Moon Base');
+  check(await hubShows((t) => t === 'Moon Base'), 'and again to the Moon Base');
+  await sleep(700);
   await page.screenshot({ path: `${SHOTS}/24c-moon-base-complete.png` });
   check((await seen()).some((t) => t.endsWith('Universe Legend')), 'the badge shows the top rank');
-  await keep('Orbit', 68);
-  await sleep(1500);
+  await freshHub(() => keep('Orbit', 68));
   check((await seen()).some((t) => t.endsWith('Cosmic Commander')), 'and the longest rank name');
+  const card = async (open) => {
+    await hubShows((t) => t === 'Switch player', open);
+    await sleep(400);
+  };
   await page.mouse.click(160, 60);
-  await sleep(600);
+  await card(true);
   await page.screenshot({ path: `${SHOTS}/27-card-longest-rank.png` });
   await page.mouse.click(40, 400);
-  await sleep(400);
+  await card(false);
   await page.mouse.click(160, 60);
-  await sleep(600);
+  await card(true);
   await page.mouse.click(726, 148);
   await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Who is playing?" with a long rank name');
   await sleep(700);
@@ -1471,13 +1486,14 @@ async function familyDay() {
   await page.click('#back');
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   // As it was before.
-  await page.evaluate(async (was) => {
-    const st = window.__wallE.store;
-    const all = await st.get('profiles', []);
-    for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
-    window.__wallE.game.scene.start('Hub');
-  }, orbitStars);
-  await sleep(900);
+  await freshHub(() =>
+    page.evaluate(async (was) => {
+      const st = window.__wallE.store;
+      const all = await st.get('profiles', []);
+      for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
+      window.__wallE.game.scene.start('Hub');
+    }, orbitStars),
+  );
 
   // ---- A second "Comet", as if made on another device: a parent joins the two
   await page.evaluate(async () => {
