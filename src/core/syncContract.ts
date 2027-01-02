@@ -49,7 +49,7 @@ export interface WireAttempt {
 }
 
 /**
- * The family's treats, one per Moon Base building, as one record: the newest
+ * The family's treats, one per building, as one record: the newest
  * write wins whole. No items is a real state too, a parent who cleared them all.
  */
 export interface WireTreats {

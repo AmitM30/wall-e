@@ -1,10 +1,11 @@
+import { PLACES, placeAt } from './stars';
 import { TREATS, TREATS_AT, store } from './store';
 import { cleanTreat } from './syncContract';
 
 export { TREAT_MAX, cleanTreat } from './syncContract';
 
 /**
- * Family treats. A parent writes one treat per Moon Base building ("pizza
+ * Family treats. A parent writes one treat per building ("pizza
  * night"). The children see a wrapped gift until the family's stars open the
  * building; then the gift can be opened, and a parent marks it as given.
  * Treats are earned together and only by learning: never per child, never
@@ -25,6 +26,15 @@ export function treatState(treat: Treat | undefined, buildingStars: number, fami
   if (!treat || treat.text === '') return 'none';
   if (familyStars < buildingStars) return 'wrapped';
   return treat.given ? 'given' : 'ready';
+}
+
+/**
+ * Which place the hub shows first, as an index into PLACES: the earliest one with
+ * a treat ready to open, so that it is not missed, or else the one being built.
+ */
+export function placeToShow(treats: Treats, familyStars: number): number {
+  const ready = PLACES.findIndex((p) => p.buildings.some((b) => treatState(treats[b.id], b.stars, familyStars) === 'ready'));
+  return ready < 0 ? placeAt(familyStars) : ready;
 }
 
 export async function getTreats(): Promise<Treats> {

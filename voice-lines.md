@@ -51,7 +51,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-8-2-10 | 8 and 2 make 10! | `make-8-2-10.m4a` |
 | make-9-1-10 | 9 and 1 make 10! | `make-9-1-10.m4a` |
 
-## 3. When a level ends (18)
+## 3. When a level ends (32)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -67,11 +67,25 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | rank-captain | You are now a Captain! | `rank-captain.m4a` |
 | rank-commander | You are now a Commander! | `rank-commander.m4a` |
 | rank-star-legend | You are now a Star Legend! | `rank-star-legend.m4a` |
+| rank-nova-pilot | You are now a Nova Pilot! | `rank-nova-pilot.m4a` |
+| rank-galaxy-captain | You are now a Galaxy Captain! | `rank-galaxy-captain.m4a` |
+| rank-cosmic-commander | You are now a Cosmic Commander! | `rank-cosmic-commander.m4a` |
+| rank-universe-legend | You are now a Universe Legend! | `rank-universe-legend.m4a` |
 | building-rocket-pad | And the Moon Base has a new Rocket pad! | `building-rocket-pad.m4a` |
 | building-fuel-depot | And the Moon Base has a new Fuel depot! | `building-fuel-depot.m4a` |
 | building-landing-dock | And the Moon Base has a new Landing dock! | `building-landing-dock.m4a` |
 | building-mars-hangar | And the Moon Base has a new Mars hangar! | `building-mars-hangar.m4a` |
 | building-cargo-bay | And the Moon Base has a new Cargo bay! | `building-cargo-bay.m4a` |
+| building-habitat-dome | And Mars Camp has a new habitat dome! | `building-habitat-dome.m4a` |
+| building-rover-garage | And Mars Camp has a new rover garage! | `building-rover-garage.m4a` |
+| building-greenhouse | And Mars Camp has a new greenhouse! | `building-greenhouse.m4a` |
+| building-water-tower | And Mars Camp has a new water tower! | `building-water-tower.m4a` |
+| building-radio-mast | And Mars Camp has a new radio mast! | `building-radio-mast.m4a` |
+| building-docking-arm | And the Ring Station has a new docking arm! | `building-docking-arm.m4a` |
+| building-solar-wings | And the Ring Station has a new solar wings! | `building-solar-wings.m4a` |
+| building-robot-workshop | And the Ring Station has a new robot workshop! | `building-robot-workshop.m4a` |
+| building-star-window | And the Ring Station has a new star window! | `building-star-window.m4a` |
+| building-garden-pod | And the Ring Station has a new garden pod! | `building-garden-pod.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
 ## 4. When the stack is wrong, making 5 (12)

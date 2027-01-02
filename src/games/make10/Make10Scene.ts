@@ -6,7 +6,7 @@ import { glow, glowsAfter } from '../../core/glow';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, placeOf, rankFor, type StarMap } from '../../core/stars';
 import { getTreats } from '../../core/treats';
 import type { SkillState } from '../../core/store';
 import { syncNow } from '../../core/sync';
@@ -591,7 +591,7 @@ export class Make10Scene extends Phaser.Scene {
         y += 56;
       }
       if (opened) {
-        txt(this, W / 2, y, `New in the Moon Base: ${opened.name}`, 32, HEX.fuel).setDepth(61);
+        txt(this, W / 2, y, `New in ${placeOf(opened.id).called}: ${opened.name}`, 32, HEX.fuel).setDepth(61);
         if (treat) txt(this, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
       }
       say(...endLines(end));

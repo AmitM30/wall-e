@@ -4,7 +4,7 @@ import { gameById, isLevelOpen } from '../../core/catalog';
 import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, placeOf, rankFor, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
 import { getTreats } from '../../core/treats';
 import { C, H, HEX, W, badgePatch, button, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
@@ -454,7 +454,7 @@ export class LanderScene extends Phaser.Scene {
     });
   }
 
-  /** Bank the stars; report new badges, and a new rank or a new Moon Base building, if any. */
+  /** Bank the stars; report new badges, and a new rank or a new building, if any. */
   private async award(m: Mission, earned: number): Promise<News> {
     if (earned === 0) return { badges: [], line: null };
     const familyBefore = await familyStars();
@@ -465,9 +465,9 @@ export class LanderScene extends Phaser.Scene {
     const after = rankFor(award.total);
     const opened = buildingsOpened(familyBefore, familyBefore + award.gained);
     if (opened.length > 0) {
-      const id = buildingByName(opened[0])?.id;
-      const treat = id ? (await getTreats())[id]?.text : undefined;
-      return { badges, line: `New in the Moon Base: ${opened[0]}${treat ? '. A family treat is waiting!' : ''}` };
+      const { id } = buildingByName(opened[0])!;
+      const treat = (await getTreats())[id]?.text;
+      return { badges, line: `New in ${placeOf(id).called}: ${opened[0]}${treat ? '. A family treat is waiting!' : ''}` };
     }
     return { badges, line: after.index > before.index ? `New rank: ${after.name}` : null };
   }

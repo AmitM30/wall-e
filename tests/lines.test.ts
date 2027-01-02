@@ -31,6 +31,13 @@ describe('what Make 10 says', () => {
     expect(words(endLines(plainEnd))).toBe('You earned 1 star!');
   });
 
+  it('names the place a new building stands in', () => {
+    const said = (id: string) => words(endLines({ ...plainEnd, opened: BUILDINGS.find((b) => b.id === id) }));
+    expect(said('cargo-bay')).toContain('And the Moon Base has a new Cargo bay!');
+    expect(said('greenhouse')).toContain('And Mars Camp has a new greenhouse!');
+    expect(said('robot-workshop')).toContain('And the Ring Station has a new robot workshop!');
+  });
+
   it('ends a level with all its news, in order', () => {
     const end = {
       stars: 3,
@@ -44,6 +51,7 @@ describe('what Make 10 says', () => {
         'And the Moon Base has a new Rocket pad! A family treat is waiting there!',
     );
     expect(words(endLines({ ...plainEnd, rankUp: 'Pilot' }))).toContain('You are now a Pilot!');
+    expect(words(endLines({ ...plainEnd, rankUp: 'Universe Legend' }))).toContain('You are now a Universe Legend!');
   });
 });
 

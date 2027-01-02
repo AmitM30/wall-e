@@ -247,7 +247,10 @@ export class Device {
     await this.switchPlayer();
     // The last card drawn.
     await this.shown('Profile', 'New player');
-    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|Version .*|.*★.*)$/.test(t));
+    // Under each tag are the rank and, on a line of their own, the stars.
+    const texts = (await this.texts('Profile')).map((t) => t.text);
+    const ranks = texts.filter((_, i) => texts[i + 1]?.startsWith('★'));
+    const tags = texts.filter((t) => !ranks.includes(t) && !/^(Who is playing\?|New player|Version .*|★.*)$/.test(t));
     await this.tapCard(tag);
     await this.hub();
     return tags;
@@ -504,6 +507,30 @@ export class Device {
           };
         }),
       skill,
+    );
+  }
+
+  /** Writes this many stars into storage for a child, as if earned here, three to a level. */
+  async keepStars(tag, count) {
+    const { id } = (await this.saved('kv')).find((row) => row.key === 'profiles').value.find((p) => p.tag === tag);
+    const levels = Array.from({ length: Math.ceil(count / 3) }, (_, i) => [`kept:${i}`, Math.min(3, count - 3 * i)]);
+    await this.page.evaluate(
+      (row) =>
+        new Promise((resolve, reject) => {
+          const opening = indexedDB.open('wall-e');
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const writing = db.transaction('kv', 'readwrite');
+            writing.objectStore('kv').put(row);
+            writing.onerror = () => reject(writing.error);
+            writing.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        }),
+      { key: `stars.${id}`, value: Object.fromEntries(levels) },
     );
   }
 

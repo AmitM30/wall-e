@@ -383,6 +383,83 @@ try {
   await page.mouse.click(512, 522);
   await sleep(300);
 
+  // ---- The places: Moon Base, Mars Camp, Ring Station, and the longest rank name
+  const keep = (tag, count) =>
+    page.evaluate(
+      async (t, n) => {
+        const st = window.__wallE.store;
+        const p = (await st.get('profiles', [])).find((k) => k.tag === t);
+        const levels = Array.from({ length: Math.ceil(n / 3) }, (_, i) => [`kept:${i}`, Math.min(3, n - 3 * i)]);
+        await st.set('stars.' + p.id, Object.fromEntries(levels));
+        window.__wallE.game.scene.start('Hub');
+      },
+      tag,
+      count,
+    );
+  const orbitStars = await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const all = await st.get('profiles', []);
+    const map = (tag) => st.get('stars.' + all.find((k) => k.tag === tag).id, {});
+    return { orbit: await map('Orbit'), comet: await map('Comet') };
+  });
+  const cometStars = await starsOf('Comet');
+  const seen = async () => (await shownIn('Hub')).texts;
+  // The rocket pad's treat is still ready, so its place would be shown first.
+  await page.evaluate(() => window.__wallE.store.set('treats', {}));
+  for (const [family, place, name] of [
+    [30, 'Moon Base', '24-moon-base-half'],
+    [51, 'Moon Base', '24b-moon-base-nearly'],
+    [106, 'Mars Camp', '25-mars-camp-half'],
+    [202, 'Ring Station', '26-ring-station-half'],
+    [242, 'Ring Station', '26b-ring-station-complete'],
+  ]) {
+    await keep('Orbit', family - cometStars);
+    await sleep(1500);
+    check((await seen()).includes(place), `${family} family stars show ${place}`);
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  }
+  await page.mouse.click(40, 606);
+  await sleep(1200);
+  check((await seen()).includes('Mars Camp') && !(await seen()).includes('Ring Station'), 'the arrow leads back to Mars Camp');
+  await page.screenshot({ path: `${SHOTS}/25b-mars-camp-complete.png` });
+  await page.mouse.click(40, 606);
+  await sleep(1200);
+  check((await seen()).includes('Moon Base'), 'and again to the Moon Base');
+  await page.screenshot({ path: `${SHOTS}/24c-moon-base-complete.png` });
+  check((await seen()).some((t) => t.endsWith('Universe Legend')), 'the badge shows the top rank');
+  await keep('Orbit', 68);
+  await sleep(1500);
+  check((await seen()).some((t) => t.endsWith('Cosmic Commander')), 'and the longest rank name');
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.screenshot({ path: `${SHOTS}/27-card-longest-rank.png` });
+  await page.mouse.click(40, 400);
+  await sleep(400);
+  await page.mouse.click(160, 60);
+  await sleep(600);
+  await page.mouse.click(726, 148);
+  await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Who is playing?" with a long rank name');
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/27b-who-is-playing-long-rank.png` });
+  await page.mouse.click(512, 360);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub as Orbit');
+  await sleep(700);
+  await openParentPage();
+  const rows = await page.$$eval('input.treat', (all) => all.length);
+  check(rows === 15 && (await page.$$eval('th.place', (h) => h.map((e) => e.textContent).join())) === 'Moon Base,Mars Camp,Ring Station', 'the parent page lists every place with its five buildings');
+  await (await page.$('th.place')).evaluate((e) => e.closest('table').scrollIntoView());
+  await page.screenshot({ path: `${SHOTS}/28-parent-places.png`, fullPage: true });
+  await page.click('#back');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+  // As it was before.
+  await page.evaluate(async (was) => {
+    const st = window.__wallE.store;
+    const all = await st.get('profiles', []);
+    for (const [tag, map] of [['Orbit', was.orbit], ['Comet', was.comet]]) await st.set('stars.' + all.find((k) => k.tag === tag).id, map);
+    window.__wallE.game.scene.start('Hub');
+  }, orbitStars);
+  await sleep(900);
+
   // ---- A second "Comet", as if made on another device: a parent joins the two
   await page.evaluate(async () => {
     const st = window.__wallE.store;

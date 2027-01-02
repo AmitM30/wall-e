@@ -7,7 +7,7 @@ import { recentAccuracy, stateLabel } from '../core/progress';
 import { saveSettings, settings } from '../core/settings';
 import { forgetCode } from '../core/savedCode';
 import { SKILLS } from '../core/skills';
-import { BUILDINGS, familyStars, getStars, rankFor, totalStars } from '../core/stars';
+import { PLACES, familyStars, getStars, rankFor, totalStars, type Building } from '../core/stars';
 import { TREAT_MAX, getTreats, markGiven, setTreat, treatState } from '../core/treats';
 import { store } from '../core/store';
 import {
@@ -113,7 +113,7 @@ async function render(close: () => void, news = ''): Promise<void> {
   }
 
   const treats = await getTreats();
-  const treatRows = BUILDINGS.map((b) => {
+  const treatRow = (b: Building) => {
     const state = treatState(treats[b.id], b.stars, family);
     const label =
       state === 'ready'
@@ -130,7 +130,10 @@ async function render(close: () => void, news = ''): Promise<void> {
                  placeholder="No treat" aria-label="Treat for ${b.name}" /></td>
       <td>${label}</td>
     </tr>`;
-  }).join('');
+  };
+  const treatRows = PLACES.map(
+    (place) => `<tr><th class="place" colspan="4">${place.name}</th></tr>${place.buildings.map(treatRow).join('')}`,
+  ).join('');
 
   const days = new Set(attempts.map((a) => new Date(a.ts).toDateString())).size;
 
@@ -146,7 +149,7 @@ async function render(close: () => void, news = ''): Promise<void> {
          Only first tries count, so guessing does not move the meter.</p>
 
       <h2>Family treats</h2>
-      <p>Write a treat for any Moon Base building, such as "pizza night". The children see a wrapped
+      <p>Write a treat for any building, such as "pizza night". The children see a wrapped
          gift until the family's stars reach it. Stars come only from learning, and the whole family
          earns them together. Leave a box empty for no treat.</p>
       <table>
