@@ -6,11 +6,13 @@ import {
   TURNS,
   crossesTen,
   dustTiles,
+  isFirstTry,
   nextQuestion,
   questions,
   turnPlan,
   type Question,
 } from '../src/games/moonhopper/questions';
+import { starsForTurns } from '../src/core/levelEnd';
 import { makeRoad, pressedTile, slidTile, tileX, TILE_TOP } from '../src/games/moonhopper/road';
 
 const KEYS = Object.keys(LEVELS);
@@ -143,6 +145,15 @@ describe('no trick wins', () => {
     ['the first dusty tile', (t) => t.dust[0]],
     ['the last dusty tile', (t) => t.dust.at(-1)],
   ];
+
+  it('two taps on the own tile and then the tile that lights wins only the star for finishing', () => {
+    // The trick: never think. Every turn is shown the way, and every tile hopped to is the right one.
+    const firstTries = Array.from({ length: TURNS }, () => isFirstTry(1, true)).filter(Boolean).length;
+    expect(starsForTurns(firstTries, TURNS)).toBe(1);
+    // One turn shown by accident costs no more than one miss; a turn never shown costs nothing.
+    expect(starsForTurns(TURNS - 1, TURNS)).toBe(2);
+    expect(isFirstTry(1, false)).toBe(true);
+  });
 
   it.each(KEYS)('%s: no fixed move gets much further than chance', (level) => {
     const turns = plays(level).flat();

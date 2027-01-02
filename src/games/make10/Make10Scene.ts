@@ -78,6 +78,8 @@ export class Make10Scene extends Phaser.Scene {
   private dimRightStack: (() => void) | null = null;
   /** Whether the right stack is to glow whenever no stack is in hand. */
   private helpDue = false;
+  /** Takes the numbers of a count off the rocket, while it is not finished. */
+  private dropCount: (() => void) | null = null;
   /** The items of this level so far. */
   private playedKeys: string[] = [];
   private states: Record<string, SkillState> = {};
@@ -97,6 +99,7 @@ export class Make10Scene extends Phaser.Scene {
     this.dragging = null;
     this.dimRightStack = null;
     this.helpDue = false;
+    this.dropCount = null;
     this.pips = [];
     this.playedKeys = [];
     this.roundObjects = [];
@@ -343,6 +346,8 @@ export class Make10Scene extends Phaser.Scene {
       this.rocket.add(t);
       return t;
     });
+    // Half a count would leave blanks beside the light.
+    this.dropCount = () => numbers.forEach((t) => t.destroy());
     const show = (i: number) => {
       sfx.snap(i);
       this.tweens.add({ targets: numbers[i], alpha: 1, duration: 200 });
@@ -361,6 +366,9 @@ export class Make10Scene extends Phaser.Scene {
     const pause = (ms: number) => new Promise<void>((done) => this.time.delayedCall(ms, () => done()));
     // The light follows the voice: after the sentence and the last number.
     const counted = sayThrough(lines[0]).then(() => countAloud(lines.slice(1), show, { beat: 420, pause, alive }));
+    void counted.then(() => {
+      if (alive()) this.dropCount = null;
+    });
     void Promise.all([mayPick, counted]).then(() => {
       if (alive()) this.helpIsDue();
     });
@@ -388,6 +396,8 @@ export class Make10Scene extends Phaser.Scene {
   }
 
   private noHelp(): void {
+    this.dropCount?.();
+    this.dropCount = null;
     this.helpDue = false;
     this.putOutLight();
   }

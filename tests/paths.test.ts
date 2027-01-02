@@ -109,7 +109,7 @@ describe('ideas', () => {
       'Number order',
       'Counting on',
       'Counting back',
-      'The road to 20',
+      'On and back to 20',
       'Push',
       'Friction',
       'Heavy and light',

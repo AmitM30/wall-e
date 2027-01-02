@@ -47,6 +47,8 @@ one, with some numbers under dust; to hop on; to hop back; and both on the road 
 in most turns. What is asked is also on a sign the astronaut holds, and a tap on the astronaut says
 it again. A wrong tile is hopped to and hopped back from (a long way is one glide), and after a second
 miss, or a second tap on the tile the astronaut is on, the way is counted and the right tile glows.
+From the second miss both ways are one glide, since the count follows. A tile found after the
+own-tile help is not a first try.
 
 In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple
 enough to work out: twice the pull goes twice as far, twice the friction or twice the load half

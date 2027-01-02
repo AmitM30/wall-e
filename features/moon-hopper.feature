@@ -31,3 +31,5 @@ Feature: Moon Hopper: choose the number, and the astronaut hops there
     And "Comet" taps the tile the astronaut is on twice on the tablet
     Then the tablet counts the way, and the right tile comes to glow
     And no miss has been counted on the tablet
+    When "Comet" hops to the right tile on the tablet
+    Then the right tile after the help is no first try on the tablet

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** What was heard, in order: spoken words as they are, a recording as its file in brackets. */
 let heard: string[];
@@ -210,6 +210,62 @@ describe('hearing a line of a count out', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('how long a line of a count is said to have taken', () => {
+  /** A page that can be put out of sight. */
+  const page = () => {
+    let heard: (() => void) | null = null;
+    const doc = {
+      hidden: false,
+      addEventListener: (_: string, call: () => void) => (heard = call),
+      removeEventListener: () => (heard = null),
+    };
+    vi.stubGlobal('document', doc);
+    return {
+      away(ms: number) {
+        doc.hidden = true;
+        heard?.();
+        // The clock goes on, and no timer runs: the page is asleep.
+        vi.setSystemTime(Date.now() + ms);
+        doc.hidden = false;
+        heard?.();
+      },
+    };
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const took = (key: string) => {
+    const got: { ms?: number } = {};
+    void voice.sayThrough(line(key)).then((ms) => (got.ms = ms));
+    return got;
+  };
+
+  it('is never more than it was waited under', async () => {
+    const got = took('a');
+    vi.setSystemTime(Date.now() + 20_000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(got.ms).toBeGreaterThan(0);
+    expect(got.ms).toBeLessThan(1200);
+  });
+
+  it('is nothing at all when the page was away meanwhile', async () => {
+    const sight = page();
+    const got = took('a');
+    sight.away(20_000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(got.ms).toBe(0);
+  });
+
+  it('allows a recording the time to load on top of the time of a line', async () => {
+    const got = took('slow');
+    // Past what the words alone are given, and still loading.
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(got.ms).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(got.ms).toBeDefined();
   });
 });
 

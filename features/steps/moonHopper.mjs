@@ -132,3 +132,10 @@ Then('no miss has been counted on the {word}', async function (name) {
   assert.equal(await read(device, (s) => s.tries), 0);
   assert.deepEqual(await device.saved('attempts'), []);
 });
+
+Then('the right tile after the help is no first try on the {word}', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.deepEqual((await device.saved('attempts')).map((a) => [a.correct, a.firstTry]), [[true, false]]));
+  // Nothing has moved the rating: no skill has been written down.
+  assert.deepEqual(await device.saved('skills'), []);
+});

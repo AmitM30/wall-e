@@ -178,9 +178,13 @@ async function moonHopper() {
   await sleep(500);
   await shot('1-glow');
   const task = `Hop to ${(await question()).answer}.`;
+  /** The gold of the right tile, which the light's rim is no stand-in for. */
+  const gold = async () => read(`${S}.children.getByName('tile-${(await question()).answer}').getByName('lit').visible`);
+  check(await gold(), 'and gold');
   await read('window.spoken.length = 0');
   await page.touchscreen.tap(await tileX(from), 430);
   check((await said()) === task && (await lit()).length === 1, 'a tap on the astronaut says the task again, and the light stays');
+  check(await gold(), 'gold and all');
   check((await read('window.cut.join()')) === '', 'no number of a count has been cut off');
 
   await win(6);
@@ -197,6 +201,26 @@ async function moonHopper() {
   await ready('level 2: before or after');
   await sleep(400);
   await shot('2-third');
+
+  // How long a miss keeps a child waiting, 7 tiles out: the first, and the second and third with the count.
+  await open(1);
+  let out;
+  for (;;) {
+    const at = await read(`${S}.at`);
+    const { answer } = await question();
+    out = [at + 7, at - 7].find((n) => n >= 0 && n <= 10 && n !== answer);
+    if (out !== undefined) break;
+    const won = await marks();
+    await tapTile(answer);
+    await waitFor(`${S}.asked.length === ${won + 2} && ${S}.phase === 'ready'`, 'a turn with room for a far miss');
+  }
+  for (const miss of ['first', 'second', 'third']) {
+    const began = Date.now();
+    await tapTile(out);
+    await waitFor(`${S}.phase !== 'ready'`, `the ${miss} miss, 7 tiles out`);
+    await ready('and the child may go on');
+    check(Date.now() - began < 8500, `after ${Date.now() - began} ms`);
+  }
 
   // A child who counts the tile they stand on taps it for "1 more".
   await open(3);
@@ -242,7 +266,7 @@ async function moonHopper() {
   await read('window.spoken.length = 0');
   await page.touchscreen.tap((await read(`${S}.astro.c.x`)) + 30, 490);
   check((await read(`${S}.phase`)) === 'ready' && (await said()).startsWith('You are on'), 'a touch on the boots says the task again');
-  // The longest wait a miss can bring: the other end of the road, there and back.
+  // A wrong tile far away is not hopped to.
   const end = (await read(`${S}.at`)) > 10 ? 0 : 20;
   const began = Date.now();
   const far2 = end === (await question()).answer ? end + (end ? -1 : 1) : end;

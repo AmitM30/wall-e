@@ -58,6 +58,7 @@ export function tile(scene: Phaser.Scene, n: number, x: number, tileW: number): 
   const lit = scene.add.graphics().setVisible(false);
   lit.fillStyle(C.fuelLight, 1).fillRoundedRect(-w / 2, -h / 2, w, h - 10, 10);
   lit.lineStyle(4, C.accent, 1).strokeRoundedRect(-w / 2, -h / 2, w, h - 10, 10);
+  lit.setName('lit');
   const size = w > 60 ? 52 : 28;
   const num = txt(scene, 0, 20, String(n), size, INK);
 

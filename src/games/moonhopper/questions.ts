@@ -85,6 +85,9 @@ export function questions(level: string): Question[] {
   return [...new Set(kinds)].flatMap(of);
 }
 
+/** Whether a right tile counts as found at the first try: not once the way has been shown. */
+export const isFirstTry = (tries: number, shown: boolean): boolean => tries === 1 && !shown;
+
 /** One turn to be filled: its kind, how many hops if it counts, and on the road to 20 whether it crosses 10. */
 export interface Slot {
   kind: Kind;

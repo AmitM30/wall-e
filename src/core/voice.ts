@@ -26,7 +26,7 @@ const WAKE_MS = 500;
 let voice: SpeechSynthesisVoice | null = null;
 
 /** How long a count waits for the device to say it has finished: this, and a little for each letter. */
-const SAID_MS = 900;
+const SAID_MS = 850;
 const LETTER_MS = 80;
 /** And how much longer than a recording lasts. */
 const AFTER_CLIP_MS = 500;
@@ -75,7 +75,8 @@ export function say(...lines: Line[]): Promise<void> {
 }
 
 /**
- * Says one line of a count, and settles with how long that took, in ms. What comes next in the
+ * Says one line of a count, and settles with how long that took, in ms, or with 0 if the page
+ * was out of sight meanwhile: that time says nothing about the voice. What comes next in the
  * count waits for this, so that it does not cut the line off. It does not wait for ever for a
  * device that never says it has finished: about a second for a number, and for a recording as
  * long as it lasts.
@@ -85,12 +86,20 @@ export function sayThrough(line: Line): Promise<number> {
   const words = SAID_MS + LETTER_MS * line.text.length;
   return new Promise((done) => {
     let limit: ReturnType<typeof setTimeout>;
+    /** What is waited under now: never more than this is reported. */
+    let most = 0;
+    const page = typeof document === 'undefined' ? null : document;
+    let away = page?.hidden ?? false;
+    const gone = () => (away = true);
+    page?.addEventListener('visibilitychange', gone);
     const over = () => {
       clearTimeout(limit);
-      done(Date.now() - from);
+      page?.removeEventListener('visibilitychange', gone);
+      done(away ? 0 : Math.min(Date.now() - from, most));
     };
     const wait = (ms: number) => {
       clearTimeout(limit);
+      most = ms;
       limit = setTimeout(over, ms);
     };
     const said = say(line);

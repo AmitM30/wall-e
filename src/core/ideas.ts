@@ -25,7 +25,7 @@ export const IDEAS: Idea[] = [
   idea('numbers', 'Number order', 'moon-hopper:1', 'moon-hopper:2'),
   idea('numbers', 'Counting on', 'moon-hopper:3'),
   idea('numbers', 'Counting back', 'moon-hopper:4'),
-  idea('numbers', 'The road to 20', 'moon-hopper:5'),
+  idea('numbers', 'On and back to 20', 'moon-hopper:5'),
   idea('physics', 'Push', 'push-roll:1'),
   idea('physics', 'Friction', 'push-roll:2'),
   idea('physics', 'Heavy and light', 'push-roll:3'),
