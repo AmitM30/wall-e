@@ -1,11 +1,13 @@
 import type * as Phaser from 'phaser';
 import { pathLayout } from '../../core/pathLayout';
-import { C, W } from '../../core/ui';
+import { C, HEX, W, txt } from '../../core/ui';
 import { MISSIONS } from './missions';
 import type { Stage } from './stages';
+import { worldOf } from './worlds';
 
 /**
- * The Lander's own drawings that are not the flight: the five stages on the mission path.
+ * The Lander's own drawings that are not the flight: the five stages on the mission path,
+ * and the picture that moves on a brief card.
  */
 
 /** Where on the path a new stage begins. */
@@ -35,13 +37,57 @@ export function stageArt(scene: Phaser.Scene, path: Phaser.GameObjects.Container
   path.addAt(g, 0);
 }
 
-/** An arrow from (x, y), `length` pixels up (or down, when negative). */
+/** An arrow from (x, y), `length` pixels up (or down, when negative). Its tip is at the length. */
 export function arrow(g: Phaser.GameObjects.Graphics, x: number, y: number, length: number, color: number, width = 6): void {
-  const dir = length < 0 ? 1 : -1;
-  const head = Math.min(16, Math.abs(length));
+  const size = Math.abs(length);
+  if (size < 1) return;
+  const head = Math.min(16, size * 0.6);
   const end = y - length;
-  g.lineStyle(width, color, 1).lineBetween(x, y, x, end - dir * head);
-  g.fillStyle(color, 1).fillTriangle(x - width * 2, end - dir * head, x + width * 2, end - dir * head, x, end);
+  const neck = end + Math.sign(length) * head;
+  g.lineStyle(width, color, 1).lineBetween(x, y, x, neck);
+  g.fillStyle(color, 1).fillTriangle(x - width * 2, neck, x + width * 2, neck, x, end);
+}
+
+/** The height the ball falls in the picture, in metres and in pixels. */
+const DROP = { m: 5, px: 190 };
+/** All three balls are let go together, this often. Long enough for the Moon's to land and rest. */
+const AGAIN_MS = 3400;
+const PULL_PX = 11;
+const COLUMN = 220;
+
+/**
+ * Moon, Mars and Earth side by side, and the same ball dropped on each at the same moment,
+ * falling at its true speed, again and again. Beside each, its pull as an arrow of true
+ * relative length. `names` are the worlds' names, and `here` is this mission's world.
+ */
+export function dropPicture(
+  scene: Phaser.Scene,
+  top: number,
+  names: string[],
+  here: string,
+): { art: Phaser.GameObjects.Container; move: (ms: number) => void } {
+  const art = scene.add.container(0, 0);
+  const g = scene.add.graphics();
+  art.add(g);
+  const floor = top + 20 + DROP.px;
+  const balls = names.map((name, i) => {
+    const world = worldOf(name);
+    const x = W / 2 + (i - (names.length - 1) / 2) * COLUMN;
+    const mine = name === here;
+    g.fillStyle(world.sky ?? C.skyDeep, 1).fillRoundedRect(x - 96, top, 192, floor - top + 34, 14);
+    g.fillStyle(world.ground, 1).fillRoundedRect(x - 96, floor + 14, 192, 20, { tl: 0, tr: 0, bl: 14, br: 14 });
+    g.lineStyle(mine ? 5 : 2, mine ? C.fuelLight : C.panelEdge, 1).strokeRoundedRect(x - 96, top, 192, floor - top + 34, 14);
+    arrow(g, x + 44, top + 40, -world.g * PULL_PX, C.weight, 7);
+    art.add(txt(scene, x, floor + 58, name, mine ? 28 : 22, mine ? HEX.fuel : HEX.dim, mine));
+    const ball = scene.add.circle(x - 30, top + 20, 14, C.hull).setName(`ball-${name}`);
+    art.add(ball);
+    return { ball, seconds: Math.sqrt((2 * DROP.m) / world.g) };
+  });
+  const move = (ms: number) => {
+    const t = (ms % AGAIN_MS) / 1000;
+    for (const { ball, seconds } of balls) ball.y = top + 20 + DROP.px * Math.min(1, t / seconds) ** 2;
+  };
+  return { art, move };
 }
 
 const ART: Record<Stage, (g: Phaser.GameObjects.Graphics, x: number, y: number) => void> = {

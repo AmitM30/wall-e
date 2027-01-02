@@ -27,7 +27,7 @@ const MAX_GAP = 181;
 /** From the edge of the screen to the middle of the first and last stop. */
 const EDGE = 76;
 /** Extra room before a stop that begins a new group. */
-const GROUP_GAP = 30;
+const GROUP_GAP = 20;
 
 /** `breaks` are the places of the stops that begin a new group, which stands a little apart. */
 export function pathLayout(count: number, screenW: number, breaks: number[] = []): PathLayout {
@@ -46,6 +46,6 @@ export function pathLayout(count: number, screenW: number, breaks: number[] = []
     nameY: starsY + 2 * starR,
     // The name of a high stop hangs between its two low neighbours.
     nameW: 2 * Math.min(gap - r - 6, x(0) - 6),
-    nameSize: gap > 140 ? 20 : 17,
+    nameSize: gap > 140 ? 20 : gap > 100 ? 17 : 16,
   };
 }

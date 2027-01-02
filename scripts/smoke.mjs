@@ -312,8 +312,18 @@ try {
   const landerText = async () => (await shownIn('Lander')).texts.filter(Boolean).join(' | ');
   /** What the first missions have not taught yet. The fuel fraction and a mission's own number are not in it. */
   const TOO_EARLY = /newton|\bN\b|m\/s|gravity|force|thrust|weight|mass|%/i;
+  /** Taps a button of a Lander card, by its words: news on a card moves its buttons. */
+  const tapButton = async (label) => {
+    const at = await page.evaluate(`(() => {
+      const find = (objects) => objects.flatMap((o) => (o.list ? (o.list.some((t) => t.text === '${label}') ? [o] : find(o.list)) : []));
+      const { x, y } = find(${scene('Lander')}.overlay).pop();
+      return [x, y];
+    })()`);
+    await page.mouse.click(...at);
+  };
   /** Taps a mission on the path, by the number written on it. */
   const tapMission = async (n) => {
+    await sleep(200);
     const at = await page.evaluate(`(() => {
       const path = ${scene('Lander')}.overlay.find((o) => o.name === 'path');
       const { x, y } = path.getByName('stop-${n}');
@@ -570,16 +580,47 @@ try {
   check((await landerText()).startsWith('Too much fuel'), 'the card says too much fuel');
   check(over.colour === 'gold' && !over.star, `a gentle speed over the budget is gold, with an empty star: ${JSON.stringify(over)}`);
 
-  // ---- The later missions: measured, and then worked out
+  // ---- Stage 2: some worlds pull harder. A picture on the card, a pull arrow in flight.
   await page.mouse.click(624, 564);
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
+  await tapMission(4);
+  for (const [n, id, world] of [[4, 6, 'Mars'], [5, 7, 'Earth']]) {
+    await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${id}`, `mission ${n}, ${world}, opens`);
+    /** How far down each world's ball is. */
+    const balls = () => page.evaluate(`['Moon', 'Mars', 'Earth'].map((w) => ${scene('Lander')}.overlay.map((o) => o.getByName?.('ball-' + w)).find(Boolean).y)`);
+    // The Earth's ball has landed after a second, the Moon's after two and a half.
+    await page.waitForFunction(`${scene('Lander')}.cardMs % 3400 > 700 && ${scene('Lander')}.cardMs % 3400 < 900`, { polling: 'raf' });
+    const [moon, mars, earth] = await balls();
+    check(moon < mars && mars < earth, `the same ball falls fastest on Earth and slowest on the Moon: ${[moon, mars, earth].map(Math.round)}`);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-brief-${world}.png` });
+    const card = await landerText();
+    check(card.includes('Moon | Mars | Earth') && card.includes(`${world} pulls`) && !/\bN\b|m\/s|push|force|weight|mass/.test(card), `its card is the three worlds and one line: ${card}`);
+    await tapButton('Launch');
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    await sleep(900);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-flight-${world}.png` });
+    const flight = await landerText();
+    check(flight.includes('| pull') && !/\d m\/s|\d N|push|thrust/.test(flight), `in flight there is the pull and no number: ${flight}`);
+    await pilot();
+    await waitFor(`${scene('Lander')}.s.burning && ${scene('Lander')}.s.h < 10`, 'its engine fires near the ground', 30000);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-landing-${world}.png` });
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 30000);
+    await sleep(1300);
+    check((await landerText()).startsWith('Soft landing'), 'softly');
+    await speedAgrees(id);
+    if (n === 4) await tapButton('Next mission');
+  }
+
+  // ---- The later missions: measured, and then worked out
+  await tapButton('Missions');
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(900);
   await page.mouse.click(282, 300);
-  await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with four missions open');
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with the measured mission open, as it was before');
   await sleep(300);
-  await tapMission(4);
+  await tapMission(6);
   for (const n of [4, 5]) {
     await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${n}`, `mission ${n} opens`);
     await sleep(300);

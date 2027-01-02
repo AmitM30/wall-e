@@ -2,8 +2,9 @@ import type { Badge } from '../../core/badges';
 import { levelNumber } from '../../core/catalog';
 import { nearestFraction } from './fractions';
 import { missionKey } from './missions';
-import { GENTLE_SPEED, netForce, weight, type LanderState, type Mission, type Outcome } from './physics';
+import { gentleSpeed, netForce, weight, type LanderState, type Mission, type Outcome } from './physics';
 import { shownAt } from './stages';
+import { WORLDS } from './worlds';
 
 /**
  * Every word and number the child reads in the Lander, from the brief card to
@@ -50,7 +51,9 @@ export function briefWords(m: Mission) {
       `${m.body}   mass ${m.mass} kg   thrust ${m.thrust} N   gravity ${m.g} m/s\u00b2`,
     ];
   }
-  return { title: `${missionName(m)}: ${m.name}`, goal: m.goal, hint: m.hint, facts };
+  // Gravity comes as a picture of the three worlds, side by side.
+  const worlds = m.stage === 2 ? WORLDS.map((w) => w.name) : [];
+  return { title: `${missionName(m)}: ${m.name}`, worlds, goal: m.goal, hint: m.hint, facts };
 }
 
 /** "Mission 4", counted along the path. */
@@ -109,10 +112,10 @@ export function endWords(f: Flight, news: News, longSession: boolean) {
   };
 }
 
-function titleOf({ outcome, speed }: Flight): string {
+function titleOf({ mission, outcome, speed }: Flight): string {
   if (outcome === 'crash') return 'Crash';
   if (outcome === 'overfuel') return 'Too much fuel';
-  return speed <= GENTLE_SPEED ? 'Soft landing' : 'Safe landing';
+  return speed <= gentleSpeed(mission) ? 'Soft landing' : 'Safe landing';
 }
 
 function speedLine({ mission, outcome, speed }: Flight): string {
@@ -121,7 +124,7 @@ function speedLine({ mission, outcome, speed }: Flight): string {
     return outcome === 'crash' ? `Too fast: ${shown}.` : `You landed at ${shown}.`;
   }
   if (outcome === 'crash') return 'Too fast.';
-  return speed <= GENTLE_SPEED ? 'You landed gently.' : 'A bit of a bump.';
+  return speed <= gentleSpeed(mission) ? 'You landed gently.' : 'A bit of a bump.';
 }
 
 function newsLine({ rankUp, opened, treat }: News): string | null {
@@ -139,7 +142,7 @@ function nextLine({ mission: m, outcome, used, stars }: Flight): string {
       ? `Safe is ${m.safeSpeed} m/s or slower. Start the engine sooner.`
       : 'Start the engine sooner, or keep it on longer.';
   }
-  if (stars === 1) return numbers ? `Next star: land at ${GENTLE_SPEED} m/s or slower.` : 'Next star: land more gently.';
+  if (stars === 1) return numbers ? `Next star: land at ${gentleSpeed(m)} m/s or slower.` : 'Next star: land more gently.';
   if (stars === 2) {
     return numbers || m.fuelLimit !== undefined
       ? `Next star: use no more than ${nearestFraction(m.par)} of the fuel.`

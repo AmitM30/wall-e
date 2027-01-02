@@ -12,11 +12,11 @@ import { C, H, HEX, W, button, drawStar, homeButton, panel, starfield, txt } fro
 import { hush, say } from '../../core/voice';
 import { closerCard, endCard, type Sample } from './endCards';
 import { MISSIONS, missionByKey, missionKey } from './missions';
-import { stageArt, stageBreaks } from './pictures';
+import { arrow, dropPicture, stageArt, stageBreaks } from './pictures';
 import {
   DT,
-  GENTLE_SPEED,
   fuelUsedFrac,
+  gentleSpeed,
   initialState,
   judge,
   overBudget,
@@ -33,6 +33,7 @@ import {
 } from './physics';
 import { shownAt, type Shown } from './stages';
 import { briefWords, endWords, flightWords, readings, type Flight, type News } from './words';
+import { worldOf } from './worlds';
 
 /**
  * Lunar Lander (ages 10-12).
@@ -48,7 +49,8 @@ const ENTRY = gameById(GAME);
 const GROUND_Y = 660;
 const LX = W / 2;
 const FLIGHT_PX = 500;
-const NEWTONS_PER_PX = 50;
+/** The length of a force arrow. Smaller where only the pull shows, so that Earth's fits too. */
+const newtonsPerPx = (m: Mission): number => (m.stage === 2 ? 80 : 50);
 const GAUGE = { x: 926, y: 170, w: 44, h: 320 };
 
 /** The speed bar moves with the lander, left of it and of its arrows. It is full at `full` times the safe speed. */
@@ -72,6 +74,9 @@ function drawTick(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
 
 export class LanderScene extends Phaser.Scene {
   private phase: Phase = 'select';
+  /** Moves the picture on a brief card, with the time since it came up. */
+  private cardMoves: ((ms: number) => void) | null = null;
+  private cardMs = 0;
   private mission!: Mission;
   private s!: LanderState;
   private acc = 0;
@@ -162,6 +167,7 @@ export class LanderScene extends Phaser.Scene {
     hush();
     this.overlay.forEach((o) => o.destroy());
     this.overlay = [];
+    this.cardMoves = null;
   }
 
   private keep<T extends Phaser.GameObjects.GameObject>(o: T, depth = 70): T {
@@ -199,15 +205,24 @@ export class LanderScene extends Phaser.Scene {
     this.phase = 'brief';
     this.clearStage();
     const words = briefWords(m);
-    const h = words.facts.length > 0 ? 440 : 350;
+    const h = words.worlds.length > 0 ? 590 : words.facts.length > 0 ? 440 : 350;
     const top = (H - h) / 2;
     const write = (y: number, s: string, size: number, color: string, bold = false) =>
       this.keep(txt(this, W / 2, top + y, s, size, color, bold).setWordWrapWidth(660).setAlign('center'), 71);
     this.keep(panel(this, 142, top, 740, h, 1));
     write(54, words.title, 24, HEX.dim);
-    write(118, words.goal, this.shown.numbers ? 26 : 32, HEX.ink, true);
-    write(184, words.hint, 24, HEX.ink);
-    words.facts.forEach((fact, i) => write(248 + i * 36, fact, 21, HEX.fuel));
+    if (words.worlds.length > 0) {
+      const picture = dropPicture(this, top + 90, words.worlds, m.body);
+      this.keep(picture.art, 72);
+      this.cardMoves = picture.move;
+      this.cardMs = 0;
+      picture.move(0);
+      write(436, words.goal, 26, HEX.ink, true);
+    } else {
+      write(118, words.goal, this.shown.numbers ? 26 : 32, HEX.ink, true);
+      write(184, words.hint, 24, HEX.ink);
+      words.facts.forEach((fact, i) => write(248 + i * 36, fact, 21, HEX.fuel));
+    }
     this.keep(button(this, W / 2, top + h - 68, 240, 72, 'Launch', () => this.fly()), 72);
   }
 
@@ -244,10 +259,12 @@ export class LanderScene extends Phaser.Scene {
     this.nextSampleAt = 0.1;
     this.scalePx = FLIGHT_PX / (m.h0 * 1.12);
 
-    const mars = m.body === 'Mars';
+    const world = worldOf(m.body);
+    // Each world has its own sky, over the stars where there is air, and its own ground.
+    if (world.sky !== null) this.own(this.add.rectangle(W / 2, GROUND_Y / 2, W, GROUND_Y, world.sky));
     const ground = this.own(this.add.graphics());
-    ground.fillStyle(mars ? 0x9c4a2f : C.ground, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
-    ground.fillStyle(mars ? 0x7a3722 : C.groundDark, 1);
+    ground.fillStyle(world.ground, 1).fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    ground.fillStyle(world.groundDark, 1);
     ground.fillEllipse(180, GROUND_Y + 50, 110, 30);
     ground.fillEllipse(820, GROUND_Y + 64, 150, 36);
     ground.fillStyle(C.fresh, 1).fillRect(LX - 70, GROUND_Y - 6, 140, 8);
@@ -332,7 +349,7 @@ export class LanderScene extends Phaser.Scene {
   private makeSpeedBar(m: Mission, name: string): Phaser.GameObjects.Container {
     const { x, w, h, full } = SPEED_BAR;
     const safe = h / full;
-    const gentle = (safe * GENTLE_SPEED) / m.safeSpeed;
+    const gentle = (safe * gentleSpeed(m)) / m.safeSpeed;
     const back = this.add.graphics();
     back.fillStyle(C.slot, 1).fillRect(-w / 2, -h, w, h);
     back.fillStyle(C.freshDark, 1).fillRect(-w / 2, -safe, w, safe);
@@ -356,6 +373,7 @@ export class LanderScene extends Phaser.Scene {
   // ----------------------------------------------------------------- loop
 
   update(_time: number, delta: number): void {
+    if (this.phase === 'brief') this.cardMoves?.((this.cardMs += delta));
     if (this.phase !== 'flying') return;
     this.acc += Math.min(delta, 100) / 1000;
     const wasBurning = this.s.burning;
@@ -411,17 +429,15 @@ export class LanderScene extends Phaser.Scene {
     const a = this.arrows;
     a.clear();
     if (this.shown.pull) {
-      const len = weight(m) / NEWTONS_PER_PX;
-      a.lineStyle(6, C.weight, 1).lineBetween(LX + 70, cy, LX + 70, cy + len);
-      a.fillStyle(C.weight, 1).fillTriangle(LX + 58, cy + len, LX + 82, cy + len, LX + 70, cy + len + 16);
+      const len = weight(m) / newtonsPerPx(m);
+      arrow(a, LX + 70, cy, -len, C.weight);
       this.tPull.setPosition(LX + 90, cy + len / 2);
     }
     const pushing = this.shown.push && s.burning;
     this.tPush.setVisible(pushing);
     if (pushing) {
-      const len = m.thrust / NEWTONS_PER_PX;
-      a.lineStyle(6, C.thrust, 1).lineBetween(LX - 70, cy, LX - 70, cy - len);
-      a.fillStyle(C.thrust, 1).fillTriangle(LX - 82, cy - len, LX - 58, cy - len, LX - 70, cy - len - 16);
+      const len = m.thrust / newtonsPerPx(m);
+      arrow(a, LX - 70, cy, len, C.thrust);
       this.tPush.setPosition(LX - 90, cy - len / 2);
     }
 

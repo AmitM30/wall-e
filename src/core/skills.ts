@@ -59,6 +59,16 @@ export const SKILLS: Skill[] = [
     masteryTheta: 1150,
   },
   {
+    id: 'gravity',
+    band: 'senior',
+    name: 'Gravity: some worlds pull harder',
+    prereqs: [],
+    ncert: 'Class 8 science (forces); enrichment for Classes 5-7',
+    games: ['lander'],
+    startTheta: 950,
+    masteryTheta: 1100,
+  },
+  {
     id: 'fractions-fuel',
     band: 'senior',
     name: 'Fractions of a whole (fuel budgets)',

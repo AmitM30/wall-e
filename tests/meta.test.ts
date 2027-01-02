@@ -6,7 +6,7 @@ import { BUILDINGS, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor,
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
 import { MAKE10_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
 import { MISSIONS } from '../src/games/lander/missions';
-import { GENTLE_SPEED, autopilot, starsForFlight } from '../src/games/lander/physics';
+import { autopilot, gentleSpeed, starsForFlight } from '../src/games/lander/physics';
 
 describe('profiles', () => {
   it('cleans a tag down to safe characters and 12 letters', () => {
@@ -152,7 +152,7 @@ describe('catalogue', () => {
     expect(levelNumber('make10:1')).toBe(1);
     expect(levelNumber('make10:6')).toBe(2);
     expect(levelNumber('make10:5')).toBe(7);
-    expect(levelNumber('lander:5')).toBe(5);
+    expect(levelNumber('lander:5')).toBe(7);
     expect(() => levelNumber('make10:99')).toThrow('Unknown level');
   });
 
@@ -255,14 +255,14 @@ describe('lander stars', () => {
   it('gives one star for safe, two for gentle, three for gentle and thrifty', () => {
     expect(starsForFlight(m, 'landed', 1.8, 0.9)).toBe(1);
     expect(starsForFlight(m, 'landed', 1.8, 0.1)).toBe(1);
-    expect(starsForFlight(m, 'landed', GENTLE_SPEED, 0.9)).toBe(2);
+    expect(starsForFlight(m, 'landed', gentleSpeed(m), 0.9)).toBe(2);
     expect(starsForFlight(m, 'landed', 0.8, m.par)).toBe(3);
   });
 
   it('three stars are reachable on every mission', () => {
     for (const mission of MISSIONS) {
-      const run = autopilot(mission, 0.7);
-      expect(run.speed, `mission ${mission.id} speed`).toBeLessThanOrEqual(GENTLE_SPEED);
+      const run = autopilot(mission, 0.7 * gentleSpeed(mission));
+      expect(run.speed, `mission ${mission.id} speed`).toBeLessThanOrEqual(gentleSpeed(mission));
       expect(run.usedFrac, `mission ${mission.id} fuel`).toBeLessThanOrEqual(mission.par);
       if (mission.fuelLimit !== undefined) expect(mission.par).toBeLessThanOrEqual(mission.fuelLimit);
     }

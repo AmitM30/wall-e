@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BADGES } from '../src/core/badges';
+import { levelNumber } from '../src/core/catalog';
 import { BUILDINGS, RANKS } from '../src/core/stars';
-import { MISSIONS } from '../src/games/lander/missions';
+import { MISSIONS, missionKey } from '../src/games/lander/missions';
 import { initialState, judge, starsForFlight, step, type Mission } from '../src/games/lander/physics';
 import { shownAt, type Stage } from '../src/games/lander/stages';
 import { briefWords, closerWords, endWords, flightWords, readings, type Flight, type News } from '../src/games/lander/words';
@@ -17,6 +18,8 @@ const flightOf = (mission: Mission, speed: number, used: number): Flight => {
   const outcome = judge(mission, speed, used);
   return { mission, outcome, speed, used, stars: starsForFlight(mission, outcome, speed, used) };
 };
+/** The mission with this number in its key. */
+const mission = (id: number) => MISSIONS.find((m) => m.id === id)!;
 /** Every way a flight can end: gentle, bumpy or too fast, with any amount of fuel used. */
 const flightsOf = (m: Mission) =>
   [0.4, 1, 1.04, 1.9, 2, 2.04, 9.8].flatMap((speed) => [0, 0.01, 0.3, 0.52, 0.7, 0.76, 0.99, 1].map((used) => flightOf(m, speed, used)));
@@ -64,11 +67,11 @@ describe('one idea at a time', () => {
   });
 
   it('has the missions in the order of their stages', () => {
-    expect(MISSIONS.map((m) => m.stage)).toEqual([1, 1, 1, 4, 5]);
+    expect(MISSIONS.map((m) => m.stage)).toEqual([1, 1, 1, 2, 2, 4, 5]);
   });
 
-  // The first mission flown at stages 2 and 3 as well: no mission stands there yet.
-  const between = ([2, 3] as Stage[]).map((stage) => ({ ...MISSIONS[0], stage }));
+  // The first mission flown at stage 3 as well: no mission stands there yet.
+  const between = ([3] as Stage[]).map((stage) => ({ ...MISSIONS[0], stage }));
   it.each([...MISSIONS, ...between].map((m) => [`mission ${m.id} at stage ${m.stage}`, m] as const))(
     'uses no word or unit before its stage: %s',
     (_name, m) => {
@@ -83,7 +86,7 @@ describe('one idea at a time', () => {
       // Not counted: a mission's place in the list, the advice to stop, and a fuel limit that is the idea of the mission.
       const plain = [...texts(briefWords(m)), ...inFlight(m), ...atTheEnd(m)]
         .filter((t) => !t.startsWith('15 minutes'))
-        .map((t) => t.replace(`Mission ${m.id}`, ''))
+        .map((t) => t.replace(`Mission ${levelNumber(missionKey(m))}`, ''))
         .map((t) => (m.fuelLimit === undefined ? t : t.replace(/\b\d\/\d\b|^[01]$/, '')));
       for (const text of plain) expect(text).not.toMatch(/\d/);
       for (const text of texts(closerWords(flightOf(m, 0.8, 0.3), 10, 7.25).graph)) expect(text).not.toMatch(/\d/);
@@ -108,13 +111,21 @@ describe('one idea at a time', () => {
 
   it('shows the fuel as a fraction only where the mission is about one', () => {
     const fuel = (m: Mission) => [readings(m, initialState(m)).fuel, flightWords(m).keep];
-    expect(MISSIONS.map(fuel)).toEqual([['', ''], ['', ''], ['1', 'keep 1/2'], ['', ''], ['1', 'keep 1/4']]);
+    expect(MISSIONS.map(fuel)).toEqual([
+      ['', ''],
+      ['', ''],
+      ['1', 'keep 1/2'],
+      ['', ''],
+      ['', ''],
+      ['', ''],
+      ['1', 'keep 1/4'],
+    ]);
   });
 });
 
 describe('the end card', () => {
   const card = (id: number, speed: number, used: number, news = noNews) =>
-    lines(flightOf(MISSIONS[id - 1], speed, used), news, false);
+    lines(flightOf(mission(id), speed, used), news, false);
 
   it('is never more than 20 words', () => {
     for (const m of MISSIONS) {
@@ -154,13 +165,13 @@ describe('the end card', () => {
   });
 
   it('rounds the fuel left down, so that it changes with the star and the budget line', () => {
-    const m = MISSIONS[2];
+    const m = mission(3);
     const left = (part: number) => readings(m, { ...initialState(m), fuel: m.tank * part }).fuel;
     expect([left(1 - m.par), left(1 - m.par - 1e-6), left(0.5), left(0.5 - 1e-6)]).toEqual(['5/8', '1/2', '1/2', '3/8']);
   });
 
   it('rounds the speed in flight up too, so that it agrees with its colour', () => {
-    const m = MISSIONS[3];
+    const m = mission(4);
     const at = (v: number) => readings(m, { ...initialState(m), v }).speed;
     expect([at(-1), at(-1.04), at(-2), at(-2.04)]).toEqual(['1.0 m/s', '1.1 m/s', '2.0 m/s', '2.1 m/s']);
   });
@@ -186,10 +197,10 @@ describe('the end card', () => {
 });
 
 describe('"Look closer"', () => {
-  const look = (id: number, used = 0.3) => closerWords(flightOf(MISSIONS[id - 1], 0.8, used), 10, 7.25);
+  const look = (id: number, used = 0.3) => closerWords(flightOf(mission(id), 0.8, used), 10, 7.25);
 
   it('has the sums only on the mission that teaches them', () => {
-    expect(MISSIONS.map((m) => look(m.id).sums.length)).toEqual([0, 0, 0, 0, 2]);
+    expect(MISSIONS.map((m) => look(m.id).sums.length)).toEqual([0, 0, 0, 0, 0, 0, 2]);
     expect(look(5).sums).toEqual([
       'Weight = mass \u00d7 gravity = 1600 \u00d7 1.62 = 2592 N',
       'Net force with the engine on = thrust \u2212 weight = 4000 \u2212 2592 = 1408 N up',
@@ -209,7 +220,7 @@ describe('"Look closer"', () => {
     // One step of the engine too many, which is the least there can be.
     for (const [id, part] of [[3, '1/2'], [3, '3/8'], [4, '1/2'], [5, '3/4']] as const) {
       const [n, d] = part.split('/').map(Number);
-      const { tank } = MISSIONS[id - 1];
+      const { tank } = mission(id);
       expect(look(id, n / d + 1 / (120 * tank)).fuel).toBe(`You used a little more than ${part} of the fuel.`);
       expect(look(id, n / d).fuel).toBe(`You used ${part} of the fuel.`);
     }

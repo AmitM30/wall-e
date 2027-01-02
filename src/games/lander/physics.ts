@@ -93,8 +93,8 @@ export function fuelUsedFrac(m: Mission, s: LanderState): number {
   return (m.tank - s.fuel) / m.tank;
 }
 
-/** Land more gently than this (m/s) for the second star. */
-export const GENTLE_SPEED = 1;
+/** Land at this speed or slower (m/s) for the second star: half of what is safe. */
+export const gentleSpeed = (m: Mission): number => m.safeSpeed / 2;
 
 /**
  * Stars for a flight: one for a safe landing inside the rules, a second for
@@ -102,7 +102,7 @@ export const GENTLE_SPEED = 1;
  */
 export function starsForFlight(m: Mission, outcome: Outcome, speed: number, usedFrac: number): number {
   if (outcome !== 'landed') return 0;
-  const gentle = speed <= GENTLE_SPEED;
+  const gentle = speed <= gentleSpeed(m);
   return 1 + (gentle ? 1 : 0) + (gentle && thrifty(m, usedFrac) ? 1 : 0);
 }
 
@@ -146,7 +146,7 @@ export function tankStar(m: Mission, starsHeld: number, usedFrac: number): TankS
  * A simple "wait, then brake hard" pilot. It is used by the tests to prove
  * that every mission can be completed, with fuel to spare.
  */
-export function autopilot(m: Mission, targetSpeed = 1): { speed: number; usedFrac: number; time: number } {
+export function autopilot(m: Mission, targetSpeed = gentleSpeed(m)): { speed: number; usedFrac: number; time: number } {
   let s = initialState(m);
   const aNet = netForce(m, 1) / m.mass;
   for (let i = 0; i < 120 * 600 && !s.landed; i++) {

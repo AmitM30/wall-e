@@ -1,7 +1,48 @@
 import { describe, expect, it } from 'vitest';
 import { fracText, nearestFraction } from '../src/games/lander/fractions';
-import { MISSIONS } from '../src/games/lander/missions';
-import { GENTLE_SPEED, autopilot, initialState, judge, netForce, overBudget, speedLook, speedStar, starsForFlight, step, tankStar, weight } from '../src/games/lander/physics';
+import { CATALOG } from '../src/core/catalog';
+import { MISSIONS, missionKey } from '../src/games/lander/missions';
+import {
+  autopilot,
+  fuelUsedFrac,
+  gentleSpeed,
+  initialState,
+  judge,
+  netForce,
+  overBudget,
+  speedLook,
+  speedStar,
+  starsForFlight,
+  step,
+  tankStar,
+  weight,
+  type Mission,
+} from '../src/games/lander/physics';
+
+/**
+ * A pilot who brakes in good time, with engine to spare, and then lets go and holds again.
+ * `shift` starts the first burn that many seconds late, or early when negative.
+ */
+function sensible(m: Mission, shift: number) {
+  const aim = 0.7 * gentleSpeed(m);
+  const spare = 0.5 * (m.thrust / m.mass - m.g);
+  const tooFast = (h: number, falling: number) => falling > Math.sqrt(aim * aim + 2 * spare * Math.max(0, h));
+  let s = initialState(m);
+  let since: number | null = null;
+  let burn = false;
+  while (!s.landed && s.t < 120) {
+    const early = Math.max(0, -shift);
+    const falling = -s.v;
+    if (since === null && tooFast(s.h - falling * early, falling + m.g * early)) since = s.t;
+    if (since !== null && s.t >= since + Math.max(0, shift)) {
+      // An early start burns on until it is no faster than it should be.
+      if (tooFast(s.h, falling) || (shift < 0 && s.t < since - shift)) burn = true;
+      else if (falling < 0.8 * Math.sqrt(aim * aim + 2 * spare * s.h)) burn = false;
+    }
+    s = step(s, burn ? 1 : 0, m);
+  }
+  return { speed: Math.abs(s.v), usedFrac: fuelUsedFrac(m, s) };
+}
 
 describe('lander physics', () => {
   const m1 = MISSIONS[0];
@@ -57,6 +98,19 @@ describe('lander physics', () => {
     }
   });
 
+  it('has the missions in the order of the catalogue', () => {
+    expect(MISSIONS.map(missionKey)).toEqual(CATALOG.find((g) => g.id === 'lander')!.levels.map((l) => l.key));
+  });
+
+  it('leaves room for a child: a start 0.3 seconds early or late still lands safely', () => {
+    for (const m of MISSIONS) {
+      for (const shift of [-0.3, 0, 0.3]) {
+        const run = sensible(m, shift);
+        expect(judge(m, run.speed, run.usedFrac), `mission ${m.id}, ${shift} s: ${run.speed} m/s, ${run.usedFrac}`).toBe('landed');
+      }
+    }
+  });
+
   it('the engine can lift the lander on every mission', () => {
     for (const m of MISSIONS) expect(netForce(m, 1)).toBeGreaterThan(0);
   });
@@ -100,11 +154,11 @@ describe('the star targets shown in flight', () => {
   it('shows a speed as what the touchdown would score, also exactly at the limits', () => {
     for (const m of MISSIONS) {
       expect(speedLook(m, 0)).toBe('gentle');
-      expect(speedLook(m, GENTLE_SPEED)).toBe('gentle');
-      expect(speedLook(m, GENTLE_SPEED + JUST)).toBe('safe');
+      expect(speedLook(m, gentleSpeed(m))).toBe('gentle');
+      expect(speedLook(m, gentleSpeed(m) + JUST)).toBe('safe');
       expect(speedLook(m, m.safeSpeed)).toBe('safe');
       expect(speedLook(m, m.safeSpeed + JUST)).toBe('fast');
-      for (const speed of [0, GENTLE_SPEED, GENTLE_SPEED + JUST, m.safeSpeed, m.safeSpeed + JUST]) {
+      for (const speed of [0, gentleSpeed(m), gentleSpeed(m) + JUST, m.safeSpeed, m.safeSpeed + JUST]) {
         const stars = starsForFlight(m, judge(m, speed, 0), speed, 1);
         expect(speedLook(m, speed)).toBe(['fast', 'safe', 'gentle'][stars]);
       }
@@ -115,6 +169,7 @@ describe('the star targets shown in flight', () => {
     for (const m of MISSIONS) {
       for (const used of [0, m.par - JUST, m.par, m.par + JUST, 1]) {
         const third = starsForFlight(m, judge(m, 0.5, used), 0.5, used) === 3;
+        expect(gentleSpeed(m)).toBeGreaterThanOrEqual(1);
         expect(tankStar(m, 1, used)).toBe(third ? 'lit' : 'out');
       }
     }
@@ -122,11 +177,11 @@ describe('the star targets shown in flight', () => {
 
   it('promises no star for a gentle speed once the budget is broken', () => {
     for (const m of MISSIONS) {
-      expect(speedStar(m, GENTLE_SPEED, 0)).toBe(true);
-      expect(speedStar(m, GENTLE_SPEED + JUST, 0)).toBe(false);
+      expect(speedStar(m, gentleSpeed(m), 0)).toBe(true);
+      expect(speedStar(m, gentleSpeed(m) + JUST, 0)).toBe(false);
       if (m.fuelLimit === undefined) continue;
-      expect(speedStar(m, GENTLE_SPEED, m.fuelLimit)).toBe(true);
-      expect(speedStar(m, GENTLE_SPEED, m.fuelLimit + JUST)).toBe(false);
+      expect(speedStar(m, gentleSpeed(m), m.fuelLimit)).toBe(true);
+      expect(speedStar(m, gentleSpeed(m), m.fuelLimit + JUST)).toBe(false);
     }
   });
 
