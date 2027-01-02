@@ -52,9 +52,12 @@ export interface Stroke {
   seen: Set<number>;
 }
 
-/** The first place decides: one with a block of the picked colour makes the stroke take away. */
-export function startStroke(built: Built, first: number, colour: string): Stroke {
-  return { erases: built.get(first) === colour, colour, seen: new Set() };
+/**
+ * The first place decides: one with a block of the picked colour makes the stroke take away.
+ * Not on the block the child put in last: a slide that goes on from there goes on putting.
+ */
+export function startStroke(built: Built, first: number, colour: string, lastPut: number | null = null): Stroke {
+  return { erases: built.get(first) === colour && first !== lastPut, colour, seen: new Set() };
 }
 
 /** The stroke comes to a place. Says whether anything changed there. The given side never does. */

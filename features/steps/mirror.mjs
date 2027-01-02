@@ -127,7 +127,7 @@ When('{string} builds the other {int} pictures of the level on the {word}', asyn
   await pictures(device, count);
 });
 
-When('{string} builds {int} pictures of the level on the {word}', async function (_tag, count, name) {
+When('{string} builds {int} picture(s) of the level on the {word}', async function (_tag, count, name) {
   await pictures(await this.device(name), count);
 });
 
@@ -142,6 +142,82 @@ Then('level {int} of Mirror Blocks has {int} stars saved on the {word}', async f
     const kept = (await device.saved('kv')).find((row) => row.key.startsWith('stars.'))?.value;
     assert.equal(kept?.[`mirror-blocks:${level}`], stars);
   });
+});
+
+When('{string} taps where the ghost finger tapped on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  // Each place the finger comes down on, once.
+  const seen = [];
+  await eventually(async () => {
+    const at = await scene(device, (s) => s.finger && s.finger.alpha > 0.5 && { x: s.finger.x, y: s.finger.y });
+    if (at && !seen.some((p) => p.x === at.x && p.y === at.y)) seen.push(at);
+    assert.equal(seen.length, 2);
+  });
+  for (const { x, y } of seen) await device.page.touchscreen.tap(x, y);
+  await frames(device);
+});
+
+When('{string} slides along row {int} from the given side on the {word}', async function (_tag, row, name) {
+  const device = await this.device(name);
+  await lift(device, await slide(device, await middle(device, row, 2), await middle(device, row, 4)));
+});
+
+Then('the ghost finger lights a twin on the {word}', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.ok(await scene(device, (s) => !!(s.finger && s.helpLayer.getByName('twin')))));
+});
+
+When('{string} taps the speaking character on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.equal(await turnIndex(device), 1));
+  await ready(device);
+  await device.tap({ x: 96, y: 668 });
+});
+
+When('{string} places one block on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  await ready(device);
+  await place(device, (await toDo(device))[0]);
+});
+
+const button = (device) => scene(device, (s) => ({ alpha: s.foldButton.alpha, breathes: s.tweens.getTweensOf(s.foldButton).length > 0 }));
+
+Then('the fold button on the {word} is lit and still', async function (name) {
+  assert.deepEqual(await button(await this.device(name)), { alpha: 1, breathes: false });
+});
+
+Then('the fold button on the {word} breathes, and the voice says {string}', async function (name, line) {
+  const device = await this.device(name);
+  await eventually(async () => assert.deepEqual(await button(device), { alpha: 1, breathes: true }), 10_000);
+  await device.hears(line);
+});
+
+Then('the block of the wrong colour is in sight on the {word}, and the colours wanted glow', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    const seen = await scene(device, (s) => {
+      const [wrong] = [...s.built.keys()];
+      const light = s.helpLayer.list.find((c) => c.getData('place') === wrong);
+      return {
+        // Only the ring lies over the block: no block of the right colour on top of it.
+        covered: light?.list.some((part) => part.type === 'Image'),
+        glowing: s.tray.filter((c) => c.getByName('glow').visible).map((c) => c.getData('letter')).sort(),
+        wanted: [...new Set(s.toDo().map((t) => s.turn.target[t.i]).filter((letter) => letter !== '.'))].sort(),
+      };
+    });
+    assert.equal(seen.covered, false);
+    assert.deepEqual(seen.glowing, seen.wanted);
+  });
+});
+
+Then('the colours on the {word} stand clear of the speaking character', async function (name) {
+  const device = await this.device(name);
+  // The lowest edge of the colours, and the top edge of the character.
+  const [low, top] = await scene(device, (s) => {
+    const speaker = s.children.getByName('speaker');
+    return [Math.max(...s.tray.map((c) => c.y + (c.height * c.scale) / 2)), speaker.y - speaker.height / 2];
+  });
+  assert.ok(low < top, `The colours reach ${low}, and the character starts at ${top}`);
 });
 
 const goHome = async (device) => {
@@ -181,7 +257,7 @@ When('{string} taps two places on the {word} with two fingers at once', async fu
   await frames(device);
 });
 
-Then("the {word} has {int} blocks of the child's", async function (name, count) {
+Then("the {word} has {int} block(s) of the child's", async function (name, count) {
   const device = await this.device(name);
   assert.equal(await own(device), count);
 });

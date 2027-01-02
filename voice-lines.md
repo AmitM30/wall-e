@@ -281,7 +281,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 12. Mirror Blocks (45)
+## 12. Mirror Blocks (46)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -291,6 +291,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | mirror-idea-flat | Now the mirror lies flat. | `mirror-idea-flat.m4a` |
 | mirror-idea-two | Two mirrors! | `mirror-idea-two.m4a` |
 | mirror-same-side | Make the other side the same. | `mirror-same-side.m4a` |
+| mirror-all-sides | Make all the sides the same. | `mirror-all-sides.m4a` |
 | mirror-fold | Fold it! | `mirror-fold.m4a` |
 | mirror-no-match | Something does not match. | `mirror-no-match.m4a` |
 | mirror-is-crown | A crown! | `mirror-is-crown.m4a` |
@@ -304,7 +305,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | mirror-is-butterfly | A butterfly! | `mirror-is-butterfly.m4a` |
 | mirror-is-frog | A frog! | `mirror-is-frog.m4a` |
 | mirror-is-crab | A crab! | `mirror-is-crab.m4a` |
-| mirror-is-beetle | A beetle! | `mirror-is-beetle.m4a` |
+| mirror-is-turtle | A turtle! | `mirror-is-turtle.m4a` |
 | mirror-is-rocket | A rocket! | `mirror-is-rocket.m4a` |
 | mirror-is-alien | An alien! | `mirror-is-alien.m4a` |
 | mirror-is-flying-saucer | A flying saucer! | `mirror-is-flying-saucer.m4a` |

@@ -37,6 +37,12 @@ describe('this week, by game', () => {
     expect(week.notPlayed).toEqual(['Mirror Blocks', 'Push and Roll']);
   });
 
+  it('counts the levels of Mirror Blocks tried, not its pictures', () => {
+    const mirror = (itemKey: string) => ({ ...make10(at(10, 9)), gameId: 'mirror-blocks', itemKey });
+    const keys = ['mirror-blocks:1:owl', 'mirror-blocks:1:cat', 'mirror-blocks:2:cat'];
+    expect(gameWeek(keys.map(mirror), NOW)!.rows.map((r) => r.tried)).toEqual(['2 levels']);
+  });
+
   it('counts the last seven days, today included, and nothing older', () => {
     const week = gameWeek([lander(at(3, 23, 50)), make10(at(4, 0, 30)), make10(at(10, 9))], NOW)!;
     expect(week.rows.map((r) => [r.title, r.days, r.minutes])).toEqual([['Make 10', 2, 2]]);

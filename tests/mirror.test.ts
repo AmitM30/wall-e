@@ -75,7 +75,8 @@ describe('the pictures of Mirror Blocks', () => {
       const level = MIRROR_LEVELS[key];
       const colours = new Set(turn.target.filter((l) => l !== '.'));
       expect(colours.size, name).toBeGreaterThanOrEqual(level.tray ? 2 : 1);
-      expect(colours.size, name).toBeLessThanOrEqual(level.tray ? 4 : 1);
+      // Level 3 has two or three colours, as the spec says. The later ones may have four.
+      expect(colours.size, name).toBeLessThanOrEqual(!level.tray ? 1 : key === 'mirror-blocks:3' ? 3 : 4);
       // Every colour to be placed is on the given side, so that it is in the tray.
       expect(coloursOf(turn).sort(), name).toEqual([...colours].sort());
       expect(toPlace(turn), name).toBeGreaterThanOrEqual(6);
@@ -87,13 +88,24 @@ describe('the pictures of Mirror Blocks', () => {
 
   it('shut eyes that are there', () => {
     for (const p of PICTURES.filter((pic) => pic.move === 'blink')) {
-      const size = wholeRows(p).length;
-      expect(p.eyes!.at.length, p.id).toBeGreaterThan(0);
-      for (const [c, r] of p.eyes!.at) {
-        expect(c, p.id).toBeLessThan(size);
-        expect(r, p.id).toBeLessThan(size);
+      const rows = wholeRows(p);
+      const { at, lid } = p.eyes!;
+      expect(at.length, p.id).toBeGreaterThan(0);
+      expect(PALETTE[lid], p.id).toBeDefined();
+      for (const [c, r] of at) {
+        const letter = rows[r][c];
+        // A hole with blocks all round it, or a block of a colour that eyes have.
+        if (letter === '.') {
+          for (const near of [rows[r - 1]?.[c], rows[r + 1]?.[c], rows[r][c - 1], rows[r][c + 1]]) {
+            expect(near ?? '.', p.id).not.toBe('.');
+          }
+        } else {
+          expect('bcwy', p.id).toContain(letter);
+        }
+        expect(letter, p.id).not.toBe(lid);
+        // Both eyes shut.
+        expect(at, p.id).toContainEqual([rows.length - 1 - c, r]);
       }
-      expect(PALETTE[p.eyes!.lid], p.id).toBeDefined();
     }
   });
 });
@@ -243,6 +255,16 @@ describe('the ways a picture comes', () => {
     }
   });
 
+  it('always give the left half on levels 1 and 2', () => {
+    for (const key of ['mirror-blocks:1', 'mirror-blocks:2']) {
+      const level = MIRROR_LEVELS[key];
+      for (const picture of PACKS.flatMap((pack) => picturesFor(level, pack))) {
+        const first = turnFor(level, picture, [], () => 0);
+        expect([first.fromRight, turnFor(level, picture, [first], () => 0).fromRight]).toEqual([false, false]);
+      }
+    }
+  });
+
   it('turns every picture on the water so that it can be seen to be turned', () => {
     const level = MIRROR_LEVELS['mirror-blocks:4'];
     for (const pack of PACKS) {
@@ -270,6 +292,23 @@ describe('a finger that slides', () => {
     expect(crossed(grid, at(0, 0), at(3, 3))).toEqual([0, 9, 18, 27]);
     // A little off the middle of a row is still that row.
     expect(crossed(grid, { x: 140, y: 168 }, { x: 380, y: 168 })).toEqual([0, 1, 2, 3]);
+  });
+
+  it('counts only the middle of a place, so that a corner is not a place passed', () => {
+    const corner = (dx: number, dy: number) => ({ x: 140 + dx * 80, y: 140 + dy * 80 });
+    expect(coreAt(grid, corner(0.3, 0.4))).toBe(0);
+    expect(coreAt(grid, corner(0.45, 0.45))).toBeNull();
+    // Just off the diagonal, through the corner: the place beside it is not touched.
+    expect(crossed(grid, { x: 148, y: 140 }, { x: 228, y: 220 })).toEqual([0, 9]);
+  });
+
+  it('goes on putting when it starts on the block put in last', () => {
+    const built: Built = new Map([
+      [4, 'e'],
+      [5, 'e'],
+    ]);
+    expect(startStroke(built, 5, 'e', 5).erases).toBe(false);
+    expect(startStroke(built, 4, 'e', 5).erases).toBe(true);
   });
 
   it('is nowhere beyond the board, and goes on when it comes back', () => {

@@ -33,14 +33,18 @@ export interface Week {
  * level may ask, so its level is not known.
  */
 const TRIED = new Map([
-  ['make10', { key: /./, one: 'different question', many: 'different questions' }],
+  // A Mirror Blocks key is a level and a picture: the level is what is counted.
+  ['mirror-blocks', { key: /^mirror-blocks:\d+(?=:)/, one: 'level', many: 'levels' }],
+  ['make10', { key: /^.+$/, one: 'different question', many: 'different questions' }],
   ['push-roll', { key: /^push-roll:\d+$/, one: 'level', many: 'levels' }],
   ['lander', { key: /^lander:m\d+$/, one: 'level', many: 'levels' }],
 ]);
 
 function triedText(gameId: string, keys: string[]): string {
   const kind = TRIED.get(gameId);
-  const count = kind ? new Set(keys.filter((k) => kind.key.test(k))).size : 0;
+  // What the pattern matches is what is counted, or the whole key where it matches only a part of no meaning.
+  const named = kind ? keys.flatMap((k) => kind.key.exec(k) ?? []) : [];
+  const count = new Set(named).size;
   return !kind || count === 0 ? '-' : `${count} ${count === 1 ? kind.one : kind.many}`;
 }
 

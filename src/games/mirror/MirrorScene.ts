@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { drawAvatar } from '../../core/avatars';
+import { PALETTE, drawAvatar } from '../../core/avatars';
 import { gameById } from '../../core/catalog';
 import type { LevelEnd } from '../../core/endLines';
 import { glowsAfter } from '../../core/glow';
@@ -51,7 +51,7 @@ import {
   type MirrorLevel,
   type Turn,
 } from './levels';
-import { ASK, FOLD, IDEA_LINES, NO_MATCH, nameLine } from './lines';
+import { ASK, ASK_ALL, FOLD, IDEA_LINES, NO_MATCH, nameLine } from './lines';
 import { PACKS, PICTURES, type Pack } from './pictures';
 import { crossed, paint, startStroke, type Stroke } from './stroke';
 
@@ -76,6 +76,17 @@ const SLIP = 0.3;
 const SLIDE = 0.4;
 /** The sounds of a stroke come no closer together than this, so that they do not rattle. */
 const SOUND_APART_MS = 90;
+/** After a tap, a finger that has been down longer than this is a resting hand, and puts nothing in. */
+const RESTING_MS = 500;
+/** With no touch for this long the fold button asks to be pressed, and again after the second time. */
+const INVITE_MS = 4000;
+const AGAIN_MS = 10000;
+/** How long before the ghost finger shows the move, and how long it stays at each place it taps. */
+const HINT_MS = 4000;
+const HINT_TAP_MS = 1100;
+
+/** Where a finger is on the game's canvas. The one place that reads it. */
+const fingerAt = (p: Phaser.Input.Pointer): { x: number; y: number } => ({ x: p.worldX, y: p.worldY });
 
 type Phase = 'select' | 'pack' | 'build' | 'folding' | 'whole' | 'end';
 
@@ -103,8 +114,16 @@ export class MirrorScene extends Phaser.Scene {
   /** Settles when the voice has said what a fold found wrong. */
   private spoken: Promise<void> = Promise.resolve();
   private ending!: Promise<LevelEnd>;
-  /** The place each finger that is down has pressed, and where, by the finger. */
-  private presses = new Map<number, { i: number; x: number; y: number }>();
+  /** Each finger that is down: the place it pressed, if it is on the board, where and when. */
+  private presses = new Map<number, { i: number | null; x: number; y: number; at: number }>();
+  /** The place of the block the child put in last. */
+  private lastPut: number | null = null;
+  /** Whether a block has gone in or out since the last fold. */
+  private worked = false;
+  private invite: Phaser.Time.TimerEvent | null = null;
+  /** Whether this turn still has a move to show, and what is waiting to show it. */
+  private hintDue = false;
+  private hint: Phaser.Time.TimerEvent | null = null;
   /** The finger that is painting, what it paints, and where it was last. */
   private stroke: { pointerId: number; paint: Stroke; x: number; y: number } | null = null;
   /** The turns of this level so far. */
@@ -141,6 +160,9 @@ export class MirrorScene extends Phaser.Scene {
     this.presses.clear();
     this.stroke = null;
     this.soundAt = 0;
+    this.invite = null;
+    this.hint = null;
+    this.hintDue = false;
     this.pips = [];
     this.tray = [];
     this.finger = null;
@@ -248,8 +270,13 @@ export class MirrorScene extends Phaser.Scene {
     });
   }
 
+  private ask() {
+    return this.level.mirror === 'two' ? ASK_ALL : ASK;
+  }
+
+  /** The idea of the level with the first picture, and on level 2, whose help is a touch, whenever asked. */
   private askLines() {
-    return this.turnIndex === 0 ? [IDEA_LINES[this.levelKey], ASK] : [ASK];
+    return this.turnIndex === 0 || this.level.guide === 'twin' ? [IDEA_LINES[this.levelKey], this.ask()] : [this.ask()];
   }
 
   private buildFoldButton(): void {
@@ -268,6 +295,12 @@ export class MirrorScene extends Phaser.Scene {
     this.built = new Map();
     this.folds = 0;
     this.helpDue = false;
+    this.lastPut = null;
+    this.worked = false;
+    // The first picture of something new shows the move. Level 2 always does: its help is a touch nobody would guess.
+    this.hintDue = this.turnIndex === 0 && (this.isNew || this.level.guide === 'twin');
+    this.stopInvite();
+    this.dropHint();
     this.presses.clear();
     this.stroke = null;
     this.own.clear();
@@ -308,7 +341,7 @@ export class MirrorScene extends Phaser.Scene {
       this.phase = 'build';
       this.startedAt = this.time.now;
       if (this.turnIndex === 0) void say(...this.askLines());
-      if (this.isNew && this.turnIndex === 0) this.fingerHint();
+      if (this.hintDue) this.waitHint();
     });
   }
 
@@ -320,10 +353,19 @@ export class MirrorScene extends Phaser.Scene {
     if (!this.level.tray) return;
     colours.forEach((letter, k) => {
       const { x, y } = trayAt(k, colours.length);
-      const ring = this.add.graphics();
-      const c = this.add.container(x, y, [ring, block(this, 0, 0, 82, letter)]).setName(`tray-${letter}`).setDepth(20);
-      c.setSize(108, 108).setData('letter', letter);
-      this.press(c, () => {
+      const light = this.add.graphics().setName('glow').setVisible(false);
+      for (const [pad, alpha] of [
+        [12, 0.2],
+        [8, 0.4],
+        [4, 0.85],
+      ]) light.fillStyle(0xffffff, alpha).fillRoundedRect(-52 - pad, -52 - pad, 104 + 2 * pad, 104 + 2 * pad, 18 + pad);
+      this.tweens.add({ targets: light, alpha: 0.35, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const ring = this.add.graphics().setName('ring');
+      const c = this.add.container(x, y, [light, ring, block(this, 0, 0, 82, letter)]).setName(`tray-${letter}`).setDepth(20);
+      c.setSize(108, 108).setData('letter', letter).setInteractive({ useHandCursor: true });
+      // Picked as the finger comes down, so that it can be dragged on to the board at once.
+      c.on('pointerdown', () => {
+        unlockAudio();
         sfx.pick();
         this.colour = letter;
         this.showPicked();
@@ -336,7 +378,7 @@ export class MirrorScene extends Phaser.Scene {
   private showPicked(): void {
     for (const c of this.tray) {
       const picked = c.getData('letter') === this.colour;
-      const ring = (c.list[0] as Phaser.GameObjects.Graphics).clear();
+      const ring = (c.getByName('ring') as Phaser.GameObjects.Graphics).clear();
       ring.fillStyle(C.panel, 1).fillRoundedRect(-52, -52, 104, 104, 18);
       ring.lineStyle(picked ? 8 : 2, picked ? 0xffffff : C.panelEdge, 1).strokeRoundedRect(-52, -52, 104, 104, 18);
       c.setData('picked', picked).setData('scale', picked ? 1.1 : 1).setScale(picked ? 1.1 : 1);
@@ -347,9 +389,32 @@ export class MirrorScene extends Phaser.Scene {
   private showFoldButton(): void {
     const ready = this.built.size > 0;
     this.foldButton.setAlpha(ready ? 1 : 0.45).setData('ready', ready);
+  }
+
+  private stopInvite(): void {
+    this.invite?.remove();
+    this.invite = null;
+    if (!this.foldButton) return;
     this.tweens.killTweensOf(this.foldButton);
     this.foldButton.setScale(1);
-    if (ready) this.tweens.add({ targets: this.foldButton, scale: 1.06, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /**
+   * The button is lit from the first block, but asks to be pressed only once the child has
+   * stopped touching: a button that breathes says "press me", and too early that is a miss.
+   */
+  private waitToInvite(): void {
+    this.stopInvite();
+    if (this.phase !== 'build' || this.built.size === 0 || !this.worked) return;
+    const ask = () => {
+      if (this.phase !== 'build' || this.stroke) return;
+      this.tweens.killTweensOf(this.foldButton);
+      this.foldButton.setScale(1);
+      this.tweens.add({ targets: this.foldButton, scale: 1.1, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      void say(FOLD);
+      this.invite = this.time.delayedCall(AGAIN_MS, ask);
+    };
+    this.invite = this.time.delayedCall(INVITE_MS, ask);
   }
 
   // ----------------------------------------------------------------- taps
@@ -365,13 +430,15 @@ export class MirrorScene extends Phaser.Scene {
 
   private onDown(p: Phaser.Input.Pointer): void {
     unlockAudio();
-    this.dropFinger();
+    this.dropHint();
+    this.stopInvite();
     // While one finger paints, no other does anything on the board.
     if (this.phase !== 'build' || this.stroke) return;
-    const i = this.placeUnder(p.worldX, p.worldY);
+    const { x, y } = fingerAt(p);
+    const i = this.placeUnder(x, y);
     // A place that a finger is already on waits for that one.
-    if (i === null || [...this.presses.values()].some((press) => press.i === i)) return;
-    this.presses.set(p.id, { i, x: p.worldX, y: p.worldY });
+    if (i !== null && [...this.presses.values()].some((press) => press.i === i)) return;
+    this.presses.set(p.id, { i, x, y, at: this.time.now });
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
@@ -381,31 +448,47 @@ export class MirrorScene extends Phaser.Scene {
       return;
     }
     const press = this.presses.get(p.id);
-    // A stroke begins on the child's side, once the finger has slid into another place of it.
-    if (!press || isGiven(this.turn, press.i)) return;
-    if (Math.hypot(p.worldX - press.x, p.worldY - press.y) < this.board.cell * SLIDE) return;
-    const way = crossed(this.board, press, { x: p.worldX, y: p.worldY });
-    if (!way.some((i) => i !== press.i && !isGiven(this.turn, i))) return;
+    if (!press) return;
+    const to = fingerAt(p);
+    const way = crossed(this.board, press, to).filter((i) => !isGiven(this.turn, i));
+    // A press on a place of the child's own becomes a stroke once it has slid into another.
+    // One that began anywhere else, on the given side, the line, a colour or off the board,
+    // starts to paint at the first place of the child's side it enters.
+    const own = press.i !== null && !isGiven(this.turn, press.i) ? press.i : null;
+    if (own === null) {
+      if (way.length === 0) return;
+    } else if (Math.hypot(to.x - press.x, to.y - press.y) < this.board.cell * SLIDE || !way.some((i) => i !== own)) {
+      return;
+    }
+    const first = own ?? way[0];
     // A finger that was resting on the board does nothing now.
     this.presses.clear();
-    this.stroke = { pointerId: p.id, paint: startStroke(this.built, press.i, this.colour), x: press.x, y: press.y };
-    this.sweep(p, [press.i]);
+    this.stroke = { pointerId: p.id, paint: startStroke(this.built, first, this.colour, this.lastPut), x: press.x, y: press.y };
+    this.sweep(p, own === null ? [] : [own]);
   }
 
   /** The painting finger has moved: every place on its way changes, if it has not already. */
   private sweep(p: Phaser.Input.Pointer, first: number[] = []): void {
     const stroke = this.stroke!;
-    const to = { x: p.worldX, y: p.worldY };
+    const to = fingerAt(p);
     const way = [...first, ...crossed(this.board, stroke, to)];
     stroke.x = to.x;
     stroke.y = to.y;
     const changed = way.filter((i) => paint(this.turn, this.built, stroke.paint, i));
+    if (!stroke.paint.erases) this.lastPut = way.filter((i) => this.built.get(i) === stroke.paint.colour).pop() ?? this.lastPut;
     if (changed.length === 0) return;
     changed.forEach((i) => this.redraw(i));
     this.changed(!stroke.paint.erases);
   }
 
   private onUp(p: Phaser.Input.Pointer): void {
+    this.lift(p);
+    this.waitToInvite();
+    // A touch that built nothing: the move is shown again after a while.
+    if (this.hintDue && this.phase === 'build' && !this.stroke) this.waitHint();
+  }
+
+  private lift(p: Phaser.Input.Pointer): void {
     if (this.stroke?.pointerId === p.id) {
       // The way to where it lifted, unless the system took the touch away.
       if (this.phase === 'build' && !p.wasCanceled) this.sweep(p);
@@ -414,12 +497,14 @@ export class MirrorScene extends Phaser.Scene {
     }
     const i = this.presses.get(p.id)?.i;
     this.presses.delete(p.id);
-    if (i === undefined || this.phase !== 'build' || p.wasCanceled) return;
+    if (i === undefined || i === null || this.phase !== 'build' || p.wasCanceled) return;
     const { x, y } = placeAt(this.board, i);
+    const at = fingerAt(p);
     const reach = this.board.cell * (0.5 + SLIP);
     // Slid well away: the child thought better of it. A near miss at the edge stays a tap.
-    if (this.placeUnder(p.worldX, p.worldY) !== i && Math.max(Math.abs(p.worldX - x), Math.abs(p.worldY - y)) > reach) return;
+    if (this.placeUnder(at.x, at.y) !== i && Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) > reach) return;
     this.tap(i);
+    for (const [id, press] of this.presses) if (this.time.now - press.at > RESTING_MS) this.presses.delete(id);
   }
 
   private tap(i: number): void {
@@ -432,6 +517,7 @@ export class MirrorScene extends Phaser.Scene {
       return;
     }
     tapPlace(this.turn, this.built, i, this.colour);
+    if (this.built.has(i)) this.lastPut = i;
     this.redraw(i);
     this.changed(this.built.has(i));
   }
@@ -458,13 +544,17 @@ export class MirrorScene extends Phaser.Scene {
 
   /** After blocks went in or out: their sound, the fold button, and the help that is still due. */
   private changed(put: boolean): void {
+    if (this.lastPut !== null && !this.built.has(this.lastPut)) this.lastPut = null;
+    this.worked = true;
+    if (this.built.size > 0) this.hintDue = false;
     if (this.time.now - this.soundAt >= SOUND_APART_MS) {
       this.soundAt = this.time.now;
       if (put) sfx.snap(this.built.size % 10);
       else sfx.pick();
     }
-    if (this.foldButton.getData('ready') !== this.built.size > 0) this.showFoldButton();
+    this.showFoldButton();
     if (this.helpDue) this.showHelp();
+    this.waitToInvite();
   }
 
   private wiggle(target: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics): void {
@@ -492,13 +582,15 @@ export class MirrorScene extends Phaser.Scene {
       // Nothing to fold onto yet: it says again what to do, and costs nothing.
       sfx.boing();
       this.wiggle(this.mirrorLine);
-      void say(ASK);
+      void say(this.ask());
       return;
     }
     this.phase = 'folding';
     this.presses.clear();
     this.stroke = null;
-    this.dropFinger();
+    this.dropHint();
+    this.stopInvite();
+    this.worked = false;
     this.folds += 1;
     const firstTry = this.folds === 1;
     const found = fold(this.turn, this.built);
@@ -520,10 +612,9 @@ export class MirrorScene extends Phaser.Scene {
     // Saved now, not after the picture has come alive: the home button may be tapped meanwhile.
     if (whole && this.turnIndex === this.level.turns - 1) this.ending = this.award();
 
-    this.helpLayer.removeAll(true);
-    this.tweens.killTweensOf(this.foldButton);
-    this.foldButton.setAlpha(0.45).setScale(1);
-    void say(FOLD);
+    this.noHelp();
+    this.foldButton.setAlpha(0.45);
+    hush();
     sfx.puff();
     this.foldOver((unfold) => this.clicks(found, () => unfold(() => (whole ? this.alive() : this.fix()))));
   }
@@ -627,9 +718,15 @@ export class MirrorScene extends Phaser.Scene {
     });
   }
 
+  private noHelp(): void {
+    this.helpLayer.removeAll(true);
+    this.tray.forEach((c) => (c.getByName('glow') as Phaser.GameObjects.Graphics).setVisible(false));
+  }
+
   /**
-   * Every place that is not yet right: a twin that is missing or the wrong colour glows in
-   * its colour, and a block where there should be none shakes.
+   * Every place that is not yet right: one that wants a block is ringed in its colour, and a
+   * block where there should be none shakes. A block of the child's own stays in sight as it
+   * is. The colours still wanted glow in the tray.
    */
   private showHelp(): void {
     this.helpLayer.removeAll(true);
@@ -648,17 +745,22 @@ export class MirrorScene extends Phaser.Scene {
       }
       const { x, y } = placeAt(this.board, i);
       const ring = this.add.graphics();
-      // Layers that add up towards the middle read as light, as in core/glow.ts.
+      // Light round the place, then the colour as a ring inside its edge. The middle stays clear.
       for (const [pad, alpha] of [
-        [9, 0.25],
-        [5, 0.4],
-        [1, 0.9],
-      ]) ring.fillStyle(0xffffff, alpha).fillRoundedRect(-cell / 2 - pad, -cell / 2 - pad, cell + 2 * pad, cell + 2 * pad, 10);
-      const inside = block(this, 0, 0, cell - 14, letter);
-      const light = this.add.container(x, y, [ring, inside]).setData('place', i).setData('letter', letter);
+        [9, 0.3],
+        [5, 0.6],
+        [1, 1],
+      ]) ring.lineStyle(4, 0xffffff, alpha).strokeRoundedRect(-cell / 2 - pad, -cell / 2 - pad, cell + 2 * pad, cell + 2 * pad, 10);
+      const wide = Math.round(cell * 0.14);
+      ring.lineStyle(wide, PALETTE[letter], 1).strokeRect(-cell / 2 + wide / 2, -cell / 2 + wide / 2, cell - wide, cell - wide);
+      const light = this.add.container(x, y, [ring]).setData('place', i).setData('letter', letter);
+      // An empty place shows its colour in the middle too, small.
+      if (!this.built.has(i)) light.add(block(this, 0, 0, cell * 0.36, letter));
       this.helpLayer.add(light);
       this.tweens.add({ targets: light, alpha: 0.55, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
+    const wanted = new Set([...found.missing, ...found.wrong].map((i) => this.turn.target[i]));
+    this.tray.forEach((c) => (c.getByName('glow') as Phaser.GameObjects.Graphics).setVisible(wanted.has(c.getData('letter'))));
   }
 
   // ----------------------------------------------------------------- whole
@@ -669,27 +771,39 @@ export class MirrorScene extends Phaser.Scene {
     const { picture } = this.turn;
     const { cell } = this.board;
     const mid = { x: W / 2, y: this.board.top + (this.board.size * cell) / 2 };
-    this.helpLayer.removeAll(true);
+    this.noHelp();
+    this.stopInvite();
     this.hints.destroy();
     this.tray.forEach((c) => this.tweens.add({ targets: c, alpha: 0, duration: 250 }));
     this.tweens.add({ targets: this.foldButton, alpha: 0, duration: 250 });
     this.tweens.killTweensOf(this.mirrorLine);
     this.tweens.add({ targets: this.mirrorLine, alpha: 0, duration: 300 });
 
-    // One thing now, so that it moves as one.
+    // One thing now, so that it moves as one. On water the reflection is a second thing, which
+    // moves as the mirror image of the first. Both are centred on the line.
     const art = this.add.container(mid.x, mid.y).setName('picture');
-    this.stage.add(art);
-    for (const b of [...this.given.values(), ...this.own.values()]) {
-      this.tweens.killTweensOf(b);
-      b.setAngle(0).setDisplaySize(cell - 4, cell - 4).setPosition(b.x - mid.x, b.y - mid.y);
-      art.add(b);
+    const reflection = this.turn.mirror === 'flat' ? this.add.container(mid.x, mid.y).setName('reflection') : null;
+    this.stage.add(reflection ? [art, reflection] : art);
+    for (const [blocks, into] of [
+      [this.given, art],
+      [this.own, reflection ?? art],
+    ] as const) {
+      for (const b of blocks.values()) {
+        this.tweens.killTweensOf(b);
+        b.setAngle(0).setDisplaySize(cell - 4, cell - 4).setPosition(b.x - mid.x, b.y - mid.y);
+        into.add(b);
+      }
     }
     const light = this.add.circle(mid.x, mid.y, (this.board.size * cell) / 2, 0xffffff, 0.35).setDepth(29);
     this.tweens.add({ targets: light, alpha: 0, scale: 1.4, duration: 600, onComplete: () => light.destroy() });
     sfx.chime();
     this.sparkle(mid.x, mid.y);
     const spoken = say(nameLine(picture.name));
-    this.time.delayedCall(350, () => this.move(art));
+    this.time.delayedCall(350, () => {
+      this.moveSound();
+      this.move(art, 1);
+      if (reflection) this.move(reflection, -1);
+    });
 
     this.drawPips(this.turnIndex + 1);
     const { visit } = this;
@@ -722,25 +836,29 @@ export class MirrorScene extends Phaser.Scene {
     this.time.delayedCall(900, () => burst.destroy());
   }
 
-  /** Each picture has its own way of coming alive. */
-  private move(art: Phaser.GameObjects.Container): void {
+  private moveSound(): void {
+    const { move } = this.turn.picture;
+    if (move === 'lift') sfx.launch();
+    else if (move === 'hop') sfx.boing();
+  }
+
+  /** Each picture has its own way of coming alive. `way` is -1 for a reflection: up is down there. */
+  private move(art: Phaser.GameObjects.Container, way: 1 | -1): void {
     const { picture } = this.turn;
     const t = { targets: art, yoyo: true, ease: 'Sine.easeInOut' };
     const { y, x } = art;
     switch (picture.move) {
       case 'lift':
-        sfx.launch();
-        this.tweens.add({ ...t, y: y - 70, duration: 750 });
+        this.tweens.add({ ...t, y: y - 70 * way, duration: 750 });
         break;
       case 'hop':
-        sfx.boing();
-        this.tweens.add({ ...t, y: y - 55, duration: 260, repeat: 1, ease: 'Quad.easeOut' });
+        this.tweens.add({ ...t, y: y - 55 * way, duration: 260, repeat: 1, ease: 'Quad.easeOut' });
         break;
       case 'flap':
         this.tweens.add({ ...t, scaleX: 0.72, duration: 220, repeat: 3 });
         break;
       case 'sway':
-        this.tweens.add({ ...t, angle: { from: 0, to: 9 }, duration: 260, repeat: 2 });
+        this.tweens.add({ ...t, angle: { from: 0, to: 9 * way }, duration: 260, repeat: 2 });
         break;
       case 'spin':
         this.tweens.add({ targets: art, angle: 360, duration: 900, ease: 'Cubic.easeInOut' });
@@ -782,33 +900,46 @@ export class MirrorScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ help
 
-  /** The first turn of something new: a ghost finger shows the tap, once nobody has moved. */
-  private fingerHint(): void {
-    const { turn } = this;
-    this.time.delayedCall(4000, () => {
-      if (this.turn !== turn || this.phase !== 'build' || this.built.size > 0) return;
-      const i = turn.target.findIndex((letter, place) => letter !== '.' && !isGiven(turn, place));
-      const from = placeAt(this.board, twins(turn, i)[0]);
-      const to = placeAt(this.board, i);
-      const tray = this.tray.find((c) => c.getData('letter') === turn.target[i]);
-      const start = tray ?? from;
-      this.finger = this.add.circle(start.x, start.y, 24, 0xffffff, 0.65).setDepth(45).setName('finger');
-      this.tweens.add({
-        targets: this.finger,
-        x: to.x,
-        y: to.y,
-        duration: 900,
-        delay: 300,
-        ease: 'Sine.easeInOut',
-        repeat: 2,
-        repeatDelay: 700,
-        onRepeat: () => sfx.tap(),
-        onComplete: () => this.dropFinger(),
-      });
-    });
+  private waitHint(): void {
+    this.dropHint();
+    this.hint = this.time.delayedCall(HINT_MS, () => this.showHint());
   }
 
-  private dropFinger(): void {
+  /**
+   * A ghost finger shows the move, as taps: on the place; from level 3 on a colour first; on
+   * level 2 first on a block that is given, which lights its twin.
+   */
+  private showHint(): void {
+    const { turn } = this;
+    if (this.phase !== 'build' || this.built.size > 0) return;
+    const i = turn.target.findIndex((letter, place) => letter !== '.' && !isGiven(turn, place));
+    const taps: { x: number; y: number; also?: () => void }[] = [placeAt(this.board, i)];
+    const colour = this.tray.find((c) => c.getData('letter') === turn.target[i]);
+    if (colour) taps.unshift({ x: colour.x, y: colour.y });
+    if (this.level.guide === 'twin') {
+      const twin = twins(turn, i)[0];
+      taps.unshift({ ...placeAt(this.board, twin), also: () => this.lightTwins(twin) });
+    }
+    const finger = this.add.circle(0, 0, 24, 0xffffff, 1).setDepth(45).setName('finger').setAlpha(0);
+    this.finger = finger;
+    let k = 0;
+    const next = () => {
+      // Three times through, then it is the child's turn.
+      if (k === taps.length * 3) return this.dropHint();
+      const tap = taps[k++ % taps.length];
+      // It comes down on each place, and does not slide from one to the next.
+      finger.setPosition(tap.x, tap.y).setScale(1.7).setAlpha(0);
+      this.tweens.add({ targets: finger, scale: 1, alpha: 0.75, duration: 300, ease: 'Quad.easeIn', onComplete: () => tap.also?.() });
+      this.tweens.add({ targets: finger, alpha: 0, duration: 200, delay: HINT_TAP_MS - 250 });
+      this.hint = this.time.delayedCall(HINT_TAP_MS, next);
+    };
+    next();
+  }
+
+  private dropHint(): void {
+    this.hint?.remove();
+    this.hint = null;
+    if (this.finger) this.tweens.killTweensOf(this.finger);
     this.finger?.destroy();
     this.finger = null;
   }

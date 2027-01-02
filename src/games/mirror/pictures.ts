@@ -44,7 +44,7 @@ const p = (
 /** 6 by 6, one colour: levels 1 and 2. */
 const SMALL: Picture[] = [
   p('adventure', 'crown', 'A crown!', 'upright', 'shine', ['...', '..y', 'y.y', 'yyy', 'yyy', '...']),
-  p('adventure', 'castle', 'A castle!', 'upright', 'shine', ['g.g', 'ggg', 'ggg', 'g.g', 'gg.', 'gg.']),
+  p('adventure', 'castle', 'A castle!', 'upright', 'shine', ['..g', 'g.g', 'ggg', 'ggg', 'gg.', 'gg.']),
   p('adventure', 'bell', 'A bell!', 'upright', 'sway', ['..o', '.oo', '.oo', '.oo', 'ooo', '..o']),
   p('adventure', 'balloon', 'A balloon!', 'upright', 'lift', ['.rr', 'rrr', 'rrr', '.rr', '.r.', '..r']),
   p('adventure', 'anchor', 'An anchor!', 'upright', 'sway', ['..b', '.b.', '.bb', '..b', 'b.b', '.bb']),
@@ -60,8 +60,8 @@ const SMALL: Picture[] = [
   p('animals', 'rabbit', 'A rabbit!', 'upright', 'hop', ['.w.', '.w.', '.ww', 'w.w', 'www', '.ww']),
   p('animals', 'butterfly', 'A butterfly!', 'upright', 'flap', ['mm.', 'mmm', '.mm', '..m', '.mm', '.m.']),
   p('animals', 'frog', 'A frog!', 'upright', 'hop', ['nn.', 'n.n', 'nnn', 'n..', 'nnn', 'n.n']),
-  p('animals', 'crab', 'A crab!', 'upright', 'sway', ['r.r', 'rrr', '.r.', '.rr', 'rrr', 'r.r']),
-  p('animals', 'heart-bug', 'A beetle!', 'upright', 'sway', ['.p.', '..p', 'ppp', '.pp', 'ppp', '.pp']),
+  p('animals', 'crab', 'A crab!', 'upright', 'sway', ['rr.', 'r..', '.r.', 'rrr', 'rrr', 'r.r']),
+  p('animals', 'turtle', 'A turtle!', 'upright', 'sway', ['..n', 'n.n', '.nn', '.nn', 'n.n', '...']),
 
   p('space', 'rocket', 'A rocket!', 'upright', 'lift', ['..c', '.cc', '.c.', '.cc', 'ccc', 'c.c']),
   p('space', 'alien', 'An alien!', 'upright', 'blink', ['l..', '.ll', 'lll', 'l.l', '.ll', '..l'], {
@@ -90,7 +90,7 @@ const COLOURED: Picture[] = [
   p('adventure', 'kings-crown', 'A crown!', 'upright', 'shine', ['....', '....', 'y..y', 'yy.y', 'yyyy', 'ryby', '....', '....']),
   p('adventure', 'camp-tent', 'A tent!', 'upright', 'shine', ['....', '...r', '...o', '..oo', '..oe', '.ooe', 'ooee', '....']),
 
-  p('animals', 'owl', 'An owl!', 'upright', 'blink', ['....', 'e...', 'eeee', 'ewbe', 'e..y', '..ee', '..y.', '....'], {
+  p('animals', 'owl', 'An owl!', 'upright', 'blink', ['....', 'e...', 'eeee', 'eyye', 'e..y', '..ee', '..y.', '....'], {
     at: [
       [1, 3],
       [2, 3],
@@ -107,7 +107,7 @@ const COLOURED: Picture[] = [
     ],
     lid: 'g',
   }),
-  p('animals', 'pond-frog', 'A frog!', 'upright', 'hop', ['....', '.wb.', '.nnn', 'nnnn', 'nrrr', 'n...', '....', '....'], {
+  p('animals', 'pond-frog', 'A frog!', 'upright', 'hop', ['....', '.ww.', '.nnn', 'nnnn', 'nrrr', 'n...', '....', '....'], {
     at: [
       [1, 1],
       [2, 1],
@@ -117,9 +117,9 @@ const COLOURED: Picture[] = [
     lid: 'n',
   }),
 
-  p('space', 'big-rocket', 'A rocket!', 'upright', 'lift', ['....', '...r', '..rr', '..wc', '..ww', '.rww', 'rr.o', '....']),
+  p('space', 'big-rocket', 'A rocket!', 'upright', 'lift', ['....', '...r', '..rr', '..wc', '..ww', '.rww', 'rr.r', '....']),
   p('space', 'ufo', 'A flying saucer!', 'upright', 'lift', ['....', '...c', '..cc', '.ggg', 'gygg', '..g.', '.y..', '....']),
-  p('space', 'green-alien', 'An alien!', 'upright', 'blink', ['....', 'y...', '.l..', '.lll', 'lwwl', '.lll', '..lm', '....'], {
+  p('space', 'green-alien', 'An alien!', 'upright', 'blink', ['....', 'l...', '.l..', '.lll', 'lwwl', '.lll', '..lm', '....'], {
     at: [
       [1, 4],
       [2, 4],
@@ -128,7 +128,7 @@ const COLOURED: Picture[] = [
     ],
     lid: 'n',
   }),
-  p('space', 'big-robot', 'A robot!', 'upright', 'blink', ['...r', '.ggg', '.gcg', '.ggg', '.gyy', '...g', '....', '....'], {
+  p('space', 'big-robot', 'A robot!', 'upright', 'blink', ['...r', '.ggg', '.gcg', '.ggg', '.gcc', '...g', '....', '....'], {
     at: [
       [2, 2],
       [5, 2],

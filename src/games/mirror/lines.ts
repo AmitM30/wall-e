@@ -5,6 +5,8 @@ import { PICTURES } from './pictures';
 /** Everything Mirror Blocks says itself. */
 
 export const ASK: Line = { key: 'mirror-same-side', text: 'Make the other side the same.' };
+/** With two mirrors there is more than one other side. */
+export const ASK_ALL: Line = { key: 'mirror-all-sides', text: 'Make all the sides the same.' };
 export const FOLD: Line = { key: 'mirror-fold', text: 'Fold it!' };
 export const NO_MATCH: Line = { key: 'mirror-no-match', text: 'Something does not match.' };
 
@@ -24,5 +26,5 @@ export function nameLine(name: string): Line {
 
 export function mirrorLines(): LineGroup {
   const names = new Map(PICTURES.map((pic) => nameLine(pic.name)).map((line) => [line.key, line]));
-  return { title: 'Mirror Blocks', lines: [...Object.values(IDEA_LINES), ASK, FOLD, NO_MATCH, ...names.values()] };
+  return { title: 'Mirror Blocks', lines: [...Object.values(IDEA_LINES), ASK, ASK_ALL, FOLD, NO_MATCH, ...names.values()] };
 }

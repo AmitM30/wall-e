@@ -7,7 +7,7 @@ import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/i
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from '../src/games/make10/levels';
 import { lineGroups } from '../src/games/allLines';
 import { countGoneLines, countLines, heavyLines, roundLines, sumLines, takeLines } from '../src/games/make10/lines';
-import { ASK, FOLD, IDEA_LINES, NO_MATCH, nameLine } from '../src/games/mirror/lines';
+import { ASK, ASK_ALL, FOLD, IDEA_LINES, NO_MATCH, nameLine } from '../src/games/mirror/lines';
 import { PICTURES } from '../src/games/mirror/pictures';
 import { START_LINES } from '../src/games/pushroll/lines';
 
@@ -87,6 +87,7 @@ describe('the list of lines to record', () => {
     ...Object.values(START_LINES),
     ...Object.values(IDEA_LINES),
     ASK,
+    ASK_ALL,
     FOLD,
     NO_MATCH,
     ...PICTURES.map((p) => nameLine(p.name)),

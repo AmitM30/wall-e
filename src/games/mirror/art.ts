@@ -15,7 +15,8 @@ export interface Board {
 
 export const FOLD_AT = { x: 928, y: 418 };
 export const SPEAKER_AT = { x: 96, y: 668 };
-export const trayAt = (k: number, of: number): { x: number; y: number } => ({ x: 96, y: 418 + (k - (of - 1) / 2) * 116 });
+/** The colours stand above the speaking character, also when there are four. */
+export const trayAt = (k: number, of: number): { x: number; y: number } => ({ x: 96, y: 360 + (k - (of - 1) / 2) * 116 });
 
 export function boardFor(size: number): Board {
   const cell = Math.min(96, Math.floor(640 / size));
