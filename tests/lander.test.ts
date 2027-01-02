@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fracText, nearestFraction } from '../src/games/lander/fractions';
 import { MISSIONS } from '../src/games/lander/missions';
-import { autopilot, initialState, judge, netForce, step, weight } from '../src/games/lander/physics';
+import { GENTLE_SPEED, autopilot, initialState, judge, netForce, overBudget, speedLook, starsForFlight, step, tankStar, weight } from '../src/games/lander/physics';
 
 describe('lander physics', () => {
   const m1 = MISSIONS[0];
@@ -45,6 +45,46 @@ describe('lander physics', () => {
 
   it('the engine can lift the lander on every mission', () => {
     for (const m of MISSIONS) expect(netForce(m, true)).toBeGreaterThan(0);
+  });
+});
+
+describe('the star targets shown in flight', () => {
+  const JUST = 1e-6;
+
+  it('shows a speed as what the touchdown would score, also exactly at the limits', () => {
+    for (const m of MISSIONS) {
+      expect(speedLook(m, 0)).toBe('gentle');
+      expect(speedLook(m, GENTLE_SPEED)).toBe('gentle');
+      expect(speedLook(m, GENTLE_SPEED + JUST)).toBe('safe');
+      expect(speedLook(m, m.safeSpeed)).toBe('safe');
+      expect(speedLook(m, m.safeSpeed + JUST)).toBe('fast');
+      for (const speed of [0, GENTLE_SPEED, GENTLE_SPEED + JUST, m.safeSpeed, m.safeSpeed + JUST]) {
+        const stars = starsForFlight(m, judge(m, speed, 0), speed, 1);
+        expect(speedLook(m, speed)).toBe(['fast', 'safe', 'gentle'][stars]);
+      }
+    }
+  });
+
+  it('keeps the tank star lit exactly as long as a gentle landing would get the third star', () => {
+    for (const m of MISSIONS) {
+      for (const used of [0, m.par - JUST, m.par, m.par + JUST, 1]) {
+        const third = starsForFlight(m, judge(m, 0.5, used), 0.5, used) === 3;
+        expect(tankStar(m, 1, used)).toBe(third ? 'lit' : 'out');
+      }
+    }
+  });
+
+  it('has no tank star before the child has a star on the mission', () => {
+    for (const m of MISSIONS) expect(tankStar(m, 0, 0)).toBe('none');
+  });
+
+  it('keeps the star at least an eighth of the tank above the budget line', () => {
+    for (const m of MISSIONS) {
+      if (m.fuelLimit === undefined) continue;
+      expect(m.fuelLimit - m.par).toBeGreaterThanOrEqual(1 / 8);
+      expect(overBudget(m, m.fuelLimit)).toBe(false);
+      expect(overBudget(m, m.fuelLimit + JUST)).toBe(true);
+    }
   });
 });
 

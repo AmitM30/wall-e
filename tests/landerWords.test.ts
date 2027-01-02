@@ -153,6 +153,12 @@ describe('the end card', () => {
     expect(card(4, 1, 0.3)[1]).toBe('You landed at 1.0 m/s.');
   });
 
+  it('rounds the speed in flight up too, so that it agrees with its colour', () => {
+    const m = MISSIONS[3];
+    const at = (v: number) => readings(m, { ...initialState(m), v }).speed;
+    expect([at(-1), at(-1.04), at(-2), at(-2.04)]).toEqual(['1.0 m/s', '1.1 m/s', '2.0 m/s', '2.1 m/s']);
+  });
+
   it('says so when a fuel limit was broken, and only in fractions', () => {
     expect(card(3, 0.8, 0.52)).toEqual([
       'Too much fuel',

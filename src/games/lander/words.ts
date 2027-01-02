@@ -81,11 +81,14 @@ export function readings(m: Mission, s: LanderState) {
   const net = netForce(m, s.burning);
   return {
     height: numbers ? `${s.h.toFixed(1)} m` : '',
-    speed: numbers ? `${Math.abs(s.v).toFixed(1)} m/s` : '',
+    speed: numbers ? metresPerSecond(Math.abs(s.v)) : '',
     net: sums ? `Net force: ${newtonsOf(Math.abs(net))} ${net >= 0 ? 'up' : 'down'}` : '',
     fuel: m.fuelLimit === undefined ? '' : nearestFraction(s.fuel / m.tank),
   };
 }
+
+/** Rounded up, so that a speed just over a limit never reads as if it had kept it. */
+const metresPerSecond = (speed: number): string => `${(Math.ceil(speed * 10) / 10).toFixed(1)} m/s`;
 
 // ---- After the flight
 
@@ -108,8 +111,7 @@ function titleOf({ outcome, speed }: Flight): string {
 
 function speedLine({ mission, outcome, speed }: Flight): string {
   if (shownAt(mission.stage).numbers) {
-    // Rounded up, so that a landing just over a limit never reads as if it had kept it.
-    const shown = `${(Math.ceil(speed * 10) / 10).toFixed(1)} m/s`;
+    const shown = metresPerSecond(speed);
     return outcome === 'crash' ? `Too fast: ${shown}.` : `You landed at ${shown}.`;
   }
   if (outcome === 'crash') return 'Too fast.';

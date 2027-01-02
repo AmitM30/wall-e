@@ -23,6 +23,10 @@ aloud, and then the right stack glows until the child drops a stack in the rocke
 in hand. A launch after a
 miss never counts as right first time.
 
+While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
+gold, with a star, when it is gentle. Once a mission has been landed, a star on the fuel tank marks
+the fuel to keep for the third star, and goes out when the fuel falls below it.
+
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
 Nothing starts by itself, and the home button is there.
 
