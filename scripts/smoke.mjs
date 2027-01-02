@@ -253,11 +253,45 @@ async function patternPath() {
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'a player of 5 reaches the hub');
   await sleep(900);
   await shot('hub');
+  // The hub picture: the block that comes down, and its outline, are over the hole in the road.
+  const drawn = await page.evaluate(() => {
+    const calls = [];
+    const g = new Proxy({}, { get: (_, name) => (...a) => (calls.push([name, ...a]), g) });
+    window.__wallE.game.scene.getScene('Hub').drawPatternArt(g);
+    return calls;
+  });
+  const road = drawn.filter(([name, , y]) => name === 'fillRoundedRect' && y === -30).map(([, x]) => x);
+  const hole = road[2] + 48;
+  check(road[3] === hole + 48, 'the hub picture has a hole in its road');
+  check(drawn.some(([name, x, y]) => name === 'fillRoundedRect' && y === -100 && x === hole), 'a block comes down over the hole');
+  check(drawn.some(([name, x]) => name === 'strokeRect' && x === hole + 2), 'and the outline is in it');
   await page.evaluate(() => window.__wallE.game.scene.getScene('Hub').scene.start('PatternPath'));
   await waitFor(`${S}.children?.getByName('path') != null`, 'Pattern Path opens on its level path');
   await sleep(300);
   await shot('path');
   await open(1);
+
+  // The ghost finger of a child's first road: after the question, and from the middle of the tray.
+  await page.evaluate(`void ${S}.asked.then(() => (window.__said = performance.now()))`);
+  await waitFor(`${S}.children.getByName('finger') != null`, 'a finger shows how to drag');
+  check(await page.evaluate('window.__said > 0'), 'not before the question has been said');
+  check(await page.evaluate(`Math.abs(${S}.children.getByName('finger').x - ${S}.pieces[1].c.x) < 60`), 'and from the middle block, whichever is right');
+
+  // Quick taps on the rover leave it upright.
+  const rover = await xy(`({ x: ${S}.rover.x, y: ${S}.rover.y - 40 })`);
+  for (let i = 0; i < 4; i++) {
+    await touch('touchStart', rover);
+    await touch('touchEnd');
+    await sleep(40);
+  }
+  await sleep(500);
+  check((await page.evaluate(`${S}.rover.angle`)) === 0, 'quick taps on the rover leave it upright');
+
+  // A block let go well above the tray, but under the road, is not an answer.
+  const low = await piece(false);
+  await drag(low, [512, 520]);
+  await sleep(500);
+  check((await state()) === 'ready,0,false', 'a block let go short of the road goes home');
 
   // A tap, a touch the system takes away, and a second finger cost nothing.
   const first = await piece(true);
@@ -285,7 +319,8 @@ async function patternPath() {
   await drag(await piece(false), await gap());
   await waitFor(`${S}.phase === 'helping'`, 'a second miss brings help');
   check((await lit()) === 0, 'nothing glows while the road is being explained');
-  await sleep(2300);
+  // Help waits for the voice, so the picture waits for the frames.
+  await waitFor(`${S}.children.list.filter((o) => o.name === 'frame' && o.alpha === 1).length >= 2`, 'the part that repeats is framed');
   await shot('1-frames');
   await ready(0, 'the road has been explained');
   check((await lit()) === 1, 'then one piece glows');
@@ -315,13 +350,42 @@ async function patternPath() {
     const [p] = await st.get('profiles', []);
     await st.set('stars.' + p.id, Object.fromEntries([1, 2, 3, 4].map((n) => [`pattern-path:${n}`, 2])));
   });
-  for (const level of [2, 3, 4, 5]) await open(level);
+  for (const level of [2, 3]) await open(level);
+  await open(4);
+  // A wrong block in the middle: the road is read on past it, to its end, before it goes home.
+  await page.evaluate(`(() => {
+    const s = ${S};
+    const bounce = s.bounce;
+    window.__read = [];
+    s.bounce = (c) => {
+      window.__read.push({ name: c.name, inGap: !s.cells[s.turn.item.gap].visible });
+      bounce.call(s, c);
+    };
+  })()`);
+  await drag(await piece(false), await gap());
+  await ready(0, 'level 4: a wrong block goes back');
+  const heard = await page.evaluate(`[window.__read.filter((r) => r.inGap).map((r) => r.name).join(), ${S}.turn.road.map((_, i) => 'place-' + i).join()]`);
+  check(heard[0] === heard[1], 'the whole road is read while the wrong block sits in the gap');
+  await open(5);
+  // The hole says nothing about how tall the missing stack is.
+  const hollow = () => page.evaluate(`${S}.cells[${S}.turn.item.gap].getData('outline').h`);
+  check((await hollow()) < 26, 'the hole of a growing road is lower than one block');
   await drag(await piece(false), await gap());
   await ready(0, 'level 5: a wrong stack goes back');
   await drag(await piece(false), await gap());
   await ready(0, 'and after a second one the stacks are counted');
   check((await lit()) === 1, 'and the right one glows');
   await shot('5-glow');
+  for (let turn = 0; turn < 6; turn++) {
+    if (turn > 0) await ready(turn);
+    if (await page.evaluate(`${S}.turn.item.group === '-1'`)) {
+      check((await hollow()) < 26, 'and so is the hole of a shrinking road');
+      await sleep(600);
+      await shot('5-shrinking');
+      break;
+    }
+    await drag(await piece(true), await gap());
+  }
   await touch('touchStart', [48, 48]);
   await touch('touchEnd');
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'and home');

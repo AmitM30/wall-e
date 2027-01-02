@@ -27,6 +27,12 @@ export const lookLines = (): Line[] => [LOOK];
 /** The help after two misses on stacks that grow or shrink: which way, then each one is counted. */
 export const stackLines = (step: number): Line[] => [step > 0 ? TALLER : SHORTER, COUNT];
 
+/**
+ * About how long the voice takes over these lines: a start, then each word. An estimate, to limit
+ * the wait for the voice: Safari does not reliably say when it has finished speaking.
+ */
+export const speechMs = (lines: Line[]): number => 1000 + lines.map((l) => l.text).join(' ').split(' ').length * 450;
+
 export const patternLines = (): LineGroup => ({
   title: 'Pattern Path',
   lines: [PATTERN, NEXT, MISSING, LOOK, TALLER, SHORTER, COUNT],

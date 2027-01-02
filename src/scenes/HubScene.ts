@@ -217,9 +217,11 @@ export class HubScene extends Phaser.Scene {
       else g.fillTriangle(x + 22, y + 9, x + 9, y + 33, x + 35, y + 33);
     };
     for (const i of [0, 1, 2, 4]) block(-119 + i * 48, -30, i % 2 === 0);
-    g.lineStyle(3, C.fuelLight, 1).strokeRect(-23, -28, 40, 40);
-    block(-25, -100, false);
-    g.fillStyle(C.fuelLight, 1).fillTriangle(-13, -50, 7, -50, -3, -36);
+    // The hole is the fourth place: the outline and the block that comes down belong over it.
+    const hole = -119 + 3 * 48;
+    g.lineStyle(3, C.fuelLight, 1).strokeRect(hole + 2, -28, 40, 40);
+    block(hole, -100, false);
+    g.fillStyle(C.fuelLight, 1).fillTriangle(hole + 12, -50, hole + 32, -50, hole + 22, -36);
   }
 
   private drawCartArt(g: Phaser.GameObjects.Graphics): void {

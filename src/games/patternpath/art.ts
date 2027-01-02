@@ -124,9 +124,12 @@ export function drawShelf(g: Phaser.GameObjects.Graphics, y: number): void {
   g.lineStyle(2, C.panelEdge, 1).strokeRoundedRect(232, y, 560, 20, 10);
 }
 
-/** The hole in the road: a dashed outline of what is not there, and a question mark. */
-export function buildGap(scene: Phaser.Scene, w: number, h: number): Phaser.GameObjects.Container {
-  const g = scene.add.graphics();
+/**
+ * The hole in the road: a dashed outline of what is not there, and a question mark. The outline is
+ * `w` by `h`, `dy` below the question mark.
+ */
+export function buildGap(scene: Phaser.Scene, w: number, h: number, dy = 0): Phaser.GameObjects.Container {
+  const g = scene.add.graphics({ y: dy });
   g.fillStyle(0xffffff, 0.08).fillRect(-w / 2, -h / 2, w, h);
   g.lineStyle(4, C.fuelLight, 1);
   const dash = (x0: number, y0: number, x1: number, y1: number) => {
@@ -139,7 +142,7 @@ export function buildGap(scene: Phaser.Scene, w: number, h: number): Phaser.Game
   dash(w / 2, -h / 2, w / 2, h / 2);
   dash(w / 2, h / 2, -w / 2, h / 2);
   dash(-w / 2, h / 2, -w / 2, -h / 2);
-  return scene.add.container(0, 0, [g, txt(scene, 0, 0, '?', 52, HEX.fuel)]);
+  return scene.add.container(0, 0, [g, txt(scene, 0, 0, '?', 52, HEX.fuel)]).setData('outline', { w, h });
 }
 
 /** The rover, its wheels on y = 0, with the child's character at the wheel. */

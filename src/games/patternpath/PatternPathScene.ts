@@ -32,7 +32,7 @@ import {
   placeX,
 } from './art';
 import { PATTERN_LEVELS, TURNS, makeTurn, turnGroups, wholeRoad, type Group, type PatternLevel, type Turn } from './levels';
-import { askLines, lookLines, number, stackLines } from './lines';
+import { askLines, lookLines, number, speechMs, stackLines } from './lines';
 import { playNote, playSour } from './notes';
 import { period, step, type Cell } from './pattern';
 
@@ -57,10 +57,14 @@ const TRAY_Y = 626;
 const TRAY_SCALE = 1.45;
 /** The shelf the stacks of the tray stand on. */
 const TRAY_BASE = 706;
-/** A piece dragged this far up from the tray has been taken to the road. */
-const TAKEN = 100;
-/** How long a child waits for the voice, if it never says that it has finished. */
-const VOICE_MS = 4000;
+/** A piece let go this far under the road, or higher, has been put on it: a near miss counts. */
+const NEAR = 70;
+/** The middle one of the tray, where the ghost finger starts: it shows how to drag, not what is right. */
+const FINGER_FROM = 1;
+/** How tall the place of a missing stack is to a finger, and its dashed base, which says nothing of height. */
+const STACK_GAP = { touch: 84, base: 14 };
+/** Every skill of the game: the ghost finger is for a child who has tried none. */
+const SKILL_IDS = [...new Set(Object.values(PATTERN_LEVELS).flatMap((l) => l.items.map((i) => i.skillId)))];
 
 /** `ready` is the only time the child can drag. */
 type Phase = 'select' | 'arriving' | 'ready' | 'checking' | 'driving' | 'helping' | 'end';
@@ -91,7 +95,8 @@ export class PatternPathScene extends Phaser.Scene {
   private tries = 0;
   private firstTryRight = 0;
   private startedAt = 0;
-  private played: string[] = [];
+  /** The turns of this level, so that no road comes twice. */
+  private played: Turn[] = [];
   private theta = 0;
   private firstEver = false;
 
@@ -112,6 +117,8 @@ export class PatternPathScene extends Phaser.Scene {
   private finger: Phaser.GameObjects.Arc | null = null;
   /** The wait before the finger shows. */
   private hint: Phaser.Time.TimerEvent | null = null;
+  /** Settles when the last question has been said. */
+  private asked: Promise<void> = Promise.resolve();
   /** The stars of the finished level, banked as soon as the last turn is won. */
   private ending: Promise<LevelEnd> | null = null;
 
@@ -181,10 +188,10 @@ export class PatternPathScene extends Phaser.Scene {
 
     const skillId = this.level.items[0].skillId;
     const visit = this.visit;
-    void getSkillState(this.childId, skillId).then((s) => {
+    void Promise.all(SKILL_IDS.map((id) => getSkillState(this.childId, id))).then((states) => {
       if (visit !== this.visit || !this.scene.isActive()) return;
-      this.theta = s.theta;
-      this.firstEver = s.attempts === 0;
+      this.theta = states[SKILL_IDS.indexOf(skillId)].theta;
+      this.firstEver = states.every((s) => s.attempts === 0);
       this.nextTurn();
     });
   }
@@ -219,7 +226,7 @@ export class PatternPathScene extends Phaser.Scene {
     this.pieces = [];
     this.tries = 0;
     this.turn = makeTurn(this.level, this.groups[this.turnIndex], this.theta, this.played, this.turnIndex === 0);
-    this.played.push(this.turn.item.key);
+    this.played.push(this.turn);
 
     drawGround(this.ground.clear(), this.length, this.stacks);
     const shelf = this.keep(this.add.graphics().setDepth(2));
@@ -237,8 +244,7 @@ export class PatternPathScene extends Phaser.Scene {
         this.buildTray();
         this.phase = 'ready';
         this.startedAt = this.time.now;
-        say(...this.question(this.turnIndex === 0));
-        this.fingerHint();
+        this.ask(this.turnIndex === 0);
       }),
     );
   }
@@ -251,10 +257,10 @@ export class PatternPathScene extends Phaser.Scene {
   /** One place of the road: a block or a stack, or the gap. It pops in, and sounds when touched. */
   private buildPlace(cell: Cell | null, i: number): void {
     const x = placeX(i, this.length);
-    const h = cell === null ? (this.stacks ? 3 * CUBE_H : BLOCK) : cellHeight(cell);
+    const h = cell === null ? (this.stacks ? STACK_GAP.touch : BLOCK) : cellHeight(cell);
     const y = this.stacks ? STACK_BASE - h / 2 : ROAD_TOP + BLOCK / 2;
     let c: Phaser.GameObjects.Container;
-    if (cell === null) c = buildGap(this, this.stacks ? CUBE_W : BLOCK, h);
+    if (cell === null) c = this.stacks ? buildGap(this, CUBE_W, STACK_GAP.base, (h - STACK_GAP.base) / 2) : buildGap(this, BLOCK, BLOCK);
     else if (typeof cell === 'number') c = buildStack(this, cell);
     else c = buildBlock(this, cell);
     this.keep(c.setPosition(x, y).setDepth(4).setName(`place-${i}`));
@@ -292,6 +298,19 @@ export class PatternPathScene extends Phaser.Scene {
     return askLines(this.turn.item.gap === this.length - 1, first);
   }
 
+  /** The question, aloud. The ghost finger waits until it has been said. */
+  private ask(first: boolean): void {
+    this.dropFinger();
+    this.asked = this.heard(this.question(first));
+    this.fingerHint();
+  }
+
+  /** Says these lines. Settles when they have been said, or when that has taken too long. */
+  private heard(lines: Line[]): Promise<void> {
+    const late = new Promise<void>((done) => this.time.delayedCall(speechMs(lines) * 1.5, done));
+    return Promise.race([say(...lines), late]);
+  }
+
   /** Plays the road from its left end, block by block, as far as `upTo`. The gap is a rest. */
   private playRoad(upTo: number, done?: () => void, each?: (i: number) => void): void {
     const mine = ++this.tune;
@@ -321,8 +340,11 @@ export class PatternPathScene extends Phaser.Scene {
     unlockAudio();
     if (this.phase !== 'ready' || this.dragging) return;
     sfx.tap();
+    // Upright first: a tap in the middle of the last nod would otherwise leave it leaning.
+    this.tweens.killTweensOf(this.rover);
+    this.rover.setAngle(0).setY(this.baseY);
     this.tweens.add({ targets: this.rover, angle: -8, duration: 90, yoyo: true });
-    say(...this.question(false));
+    this.ask(false);
     this.playRoad(this.length);
   }
 
@@ -332,7 +354,7 @@ export class PatternPathScene extends Phaser.Scene {
     const cell = this.turn.road[i];
     this.tune += 1;
     this.bounce(this.cells[i]);
-    if (cell === null) say(...this.question(false));
+    if (cell === null) this.ask(false);
     else playNote(cell);
   }
 
@@ -365,7 +387,7 @@ export class PatternPathScene extends Phaser.Scene {
     const held = this.dragging;
     if (!held || obj !== held.piece.c || p.id !== held.pointerId) return;
     held.piece.c.setPosition(x, y);
-    this.cells[this.turn.item.gap].setScale(held.piece.homeY - y > TAKEN ? 1.15 : 1);
+    this.cells[this.turn.item.gap].setScale(this.onRoad(held.piece) ? 1.15 : 1);
   }
 
   private onDragEnd(p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject): void {
@@ -376,7 +398,7 @@ export class PatternPathScene extends Phaser.Scene {
     piece.c.setDepth(30).setScale(1);
     this.cells[this.turn.item.gap].setScale(1);
     // A touch the system takes away costs nothing, like a piece let go short of the road.
-    if (!p.wasCanceled && piece.homeY - piece.c.y > TAKEN) {
+    if (!p.wasCanceled && this.onRoad(piece)) {
       this.evaluate(piece);
       return;
     }
@@ -386,6 +408,11 @@ export class PatternPathScene extends Phaser.Scene {
     if (this.helpDue) this.lightRight();
     // The child has only touched something: the finger comes back if it is still wanted.
     this.fingerHint();
+  }
+
+  /** Whether a piece has been brought to the road, or nearly. */
+  private onRoad(piece: Piece): boolean {
+    return piece.c.y < (this.stacks ? STACK_BASE : ROAD_TOP + BLOCK) + NEAR;
   }
 
   private sendHome(piece: Piece, done?: () => void): void {
@@ -510,27 +537,30 @@ export class PatternPathScene extends Phaser.Scene {
     });
   }
 
-  /** A wrong piece: the rover reads the road aloud, and at the break the note is off. */
+  /**
+   * A wrong piece: the rover reads the road aloud. At the gap the note is off, and the road plays
+   * on to its end, so that it is heard as a break in the pattern. Then the piece goes home.
+   */
   private readAloud(piece: Piece): void {
     const { gap } = this.turn.item;
-    const nod = () => this.tweens.add({ targets: this.rover, y: this.baseY - 8, duration: 100, yoyo: true });
-    this.playRoad(gap, () => {
-      playSour(piece.cell);
-      nod();
-      this.tweens.add({
-        targets: piece.c,
-        angle: { from: -9, to: 9 },
-        duration: 70,
-        yoyo: true,
-        repeat: 4,
-        onComplete: () => {
-          piece.c.setAngle(0).setDepth(30);
-          this.cells[gap].setVisible(true);
-          this.tweens.add({ targets: piece.art, scale: this.stacks ? 1 : TRAY_SCALE, duration: 260 });
-          this.sendHome(piece, () => this.handBack());
-        },
-      });
-    }, nod);
+    const goHome = () => {
+      this.tweens.killTweensOf(piece.c);
+      piece.c.setAngle(0).setDepth(30);
+      this.cells[gap].setVisible(true);
+      this.tweens.add({ targets: piece.art, scale: this.stacks ? 1 : TRAY_SCALE, duration: 260 });
+      this.sendHome(piece, () => this.handBack());
+    };
+    // Long enough for the shake to end, also when the gap is the last place.
+    this.playRoad(
+      this.length,
+      () => this.time.delayedCall(400, goHome),
+      (i) => {
+        this.tweens.add({ targets: this.rover, y: this.baseY - 8, duration: 100, yoyo: true });
+        if (i !== gap) return;
+        playSour(piece.cell);
+        this.tweens.add({ targets: piece.c, angle: { from: -9, to: 9 }, duration: 70, yoyo: true, repeat: 4, onComplete: () => piece.c.setAngle(0) });
+      },
+    );
   }
 
   // ------------------------------------------------------------------ help
@@ -548,8 +578,7 @@ export class PatternPathScene extends Phaser.Scene {
   /** Says these lines, and goes on when they are said, or when that has taken too long. */
   private sayThen(lines: Line[], then: () => void): void {
     const { visit, turn } = this;
-    const late = new Promise<void>((done) => this.time.delayedCall(VOICE_MS, done));
-    void Promise.race([say(...lines), late]).then(() => {
+    void this.heard(lines).then(() => {
       if (visit === this.visit && this.scene.isActive() && this.turn === turn) then();
     });
   }
@@ -642,16 +671,21 @@ export class PatternPathScene extends Phaser.Scene {
     this.putOutLight();
   }
 
-  /** The first turn ever: a ghost finger shows the drag, once nobody has moved. */
+  /**
+   * The first turn of a child who has tried none of the game: a ghost finger shows how to drag,
+   * once the question has been said and nobody has moved.
+   */
   private fingerHint(): void {
     if (!this.firstEver || this.turnIndex > 0) return;
-    const turn = this.turn;
+    const { turn, asked } = this;
     this.hint?.remove();
-    this.hint = this.time.delayedCall(4500, () => {
-      if (this.turn !== turn || this.phase !== 'ready' || this.tries > 0 || this.dragging) return;
-      const right = this.pieces.find((p) => p.cell === turn.answer)!;
+    const still = new Promise<void>((done) => (this.hint = this.time.delayedCall(4500, done)));
+    void Promise.all([still, asked]).then(() => {
+      if (!this.scene.isActive() || this.turn !== turn || this.asked !== asked) return;
+      if (this.phase !== 'ready' || this.tries > 0 || this.dragging || this.finger) return;
+      const from = this.pieces[FINGER_FROM];
       const gap = this.cells[turn.item.gap];
-      this.finger = this.keep(this.add.circle(right.homeX, right.homeY, 28, 0xffffff, 0.6).setDepth(45));
+      this.finger = this.keep(this.add.circle(from.homeX, from.homeY, 28, 0xffffff, 0.6).setDepth(45).setName('finger'));
       this.tweens.add({
         targets: this.finger,
         x: gap.x,
@@ -666,6 +700,7 @@ export class PatternPathScene extends Phaser.Scene {
   }
 
   private dropFinger(): void {
+    if (this.finger) this.tweens.killTweensOf(this.finger);
     this.finger?.destroy();
     this.finger = null;
   }

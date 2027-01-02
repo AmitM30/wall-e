@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { updateTheta } from '../src/core/elo';
-import { askLines, lookLines, patternLines, stackLines } from '../src/games/patternpath/lines';
+import { SKILLS } from '../src/core/skills';
+import { askLines, lookLines, patternLines, speechMs, stackLines } from '../src/games/patternpath/lines';
 import { noteOf } from '../src/games/patternpath/notes';
 import {
   PATTERN_LEVELS,
@@ -12,7 +13,7 @@ import {
   wholeRoad,
   type Turn,
 } from '../src/games/patternpath/levels';
-import { KINDS, period, solve, step, type Cell, type Road } from '../src/games/patternpath/pattern';
+import { KINDS, oneAnswer, period, solve, step, type Cell, type Road } from '../src/games/patternpath/pattern';
 
 const [A, B, C] = KINDS;
 const levels = Object.entries(PATTERN_LEVELS);
@@ -31,7 +32,7 @@ function play(key: string, rng: () => number, theta = 900, right = () => true): 
   const level = PATTERN_LEVELS[key];
   const turns: Turn[] = [];
   turnGroups(level, rng).forEach((group, i) => {
-    const turn = makeTurn(level, group, theta, turns.map((t) => t.item.key), i === 0, rng);
+    const turn = makeTurn(level, group, theta, turns, i === 0, rng);
     theta = updateTheta(theta, turn.item.difficulty, right(), 32);
     turns.push(turn);
   });
@@ -75,6 +76,42 @@ describe('the part that repeats', () => {
   });
 });
 
+describe('one answer that can be defended', () => {
+  it('every road of every level: no other block completes a part that repeats', () => {
+    const stacks = Array.from({ length: TALLEST }, (_, i) => i + 1);
+    for (const [, level] of levels) {
+      for (const item of level.items) {
+        const road = roadOf(item, KINDS);
+        const answer = wholeRoad(item, KINDS)[item.gap];
+        for (const other of typeof answer === 'number' ? stacks : KINDS) {
+          if (other === answer) continue;
+          const filled = road.map((c) => c ?? other);
+          // Every part length that comes twice, not only the shortest.
+          for (let p = 1; p <= filled.length / 2; p++) {
+            expect(filled.every((c, i) => i < p || c === filled[i - p]), `${item.key} with ${other}, parts of ${p}`).toBe(false);
+          }
+          if (typeof answer === 'number') expect(step(filled), `${item.key} with ${other}`).toBe(0);
+        }
+        expect(oneAnswer(road, answer, (typeof answer === 'number' ? stacks : [...KINDS]).filter((o) => o !== answer)), item.key).toBe(true);
+      }
+    }
+  });
+
+  it('refuses a mirror, and a lone block beside a kind that is not on the road', () => {
+    const [, , , D] = KINDS;
+    // A mirror whatever goes in.
+    expect(oneAnswer([A, B, null, B, A], A, [B, C, D])).toBe(false);
+    // One A to be seen.
+    expect(oneAnswer([A, null, A, B, A], B, [A, C, D])).toBe(false);
+    expect(oneAnswer([A, B, null, B, A, B], A, [B, C, D])).toBe(true);
+  });
+
+  it('on level 4 keeps no road of five with two taking turns', () => {
+    const lengths = PATTERN_LEVELS['pattern-path:4'].items.filter((i) => i.group === 'AB').map((i) => i.length);
+    expect([...new Set(lengths)]).toEqual([6, 7]);
+  });
+});
+
 describe('the levels', () => {
   it('are five, each of six turns', () => {
     expect(levels.map(([key]) => key)).toEqual([1, 2, 3, 4, 5].map((n) => `pattern-path:${n}`));
@@ -112,6 +149,13 @@ describe('the levels', () => {
       const whole = road.some((_, i) => i + part <= road.length && road.slice(i, i + part).every((c) => c !== null));
       expect(whole, item.key).toBe(true);
     }
+  });
+
+  it('give level 2 a skill of its own, and name only skills there are', () => {
+    const skillsOf = (n: number) => [...new Set(PATTERN_LEVELS[`pattern-path:${n}`].items.map((i) => i.skillId))];
+    expect([1, 2, 3, 4, 5].map(skillsOf)).toEqual([['patterns-two'], ['patterns-twice'], ['patterns-three'], ['patterns-gap'], ['patterns-grow']]);
+    const listed = SKILLS.filter((s) => s.games.includes('pattern-path')).map((s) => s.id);
+    expect(listed).toEqual(['patterns-two', 'patterns-twice', 'patterns-three', 'patterns-gap', 'patterns-grow']);
   });
 
   it('mix ABB and AAB on level 2, and keep stacks to nine', () => {
@@ -156,6 +200,18 @@ describe('a turn', () => {
     }
   });
 
+  it('never brings the same road twice within a level', () => {
+    for (const turns of many) expect(new Set(turns.map((t) => t.road.join())).size).toBe(TURNS);
+    // A road that has not been asked goes before one that has.
+    for (const turns of many) {
+      turns.forEach((turn, i) => {
+        const pool = Object.values(PATTERN_LEVELS).find((l) => l.items.includes(turn.item))!.items.filter((it) => it.group === turn.item.group);
+        const asked = new Set(turns.slice(0, i).map((t) => t.item.key));
+        if (pool.some((it) => !asked.has(it.key))) expect(asked.has(turn.item.key)).toBe(false);
+      });
+    }
+  });
+
   it('begins each level with an easy road', () => {
     expect(play('pattern-path:1', seeded(3))[0].road).toHaveLength(5);
     expect(play('pattern-path:5', seeded(3))[0].road).toEqual([1, 2, 3, null]);
@@ -185,6 +241,12 @@ describe('no trick wins', () => {
   const gapOf = (t: Turn) => t.item.gap;
   const most = (road: Road, options: Cell[]) =>
     [...options].sort((a, b) => road.filter((c) => c === b).length - road.filter((c) => c === a).length)[0];
+  /** One of the blocks a rule allows, and any one if it allows none. */
+  const someOf = (t: Turn, rng: () => number, allows: (o: Cell) => boolean): Cell => {
+    const some = t.options.filter(allows);
+    const from = some.length ? some : t.options;
+    return from[Math.floor(rng() * from.length)];
+  };
   const height = (options: Cell[], at: number) =>
     typeof options[0] === 'number' ? [...(options as number[])].sort((a, b) => a - b)[at] : undefined;
   const tricks: Record<string, Trick> = {
@@ -200,6 +262,26 @@ describe('no trick wins', () => {
     'the tallest': (t) => height(t.options, 2),
     'the middle size': (t) => height(t.options, 1),
     'any one': (t, rng) => t.options[Math.floor(rng() * 3)],
+    'one from the road that does not touch the gap': (t, rng) =>
+      someOf(t, rng, (o) => t.road.includes(o) && o !== t.road[gapOf(t) - 1] && o !== t.road[gapOf(t) + 1]),
+    'a number not yet on the road': (t, rng) => someOf(t, rng, (o) => typeof o === 'number' && !t.road.includes(o)),
+  };
+
+  /**
+   * What is left of "one that does not touch the gap", and why it cannot be avoided. Every other
+   * trick, on every level, opens the next one in less than one play in ten.
+   * - Level 1: with two taking turns, the next block is the one that is not beside the gap. That
+   *   is the pattern itself, and what the level teaches.
+   * - Level 3: with the gap at the end, the rule leaves two blocks of three, so it is a guess of
+   *   one in two at every turn: five or six of six come up 7 times in 64.
+   * - Level 4: the road of two and the road of three always give way to it. On the other four
+   *   roads it mostly has nothing to say, and three guesses of one in three come up by luck:
+   *   about one play in six.
+   */
+  const LIMITS: Record<string, number> = {
+    'pattern-path:1': 1,
+    'pattern-path:3': 0.12,
+    'pattern-path:4': 0.17,
   };
 
   /** The share of levels in which a trick alone would open the next one (five of six right at once). */
@@ -215,9 +297,11 @@ describe('no trick wins', () => {
 
   it.each(levels.map(([key]) => key))('%s is not opened by a move that does not look at the pattern', (key) => {
     for (const [name, trick] of Object.entries(tricks)) {
-      expect(wins(key, trick), name).toBeLessThan(0.1);
+      const limit = name === 'one from the road that does not touch the gap' ? (LIMITS[key] ?? 0.1) : 0.1;
+      expect(wins(key, trick), name).toBeLessThanOrEqual(limit);
     }
   });
+
 });
 
 describe('what Pattern Path says', () => {
@@ -237,6 +321,17 @@ describe('what Pattern Path says', () => {
   it('lists every line it says itself', () => {
     const said = [askLines(true, true), askLines(false, true), lookLines(), stackLines(1), stackLines(-1)].flat();
     expect([...new Set(said.map((l) => l.key))].sort()).toEqual(patternLines().lines.map((l) => l.key).sort());
+  });
+
+  it('is waited for as long as its words take, also the longest help', () => {
+    // The scene waits half as long again, which is enough for a slow voice of two words a second.
+    for (const lines of [lookLines(), stackLines(1), stackLines(-1)]) {
+      const words = lines.map((l) => l.text).join(' ').split(' ').length;
+      expect(speechMs(lines) * 1.5).toBeGreaterThan(words * 600);
+      // Longer than the four seconds that cut it off.
+      expect(speechMs(lines) * 1.5).toBeGreaterThan(4000);
+    }
+    expect(speechMs(stackLines(1))).toBeGreaterThan(speechMs(lookLines()));
   });
 
   it('gives every kind of block its own note, and a taller stack a higher one', () => {

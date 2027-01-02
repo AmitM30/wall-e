@@ -42,9 +42,10 @@ as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six 
 
 In Pattern Path a road of blocks has a gap, and three blocks wait below it. Each kind of block
 has its own colour, mark and note, so the road plays as a little tune before the child chooses. The
-right block lets the rover drive across. A wrong one is heard: the road is read aloud and the note
-at the gap is off. After a second miss the part that repeats is framed, each time it comes, and
-then the right block glows. The five levels are two kinds taking turns, one kind twice (ABB and
+right block lets the rover drive across. A wrong one is heard: the road is read aloud, the note
+at the gap is off and the road plays on to its end. After a second miss the part that repeats is
+framed, each time it comes, and then
+the right block glows. The five levels are two kinds taking turns, one kind twice (ABB and
 AAB), three taking turns, a gap in the middle, and stacks that grow or shrink by one or two.
 
 In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple

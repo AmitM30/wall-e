@@ -1,5 +1,4 @@
-import { settings } from '../../core/settings';
-import { audioContext } from '../../core/sfx';
+import { playable } from '../../core/sfx';
 import { KINDS, type Cell } from './pattern';
 
 /**
@@ -15,7 +14,7 @@ const STACK_HZ = [392, 440, 523, 587, 659, 784, 880, 1047, 1175];
 export const noteOf = (cell: Cell): number => (typeof cell === 'number' ? STACK_HZ[cell - 1] : KIND_HZ[KINDS.indexOf(cell)]);
 
 function voice(hz: number, type: OscillatorType, peak: number, dur: number, slideTo?: number): void {
-  const c = settings.sound ? audioContext() : null;
+  const c = playable();
   if (!c) return;
   const t = c.currentTime;
   const osc = c.createOscillator();

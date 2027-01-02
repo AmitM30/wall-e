@@ -80,6 +80,16 @@ export const SKILLS: Skill[] = [
     masteryTheta: 960,
   },
   {
+    id: 'patterns-twice',
+    band: 'junior',
+    name: 'Patterns where one comes twice',
+    prereqs: ['patterns-two'],
+    ncert: 'Class 1, Joyful Mathematics: patterns',
+    games: ['pattern-path'],
+    startTheta: 900,
+    masteryTheta: 960,
+  },
+  {
     id: 'patterns-three',
     band: 'junior',
     name: 'Patterns of three taking turns',

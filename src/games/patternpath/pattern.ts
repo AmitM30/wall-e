@@ -50,3 +50,22 @@ export function solve(road: Road): Cell | null {
   // Any block the same number of whole parts away from the gap.
   return road.find((cell, i) => cell !== null && (i - gap) % p === 0) ?? null;
 }
+
+/**
+ * Whether a road has only one answer that a child could defend. `others` are the blocks that
+ * are not the answer. Three things have to hold:
+ * - none of the others completes a part that repeats, or stacks that change by equal steps;
+ * - the road is not a mirror whatever goes in (the gap in the middle, both sides alike), where
+ *   any block would do;
+ * - on a road of two kinds the answer is seen twice at least. The tray then holds a kind that is
+ *   not on the road, and one lone block is too little to say that it belongs there again.
+ */
+export function oneAnswer(road: Road, answer: Cell, others: readonly Cell[]): boolean {
+  const gap = road.indexOf(null);
+  const filled = (cell: Cell): Road => road.map((c, i) => (i === gap ? cell : c));
+  if (typeof answer === 'number') return others.every((other) => step(filled(other)) === 0 && period(filled(other)) === 0);
+  if (road.every((cell, i) => cell === road[road.length - 1 - i])) return false;
+  const seen = road.filter((cell) => cell !== null);
+  if (new Set(seen).size < 3 && seen.filter((cell) => cell === answer).length < 2) return false;
+  return others.every((other) => period(filled(other)) === 0);
+}

@@ -1,5 +1,5 @@
 import { pickItem, type RatedItem } from '../../core/elo';
-import { KINDS, solve, type Cell, type Kind, type Road } from './pattern';
+import { KINDS, oneAnswer, solve, type Cell, type Kind, type Road } from './pattern';
 
 /**
  * The five levels of Pattern Path: what each may ask, and how a turn is made. Pure, so that
@@ -62,11 +62,15 @@ function item(group: Group, skillId: string, length: number, gap: number, diffic
 const atEnd = (group: Shape, skillId: string, lengths: number[], base: number): PatternItem[] =>
   lengths.map((length) => item(group, skillId, length, length - 1, base + (length - lengths[0]) * 2));
 
-/** Roads with the gap anywhere but at an end. Only those a child can work out. */
+/** Roads with the gap anywhere but at an end. Only those with one answer that a child can work out. */
 const inside = (group: Shape, lengths: number[], base: number): PatternItem[] =>
   lengths
     .flatMap((length) => Array.from({ length: length - 2 }, (_, i) => item(group, 'patterns-gap', length, i + 1, base + length - lengths[0])))
-    .filter((it) => solve(roadOf(it, KINDS)) === wholeRoad(it, KINDS)[it.gap]);
+    .filter((it) => {
+      const road = roadOf(it, KINDS);
+      const answer = wholeRoad(it, KINDS)[it.gap] as Kind;
+      return solve(road) === answer && oneAnswer(road, answer, KINDS.filter((kind) => kind !== answer));
+    });
 
 const growing = (group: Group, start: number, shown: number, base: number): PatternItem =>
   item(group, 'patterns-grow', shown + 1, shown, base + start * 2, start);
@@ -76,12 +80,13 @@ export const PATTERN_LEVELS: Record<string, PatternLevel> = {
   'pattern-path:1': { groups: ['AB', 'AB', 'AB', 'AB', 'AB', 'AB'], items: atEnd('AB', 'patterns-two', [5, 6, 7, 8], 850) },
   'pattern-path:2': {
     groups: ['ABB', 'ABB', 'ABB', 'AAB', 'AAB', 'AAB'],
-    items: [...atEnd('ABB', 'patterns-two', [7, 8, 9], 900), ...atEnd('AAB', 'patterns-two', [7, 8, 9], 902)],
+    items: [...atEnd('ABB', 'patterns-twice', [7, 8, 9], 900), ...atEnd('AAB', 'patterns-twice', [7, 8, 9], 902)],
   },
   'pattern-path:3': { groups: ['ABC', 'ABC', 'ABC', 'ABC', 'ABC', 'ABC'], items: atEnd('ABC', 'patterns-three', [7, 8, 9], 930) },
   'pattern-path:4': {
-    groups: ['AB', 'AB', 'ABB', 'AAB', 'ABC', 'ABC'],
-    items: [...inside('AB', [5, 6, 7], 900), ...inside('ABB', [7, 8], 930), ...inside('AAB', [7, 8], 930), ...inside('ABC', [7, 8, 9], 950)],
+    groups: ['AB', 'ABB', 'ABB', 'AAB', 'AAB', 'ABC'],
+    // One turn only, and the first: every road of two is rated alike, so that any of them may open.
+    items: [...inside('AB', [6, 7], 902).map((it) => ({ ...it, difficulty: 902 })), ...inside('ABB', [7, 8], 930), ...inside('AAB', [7, 8], 930), ...inside('ABC', [7, 8, 9], 950)],
   },
   'pattern-path:5': {
     groups: ['+1', '+1', '+2', '+2', '-1', '-1'],
@@ -121,12 +126,25 @@ export interface Turn {
   options: Cell[];
 }
 
-/** How far the two wrong stacks are from the right one, so that size alone tells nothing. */
+/**
+ * How far the two wrong stacks are from the right one: some smaller, some bigger, some one of
+ * each, so that size alone tells nothing.
+ */
 const WRONG_STACKS = [
+  [-3, -2],
   [-2, -1],
   [-1, 1],
+  [-2, 1],
+  [-1, 2],
   [1, 2],
+  [1, 3],
+  [2, 3],
 ];
+/**
+ * How likely a pair is, by how many of its two stacks are on the road already. The right stack is
+ * new to the road, so wrong ones are mostly new too: "the number not there yet" does not pick it.
+ */
+const STACKS_ON_ROAD = [1, 0.4, 0.05];
 
 /**
  * The right one and two others. Wrong kinds are those on the road, as far as there are any, so
@@ -137,7 +155,10 @@ export function makeOptions(road: Road, answer: Cell, kinds: readonly Kind[], rn
     const pairs = WRONG_STACKS.map((pair) => pair.map((away) => answer + away)).filter((pair) =>
       pair.every((n) => n >= 1 && n <= TALLEST),
     );
-    return shuffle([answer, ...pairs[Math.floor(rng() * pairs.length)]], rng);
+    const weights = pairs.map((pair) => STACKS_ON_ROAD[pair.filter((n) => road.includes(n)).length]);
+    let at = rng() * weights.reduce((sum, w) => sum + w, 0);
+    const pair = pairs.find((_, i) => (at -= weights[i]) < 0) ?? pairs[pairs.length - 1];
+    return shuffle([answer, ...pair], rng);
   }
   const others = kinds.filter((kind) => kind !== answer);
   const onRoad = others.filter((kind) => road.includes(kind));
@@ -147,22 +168,33 @@ export function makeOptions(road: Road, answer: Cell, kinds: readonly Kind[], rn
 
 /**
  * The road of one turn: of the kind asked for, picked near the child's rating. The very first
- * turn of something new is the easiest there is. None of the last two comes again.
+ * turn of something new is the easiest there is. No road comes twice among the turns `before`,
+ * those of this level: one that has not been asked goes first, and when all of its kind have
+ * been, one comes again in other colours.
  */
 export function makeTurn(
   level: PatternLevel,
   group: Group,
   theta: number,
-  played: string[],
+  before: Turn[],
   easiest: boolean,
   rng: () => number = Math.random,
 ): Turn {
   const pool = level.items.filter((i) => i.group === group);
-  const picked = easiest
-    ? pool.reduce((a, b) => (b.difficulty < a.difficulty ? b : a))
-    : pickItem(theta, pool, played.filter((key) => pool.some((i) => i.key === key)).slice(pool.length > 2 ? -2 : -1), rng);
-  const kinds = shuffle([...KINDS], rng);
-  const road = roadOf(picked, kinds);
+  const fresh = pool.filter((i) => before.every((t) => t.item.key !== i.key));
+  const last = before[before.length - 1]?.item.key;
+  const open = fresh.length ? fresh : pool.filter((i) => i.key !== last);
+  const lowest = Math.min(...pool.map((i) => i.difficulty));
+  const easy = pool.filter((i) => i.difficulty === lowest);
+  const picked = easiest ? easy[Math.floor(rng() * easy.length)] : pickItem(theta, open, [], rng);
+  const seen = new Set(before.map((t) => t.road.join()));
+  let kinds: Kind[];
+  let road: Road;
+  do {
+    kinds = shuffle([...KINDS], rng);
+    road = roadOf(picked, kinds);
+    // A road of stacks looks the same in any colours, and there are enough of those.
+  } while (seen.has(road.join()) && typeof road[0] === 'string');
   const answer = wholeRoad(picked, kinds)[picked.gap];
   return { item: picked, kinds, road, answer, options: makeOptions(road, answer, kinds, rng) };
 }
