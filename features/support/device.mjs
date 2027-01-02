@@ -369,9 +369,10 @@ export class Device {
       const round = await this.page.evaluate(() => {
         const game = window.__wallE.game.scene.getScene('Make10');
         if (game.busy) return null;
-        const { have, need } = game.round.item;
+        const { have, need, target } = game.round.item;
         const stacks = game.stacks.map((s) => ({ n: s.n, x: s.homeX, y: s.homeY }));
-        return { have, need, stacks, launches: game.launches };
+        const places = game.rocket.list.filter((o) => o.type === 'Image').length;
+        return { have, need, target, places, stacks, launches: game.launches };
       });
       assert.ok(round, 'The rocket should arrive');
       return round;
@@ -390,10 +391,14 @@ export class Device {
     await this.page.mouse.up();
   }
 
-  /** In a Make 10 level: plays it to its stars. The first try of the first `misses` launches is wrong. */
+  /**
+   * In a Make 10 level: plays it to its stars, and returns the rockets that came. The first
+   * try of the first `misses` launches is wrong.
+   */
   async finishMake10Level(misses = 0) {
-    let launches = 0;
+    const rockets = [];
     for (;;) {
+      const launches = rockets.length;
       const round = await this.make10Round();
       assert.equal(round.launches, launches, 'Each drag should count once');
       if (launches < misses) {
@@ -401,24 +406,26 @@ export class Device {
         await this.make10Round();
       }
       await this.dragStack();
-      launches += 1;
+      rockets.push(round);
       const done = await eventually(async () => {
         const game = await this.page.evaluate(() => {
           const s = window.__wallE.game.scene.getScene('Make10');
           return { launches: s.launches, busy: s.busy, tick: s.children.list.some((o) => o.list?.[1]?.text === '\u2713') };
         });
-        assert.ok(game.tick || (game.launches === launches && !game.busy), 'The rocket should launch');
+        assert.ok(game.tick || (game.launches === launches + 1 && !game.busy), 'The rocket should launch');
         return game.tick;
       });
-      if (done) return launches;
+      if (done) return rockets;
     }
   }
 
-  /** The stops of the Make 10 level path that pulse, by the number written on them. */
-  pulsingStops() {
+  /** The stops of the Make 10 level path, by the number written on them: whether each pulses, and can be tapped. */
+  pathStops() {
     return this.page.evaluate(() => {
       const s = window.__wallE.game.scene.getScene('Make10');
-      return s.children.list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.list[1].text);
+      const path = s.children.getByName('path');
+      const stops = path?.list.filter((o) => o.name.startsWith('stop-')) ?? [];
+      return stops.map((o) => ({ level: o.list[1].text, pulses: s.tweens.getTweensOf(o).length > 0, open: Boolean(o.input?.enabled) }));
     });
   }
 

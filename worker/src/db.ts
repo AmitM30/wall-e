@@ -176,7 +176,7 @@ export async function readProgress(db: D1Database, familyId: string): Promise<Pr
     db.prepare('SELECT 1 FROM families WHERE id = ?1').bind(familyId),
     db
       .prepare(
-        `SELECT child_id AS childId, ts, response_ms AS responseMs
+        `SELECT child_id AS childId, ts, response_ms AS responseMs, game_id AS gameId, item_key AS itemKey
          FROM attempts WHERE family_id = ?1 AND ts >= ?2 ORDER BY ts`,
       )
       .bind(familyId, Date.now() - PROGRESS_MS),

@@ -121,6 +121,10 @@ export function speedLook(m: Mission, speed: number): SpeedLook {
   return stars === 0 ? 'fast' : stars === 1 ? 'safe' : 'gentle';
 }
 
+/** The star beside the speed: lit when touching down now would score the gentle star. */
+export const speedStar = (m: Mission, speed: number, usedFrac: number): boolean =>
+  starsForFlight(m, judge(m, speed, usedFrac), speed, usedFrac) >= 2;
+
 /**
  * The third star's fuel target, as the star on the tank. A first flight has one
  * goal, to land, so there is no star until the child has one on this mission.

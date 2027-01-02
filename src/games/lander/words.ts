@@ -64,7 +64,7 @@ export function flightWords(m: Mission) {
     name: m.name,
     controls: 'Hold the screen, or the space bar, to fire the engine',
     speed: 'Speed',
-    safe: shown.numbers ? `safe: under ${m.safeSpeed} m/s` : '',
+    safe: shown.numbers ? `safe: ${m.safeSpeed} m/s or slower` : '',
     height: shown.numbers ? 'Height' : '',
     fuel: 'Fuel',
     // Fuel is a fraction only on the missions that are about one.
@@ -83,7 +83,8 @@ export function readings(m: Mission, s: LanderState) {
     height: numbers ? `${s.h.toFixed(1)} m` : '',
     speed: numbers ? metresPerSecond(Math.abs(s.v)) : '',
     net: sums ? `Net force: ${newtonsOf(Math.abs(net))} ${net >= 0 ? 'up' : 'down'}` : '',
-    fuel: m.fuelLimit === undefined ? '' : nearestFraction(s.fuel / m.tank),
+    // Rounded down to an eighth, so that it changes just when the tank passes the star or the budget line.
+    fuel: m.fuelLimit === undefined ? '' : nearestFraction(Math.floor((s.fuel / m.tank) * 8 + 1e-9) / 8),
   };
 }
 

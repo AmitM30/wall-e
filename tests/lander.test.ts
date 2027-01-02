@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fracText, nearestFraction } from '../src/games/lander/fractions';
 import { MISSIONS } from '../src/games/lander/missions';
-import { GENTLE_SPEED, autopilot, initialState, judge, netForce, overBudget, speedLook, starsForFlight, step, tankStar, weight } from '../src/games/lander/physics';
+import { GENTLE_SPEED, autopilot, initialState, judge, netForce, overBudget, speedLook, speedStar, starsForFlight, step, tankStar, weight } from '../src/games/lander/physics';
 
 describe('lander physics', () => {
   const m1 = MISSIONS[0];
@@ -71,6 +71,16 @@ describe('the star targets shown in flight', () => {
         const third = starsForFlight(m, judge(m, 0.5, used), 0.5, used) === 3;
         expect(tankStar(m, 1, used)).toBe(third ? 'lit' : 'out');
       }
+    }
+  });
+
+  it('promises no star for a gentle speed once the budget is broken', () => {
+    for (const m of MISSIONS) {
+      expect(speedStar(m, GENTLE_SPEED, 0)).toBe(true);
+      expect(speedStar(m, GENTLE_SPEED + JUST, 0)).toBe(false);
+      if (m.fuelLimit === undefined) continue;
+      expect(speedStar(m, GENTLE_SPEED, m.fuelLimit)).toBe(true);
+      expect(speedStar(m, GENTLE_SPEED, m.fuelLimit + JUST)).toBe(false);
     }
   });
 

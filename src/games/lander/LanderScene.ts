@@ -19,6 +19,7 @@ import {
   judge,
   overBudget,
   speedLook,
+  speedStar,
   starsForFlight,
   step,
   tankStar,
@@ -60,6 +61,13 @@ const LOOK: Record<SpeedLook, { fill: number; text: string }> = {
 
 type Phase = 'select' | 'brief' | 'flying' | 'landing' | 'debrief';
 
+/** The mark for "safe", around its own middle. */
+function drawTick(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  g.lineStyle(4, C.good, 1).beginPath();
+  g.moveTo(-10, 0).lineTo(-3, 7).lineTo(9, -7);
+  return g.strokePath();
+}
+
 export class LanderScene extends Phaser.Scene {
   private phase: Phase = 'select';
   private mission!: Mission;
@@ -82,6 +90,8 @@ export class LanderScene extends Phaser.Scene {
   private speedFill!: Phaser.GameObjects.Graphics;
   /** The star for a gentle speed, beside the bar or beside the number. */
   private speedStar!: Phaser.GameObjects.Graphics;
+  /** The bar's tick, beside the "safe" line of the missions with numbers. */
+  private safeTick!: Phaser.GameObjects.Graphics;
   /** What the flight shows of the star targets now. */
   private targets: { speed: SpeedLook; tank: TankStar } = { speed: 'gentle', tank: 'none' };
   /** Everything to read in flight. A card hides it. */
@@ -307,10 +317,11 @@ export class LanderScene extends Phaser.Scene {
     this.tHint = label(W / 2, GROUND_Y + 60, words.controls, 22, HEX.ink);
 
     if (this.shown.numbers) {
-      put(panel(this, 24, 120, 220, 214, 0.8));
+      put(panel(this, 24, 120, 240, 214, 0.8));
       label(44, 148, words.height).setOrigin(0, 0.5);
       label(44, 234, words.speed).setOrigin(0, 0.5);
-      label(44, 310, words.safe).setOrigin(0, 0.5);
+      const safe = label(44, 310, words.safe).setOrigin(0, 0.5);
+      this.safeTick = put(drawTick(this.add.graphics())).setPosition(safe.x + safe.width + 18, safe.y);
     }
     this.tHeight = put(txt(this, 44, 186, '', 40).setOrigin(0, 0.5));
     this.tSpeed = put(txt(this, 44, 272, '', 40).setOrigin(0, 0.5));
@@ -351,11 +362,11 @@ export class LanderScene extends Phaser.Scene {
     const front = this.add.graphics();
     front.lineStyle(3, C.hull, 1).strokeRect(-w / 2, -h, w, h);
     front.lineBetween(-w / 2 - 8, -safe, w / 2 + 8, -safe);
-    front.lineStyle(4, C.good, 1).beginPath();
-    front.moveTo(-w / 2 - 28, -safe / 2).lineTo(-w / 2 - 21, -safe / 2 + 7).lineTo(-w / 2 - 9, -safe / 2 - 7);
-    front.strokePath();
+    const tick = drawTick(this.add.graphics()).setPosition(-w / 2 - 18, -safe / 2);
+    // A dark line under the gold one, so that it shows on the green fill too.
+    front.lineStyle(2, C.skyDeep, 1).lineBetween(-w / 2, -gentle + 2, w / 2, -gentle + 2);
     front.lineStyle(2, C.fuelLight, 1).lineBetween(-w / 2, -gentle, w / 2 + 8, -gentle);
-    const parts: Phaser.GameObjects.GameObject[] = [back, this.speedFill, front, txt(this, 0, -h - 16, name, 18, HEX.ink, false)];
+    const parts: Phaser.GameObjects.GameObject[] = [back, this.speedFill, front, tick, txt(this, 0, -h - 16, name, 18, HEX.ink, false)];
     if (!this.shown.numbers) {
       this.speedStar = this.add.graphics().setPosition(w / 2 + 19, -gentle / 2);
       parts.push(this.speedStar);
@@ -403,12 +414,12 @@ export class LanderScene extends Phaser.Scene {
     const used = fuelUsedFrac(m, s);
     this.targets = { speed: speedLook(m, speed), tank: tankStar(m, this.starsOn(m.id), used) };
     const look = LOOK[this.targets.speed];
-    const gentle = this.targets.speed === 'gentle';
     this.tHeight.setText(now.height);
     this.tSpeed.setText(now.speed).setColor(look.text);
     this.speedStar.clear();
-    const [sx, sy, sr] = this.shown.numbers ? [216, this.tSpeed.y, 14] : [0, 0, 10];
-    drawStar(this.speedStar, sx, sy, sr, gentle, C.hullDark);
+    const [sx, sy, sr] = this.shown.numbers ? [228, this.tSpeed.y, 14] : [0, 0, 10];
+    drawStar(this.speedStar, sx, sy, sr, speedStar(m, speed, used), C.hullDark);
+    if (this.shown.numbers) this.safeTick.setVisible(this.targets.speed !== 'fast');
     this.tNet.setText(now.net);
     const { w, h, full } = SPEED_BAR;
     const filled = h * Math.min(1, speed / (m.safeSpeed * full));

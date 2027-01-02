@@ -14,6 +14,19 @@ Feature: Make 10 goes straight on to the next level
     And "Comet" drags the right stack once on the tablet
     Then the tablet has counted one launch, and one more attempt
 
+  Scenario: A level with two sizes of rocket, for a child who played before it was there
+    Given the tablet holds progress saved by the previous version
+    When the game opens on the tablet
+    And "Nova" opens Make 10 on the tablet
+    Then levels 1, 2 and 4 are open on the tablet's level path, and no others
+    And level 2 pulses on the tablet's level path
+    When "Nova" starts level 2 from the path on the tablet
+    And "Nova" finishes the level on the tablet with every launch right first time
+    Then three of the rockets made 6 and three made 7, never three of one size in a row
+    And each tank had as many places as its rocket made
+    When "Nova" taps the tick on the tablet
+    Then level 3 pulses on the tablet's level path
+
   Scenario: With one star, the same level pulses again
     Given "Comet", age 5, plays on the tablet
     When "Comet" starts Make 10 on the tablet

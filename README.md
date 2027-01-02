@@ -4,7 +4,7 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
-| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank | Counting, number bonds to 5 and 10 |
+| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank | Counting, number bonds to 5, to 6 to 9 and to 10 |
 | Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
 
 ## How progress works
@@ -14,7 +14,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
 | Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
-| Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 5 for "Making 10". Worked out from the stars, never stored or sent |
+| Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
@@ -23,8 +23,14 @@ aloud, and then the right stack glows until the child drops a stack in the rocke
 in hand. A launch after a
 miss never counts as right first time.
 
+The Make 10 path goes from making 5 over 6 and 7, then 8 and 9, to ten nearly full, half way,
+nearly empty and mixed. A rocket is as big as its tank, and its tank has as many places as the
+number to make. A level with two numbers plays both, three launches each. With 6 and 7 there are 2
+to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
+same. A level a child has opened stays open, also when new levels are put in before it.
+
 While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
-gold, with a star, when it is gentle. Once a mission has been landed, a star on the fuel tank marks
+gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
 the fuel to keep for the third star, and goes out when the fuel falls below it.
 
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
@@ -69,6 +75,7 @@ src/
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks and Moon Base thresholds
     glow.ts               the light on the right answer after a second miss
+    levelPath.ts          a game's level path, drawn; pathLayout.ts says where each stop goes
     badges.ts             the badges, their pictures, and which stars earn them
     treats.ts             family treats tied to Moon Base buildings
     store.ts              IndexedDB (Dexie), local-first, with export
@@ -96,7 +103,11 @@ public/voice/             recorded voice lines, one file each (made with the fir
 voice-lines.md            every line to record: its key, its words and its file name
 ```
 
-A new level is a line in `core/catalog.ts` plus its definition in the game's folder.
+A new level is a line in `core/catalog.ts`, where it belongs on the path, plus its definition in
+the game's folder under the same key. It gets a new key: stars are kept by key, so a key that
+exists never changes its level. The number a child sees is the level's place on the path.
+When the new level goes in between two others, give the one after it `wasAfter` with the key it
+used to follow, or a level a child has opened would close.
 A new game is a folder under `src/games/`, a scene registered in `main.ts`, an
 entry in `core/catalog.ts`, and skill nodes in `core/skills.ts`.
 
@@ -114,6 +125,9 @@ workflow fills it in (`RELEASE` in `vite.config.ts`); a build made anywhere else
 Off until a parent makes a family code on the parent page; without one, nothing
 leaves the device. Typing the code on another device links it, and the same code
 opens the progress page: https://amitm30.github.io/wall-e/progress.html
+
+The progress page and the parent page show each child's week by game: days, minutes and what
+was tried. It is worked out from the saved attempts; the parent page counts this device only.
 
 - The device's own copy is the one the games use. Sync runs when the hub opens and
   after each level, never blocks play, and sends what it missed next time.
@@ -173,7 +187,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: two games with five levels each, players, stars, ranks, badges, shared Moon Base,
+Done: two games (Make 10 with seven levels, Lunar Lander with five), players, stars, ranks, badges, shared Moon Base,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

@@ -21,6 +21,7 @@ import {
 } from '../core/sync';
 import { formatCode } from '../core/syncContract';
 import { VERSION_HTML } from '../core/version';
+import { weekHtml } from '../core/weekHtml';
 import { confirmBox } from './confirmBox';
 import { joinHtml, wireJoin, type Player } from './joinSection';
 import { openProfileForm } from './profileForm';
@@ -109,7 +110,8 @@ async function render(close: () => void, news = ''): Promise<void> {
         <tbody>${rows}</tbody>
       </table>`
           : '<p>No games played yet.</p>'
-      }`);
+      }
+      ${rows || mine.length > 0 ? weekHtml(mine, Date.now(), true) : ''}`);
   }
 
   const treats = await getTreats();

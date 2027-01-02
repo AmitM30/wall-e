@@ -153,6 +153,12 @@ describe('the end card', () => {
     expect(card(4, 1, 0.3)[1]).toBe('You landed at 1.0 m/s.');
   });
 
+  it('rounds the fuel left down, so that it changes with the star and the budget line', () => {
+    const m = MISSIONS[2];
+    const left = (part: number) => readings(m, { ...initialState(m), fuel: m.tank * part }).fuel;
+    expect([left(1 - m.par), left(1 - m.par - 1e-6), left(0.5), left(0.5 - 1e-6)]).toEqual(['5/8', '1/2', '1/2', '3/8']);
+  });
+
   it('rounds the speed in flight up too, so that it agrees with its colour', () => {
     const m = MISSIONS[3];
     const at = (v: number) => readings(m, { ...initialState(m), v }).speed;
