@@ -79,7 +79,66 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-8-2-10 | 8 and 2 make 10. | `make-8-2-10.m4a` |
 | make-9-1-10 | 9 and 1 make 10. | `make-9-1-10.m4a` |
 
-## 5. When a level ends (18)
+## 5. Take away, when a rocket arrives (10)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| too-heavy | Too heavy! | `too-heavy.m4a` |
+| keep-1 | Keep 1. | `keep-1.m4a` |
+| keep-2 | Keep 2. | `keep-2.m4a` |
+| keep-3 | Keep 3. | `keep-3.m4a` |
+| keep-4 | Keep 4. | `keep-4.m4a` |
+| keep-5 | Keep 5. | `keep-5.m4a` |
+| keep-6 | Keep 6. | `keep-6.m4a` |
+| keep-7 | Keep 7. | `keep-7.m4a` |
+| keep-8 | Keep 8. | `keep-8.m4a` |
+| keep-9 | Keep 9. | `keep-9.m4a` |
+
+## 6. Take away, when the crate is right (39)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| take-5-1 | 5 take away 1 leaves 4. | `take-5-1.m4a` |
+| take-5-2 | 5 take away 2 leaves 3. | `take-5-2.m4a` |
+| take-5-3 | 5 take away 3 leaves 2. | `take-5-3.m4a` |
+| take-5-4 | 5 take away 4 leaves 1. | `take-5-4.m4a` |
+| take-6-1 | 6 take away 1 leaves 5. | `take-6-1.m4a` |
+| take-6-2 | 6 take away 2 leaves 4. | `take-6-2.m4a` |
+| take-6-3 | 6 take away 3 leaves 3. | `take-6-3.m4a` |
+| take-6-4 | 6 take away 4 leaves 2. | `take-6-4.m4a` |
+| take-6-5 | 6 take away 5 leaves 1. | `take-6-5.m4a` |
+| take-7-1 | 7 take away 1 leaves 6. | `take-7-1.m4a` |
+| take-7-2 | 7 take away 2 leaves 5. | `take-7-2.m4a` |
+| take-7-3 | 7 take away 3 leaves 4. | `take-7-3.m4a` |
+| take-7-4 | 7 take away 4 leaves 3. | `take-7-4.m4a` |
+| take-7-5 | 7 take away 5 leaves 2. | `take-7-5.m4a` |
+| take-7-6 | 7 take away 6 leaves 1. | `take-7-6.m4a` |
+| take-8-1 | 8 take away 1 leaves 7. | `take-8-1.m4a` |
+| take-8-2 | 8 take away 2 leaves 6. | `take-8-2.m4a` |
+| take-8-3 | 8 take away 3 leaves 5. | `take-8-3.m4a` |
+| take-8-4 | 8 take away 4 leaves 4. | `take-8-4.m4a` |
+| take-8-5 | 8 take away 5 leaves 3. | `take-8-5.m4a` |
+| take-8-6 | 8 take away 6 leaves 2. | `take-8-6.m4a` |
+| take-8-7 | 8 take away 7 leaves 1. | `take-8-7.m4a` |
+| take-9-1 | 9 take away 1 leaves 8. | `take-9-1.m4a` |
+| take-9-2 | 9 take away 2 leaves 7. | `take-9-2.m4a` |
+| take-9-3 | 9 take away 3 leaves 6. | `take-9-3.m4a` |
+| take-9-4 | 9 take away 4 leaves 5. | `take-9-4.m4a` |
+| take-9-5 | 9 take away 5 leaves 4. | `take-9-5.m4a` |
+| take-9-6 | 9 take away 6 leaves 3. | `take-9-6.m4a` |
+| take-9-7 | 9 take away 7 leaves 2. | `take-9-7.m4a` |
+| take-9-8 | 9 take away 8 leaves 1. | `take-9-8.m4a` |
+| take-10-1 | 10 take away 1 leaves 9. | `take-10-1.m4a` |
+| take-10-2 | 10 take away 2 leaves 8. | `take-10-2.m4a` |
+| take-10-3 | 10 take away 3 leaves 7. | `take-10-3.m4a` |
+| take-10-4 | 10 take away 4 leaves 6. | `take-10-4.m4a` |
+| take-10-5 | 10 take away 5 leaves 5. | `take-10-5.m4a` |
+| take-10-6 | 10 take away 6 leaves 4. | `take-10-6.m4a` |
+| take-10-7 | 10 take away 7 leaves 3. | `take-10-7.m4a` |
+| take-10-8 | 10 take away 8 leaves 2. | `take-10-8.m4a` |
+| take-10-9 | 10 take away 9 leaves 1. | `take-10-9.m4a` |
+
+## 7. When a level ends (18)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -102,38 +161,54 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-cargo-bay | And the Moon Base has a new Cargo bay! | `building-cargo-bay.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
-## 6. When the stack is wrong (26)
+## 8. When the stack is wrong (34)
 
 | Key | Say this | File name |
 | --- | --- | --- |
 | too-many | Too many! | `too-many.m4a` |
 | not-full | Not full yet. | `not-full.m4a` |
 | count-spaces | Count the empty spaces. | `count-spaces.m4a` |
+| make-1-2-3 | 1 and 2 make 3. | `make-1-2-3.m4a` |
 | make-1-3-4 | 1 and 3 make 4. | `make-1-3-4.m4a` |
 | make-1-5-6 | 1 and 5 make 6. | `make-1-5-6.m4a` |
+| make-2-1-3 | 2 and 1 make 3. | `make-2-1-3.m4a` |
 | make-2-2-4 | 2 and 2 make 4. | `make-2-2-4.m4a` |
-| make-3-1-4 | 3 and 1 make 4. | `make-3-1-4.m4a` |
 | make-2-5-7 | 2 and 5 make 7. | `make-2-5-7.m4a` |
+| make-3-1-4 | 3 and 1 make 4. | `make-3-1-4.m4a` |
 | make-5-1-6 | 5 and 1 make 6. | `make-5-1-6.m4a` |
 | make-2-7-9 | 2 and 7 make 9. | `make-2-7-9.m4a` |
-| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
-| make-1-6-7 | 1 and 6 make 7. | `make-1-6-7.m4a` |
-| make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
-| make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
-| make-2-9-11 | 2 and 9 make 11. | `make-2-9-11.m4a` |
 | make-3-8-11 | 3 and 8 make 11. | `make-3-8-11.m4a` |
 | make-4-7-11 | 4 and 7 make 11. | `make-4-7-11.m4a` |
 | make-5-6-11 | 5 and 6 make 11. | `make-5-6-11.m4a` |
+| make-6-1-7 | 6 and 1 make 7. | `make-6-1-7.m4a` |
+| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
 | make-6-5-11 | 6 and 5 make 11. | `make-6-5-11.m4a` |
+| make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
+| make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
+| make-2-9-11 | 2 and 9 make 11. | `make-2-9-11.m4a` |
+| make-3-9-12 | 3 and 9 make 12. | `make-3-9-12.m4a` |
+| make-4-8-12 | 4 and 8 make 12. | `make-4-8-12.m4a` |
+| make-5-7-12 | 5 and 7 make 12. | `make-5-7-12.m4a` |
+| make-6-6-12 | 6 and 6 make 12. | `make-6-6-12.m4a` |
+| make-7-1-8 | 7 and 1 make 8. | `make-7-1-8.m4a` |
 | make-7-2-9 | 7 and 2 make 9. | `make-7-2-9.m4a` |
 | make-7-4-11 | 7 and 4 make 11. | `make-7-4-11.m4a` |
+| make-7-5-12 | 7 and 5 make 12. | `make-7-5-12.m4a` |
 | make-8-1-9 | 8 and 1 make 9. | `make-8-1-9.m4a` |
 | make-8-3-11 | 8 and 3 make 11. | `make-8-3-11.m4a` |
+| make-8-4-12 | 8 and 4 make 12. | `make-8-4-12.m4a` |
 | make-9-2-11 | 9 and 2 make 11. | `make-9-2-11.m4a` |
 | make-9-3-12 | 9 and 3 make 12. | `make-9-3-12.m4a` |
-| make-9-4-13 | 9 and 4 make 13. | `make-9-4-13.m4a` |
 
-## 7. Lunar Lander's badges, and how to earn each badge (13)
+## 9. Take away, when the crate is wrong (3)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| not-enough-left | Not enough left. | `not-enough-left.m4a` |
+| too-many-left | Too many left. | `too-many-left.m4a` |
+| count-to-go | Count what has to go. | `count-to-go.m4a` |
+
+## 10. Lunar Lander's badges, and how to earn each badge (13)
 
 | Key | Say this | File name |
 | --- | --- | --- |

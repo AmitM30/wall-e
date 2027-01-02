@@ -1,4 +1,6 @@
 import { bondItems, type BondItem } from './items';
+import type { RoundItem } from './items';
+import { takeItems } from './takeItems';
 
 /** Rockets in a level. */
 export const SESSION_LAUNCHES = 6;
@@ -27,6 +29,21 @@ export const MAKE10_LEVELS: Record<string, Make10Level> = {
   'make10:5': { targets: [10] },
 };
 
+/**
+ * Take-away levels, by catalogue key: the rocket arrives with a full tank, and some blocks
+ * have to go. Each size of tank comes once in a level, so no two rockets are the same.
+ */
+export const TAKE_LEVELS: Record<string, Make10Level> = {
+  'make10:8': { targets: [5, 6, 7, 8, 9, 10] },
+};
+
+/** The tanks of a level and all it can ask of them, of whichever kind it is. */
+export function levelPlan(key: string): { take: boolean; targets: number[]; items: RoundItem[] } {
+  const level = MAKE10_LEVELS[key] ?? TAKE_LEVELS[key];
+  const take = key in TAKE_LEVELS;
+  return { take, targets: level.targets, items: take ? level.targets.flatMap(takeItems) : levelItems(level) };
+}
+
 export function levelItems({ targets, needs }: Make10Level): BondItem[] {
   return targets.flatMap(bondItems).filter((i) => !needs || needs.includes(i.need));
 }
@@ -48,6 +65,12 @@ export function launchTargets({ targets }: Make10Level, rng: () => number = Math
     left.splice(left.indexOf(next), 1);
   }
   return order;
+}
+
+/** The same launches, with one of the smallest tank moved to the front. */
+export function smallestFirst(order: number[]): number[] {
+  const at = order.indexOf(Math.min(...order));
+  return [order[at], ...order.filter((_, i) => i !== at)];
 }
 
 /**

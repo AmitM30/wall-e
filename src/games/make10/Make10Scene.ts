@@ -15,10 +15,13 @@ import { syncNow } from '../../core/sync';
 import { C, H, HEX, W, badgePatch, button, drawStar, homeButton, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
-import { makeOptions, type BondItem } from './items';
-import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets, levelItems, starsForLaunches } from './levels';
-import { countLines, countSpeechMs, endLines, roundLines, sumLines, type LevelEnd } from './lines';
-import { tankPlaces } from './tank';
+import { fillPlay } from './fillPlay';
+import { makeOptions, type BondItem, type RoundItem } from './items';
+import { SESSION_LAUNCHES, launchTargets, levelPlan, smallestFirst, starsForLaunches } from './levels';
+import { countSpeechMs, endLines, type LevelEnd } from './lines';
+import type { Drop, Play, Stack } from './play';
+import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
+import { takePlay } from './takePlay';
 
 /**
  * Make-10 Block Builder (ages 5-6).
@@ -27,35 +30,20 @@ import { tankPlaces } from './tank';
  * The maths is the control: a stack that is too small leaves a gap, one that
  * is too big spills, and only the right one launches. There is no fail state
  * and no reading; a voice says each number sentence.
+ *
+ * A take-away round is the same drag the other way: a crate takes blocks out
+ * of a full tank. play.ts says what a kind of round does its own way.
  */
 
 const GAME = 'make10';
 const ENTRY = gameById(GAME);
 
-const S = BLOCK;
-const GAP = 6;
-const ROCKET_X = 300;
-const GROUND_Y = 690;
-const BODY_BOTTOM = GROUND_Y - 34;
-const TANK_BOTTOM = BODY_BOTTOM - 18;
 const STACK_X = [610, 770, 930];
 const STACK_BASE_Y = 620;
 const DROP_X = 480;
 
-/** The length of `n` blocks in a row, or of a stack of them. */
-const blocksLong = (n: number): number => n * S + (n - 1) * GAP;
-
-interface Stack {
-  n: number;
-  c: Phaser.GameObjects.Container;
-  label: Phaser.GameObjects.Text;
-  homeX: number;
-  homeY: number;
-  height: number;
-}
-
 interface Round {
-  item: BondItem;
+  item: RoundItem;
   options: number[];
   tries: number;
   startedAt: number;
@@ -65,6 +53,8 @@ export class Make10Scene extends Phaser.Scene {
   private childId = '';
   private visit = 0;
   private levelKey = '';
+  /** What this level asks, and of which kind it is. */
+  private plan!: ReturnType<typeof levelPlan>;
   /** The tank size of each launch of this level. */
   private targets: number[] = [];
   private firstTryRight = 0;
@@ -72,13 +62,12 @@ export class Make10Scene extends Phaser.Scene {
   private busy = true;
   private round!: Round;
   private rocket!: Phaser.GameObjects.Container;
-  private slots: { x: number; y: number }[] = [];
-  private bodyW = 0;
+  private tank!: Rocket;
+  private play!: Play;
   private stacks: Stack[] = [];
   private dragging: Stack | null = null;
   private pips: Phaser.GameObjects.Graphics[] = [];
   private eq!: Phaser.GameObjects.Text;
-  private glow!: Phaser.GameObjects.Graphics;
   /** Puts out the light on the right stack, while it shines. */
   private dimRightStack: (() => void) | null = null;
   /** Whether the right stack is to glow whenever no stack is in hand. */
@@ -124,7 +113,8 @@ export class Make10Scene extends Phaser.Scene {
 
   private startLevel(index: number): void {
     this.levelKey = ENTRY.levels[index].key;
-    this.targets = launchTargets(MAKE10_LEVELS[this.levelKey]);
+    this.plan = levelPlan(this.levelKey);
+    this.targets = launchTargets(this.plan);
     const ground = this.add.graphics();
     ground.fillStyle(C.hullDark, 1).fillRect(ROCKET_X - 130, GROUND_Y - 8, 260, 12);
     ground.fillStyle(C.groundDark, 1).fillRoundedRect(540, STACK_BASE_Y + 6, 460, 18, 8);
@@ -136,13 +126,18 @@ export class Make10Scene extends Phaser.Scene {
       this.drawPip(i, false);
     }
 
-    this.eq = txt(this, ROCKET_X, 150, '', 72).setAlpha(0).setDepth(30);
+    // Higher in a take-away level: a tall crate stands under it.
+    this.eq = txt(this, ROCKET_X, this.plan.take ? 110 : 150, '', 72).setAlpha(0).setDepth(30);
 
     this.input.on('dragstart', this.onDragStart, this);
     this.input.on('drag', this.onDrag, this);
     this.input.on('dragend', this.onDragEnd, this);
 
-    void this.loadStates().then(() => this.nextRound());
+    void this.loadStates().then(() => {
+      // A child's first rocket to take from is the smallest there is.
+      if (this.plan.take && this.isNewTo(this.plan.items[0].skillId)) this.targets = smallestFirst(this.targets);
+      this.nextRound();
+    });
   }
 
   private async loadStates(): Promise<void> {
@@ -152,11 +147,16 @@ export class Make10Scene extends Phaser.Scene {
     this.firstEver = states.every((s) => s.attempts === 0);
   }
 
+  /** No rocket of this skill has been tried yet. */
+  private isNewTo(skillId: string): boolean {
+    return this.states[skillId].attempts === 0;
+  }
+
   // ---------------------------------------------------------------- rounds
 
   /** Pick from this level's pool for the next size of tank, aiming for about an 80% chance of success. */
   private pickRound(): Round {
-    const pool = levelItems(MAKE10_LEVELS[this.levelKey]).filter((i) => i.target === this.targets[this.launches]);
+    const pool = this.plan.items.filter((i) => i.target === this.targets[this.launches]);
     // Not one of the last two of this size.
     const recent = this.playedKeys.filter((key) => pool.some((i) => i.key === key)).slice(-2);
     const item = pickItem(this.states[pool[0].skillId].theta, pool, recent);
@@ -173,74 +173,53 @@ export class Make10Scene extends Phaser.Scene {
     this.round = this.pickRound();
     const { item, options } = this.round;
 
-    this.buildRocket(item.target, item.have);
+    // A filling round starts with some blocks in, a take-away round full.
+    this.tank = buildRocket(this, item.target, this.plan.take ? item.target : (item as BondItem).have);
+    this.rocket = this.tank.body;
+    this.roundObjects.push(this.rocket);
+    const stage = { scene: this, rocket: this.tank, keep: (o: Phaser.GameObjects.GameObject) => this.roundObjects.push(o) };
+    this.play = this.plan.take ? takePlay(stage, item) : fillPlay(stage, item as BondItem);
+
+    // Taking away is a new thing to do, so it is shown even to a child who has filled many rockets.
+    const showHow = this.launches === 0 && (this.plan.take ? this.isNewTo(item.skillId) : this.firstEver);
     this.rocket.x = -260;
     this.tweens.add({
       targets: this.rocket,
       x: ROCKET_X,
       duration: 750,
       ease: 'Back.easeOut',
-      onComplete: () => {
-        this.busy = false;
-        this.round.startedAt = this.time.now;
-        say(...roundLines(item, this.launches === 0));
-        if (this.firstEver && this.launches === 0) this.fingerHint();
-      },
+      onComplete: () =>
+        this.play.arrive(this.launches === 0, () => {
+          this.busy = false;
+          this.round.startedAt = this.time.now;
+          // A rocket that strains first is no time for crates: they come when they can be used.
+          if (this.plan.take) this.popIn(0, 80);
+          if (showHow) this.fingerHint();
+        }),
     });
 
-    options.forEach((n, i) => this.buildStack(n, STACK_X[i], i));
+    options.forEach((n, i) => this.buildStack(n, STACK_X[i]));
+    if (!this.plan.take) this.popIn(350, 120);
   }
 
-  /** The rocket is as big as its tank, and always stands on the pad. */
-  private buildRocket(target: number, have: number): void {
-    const places = tankPlaces(target);
-    const cols = Math.max(...places.map((p) => p.col)) + 1;
-    const rows = Math.max(...places.map((p) => p.row)) + 1;
-    this.slots = places.map(({ col, row }) => ({
-      x: (col - (cols - 1) / 2) * (S + GAP),
-      y: TANK_BOTTOM - S / 2 - row * (S + GAP),
-    }));
-    const bodyW = blocksLong(cols) + 40;
-    const bodyTop = TANK_BOTTOM - blocksLong(rows) - 18;
-    this.bodyW = bodyW;
-    const g = this.add.graphics();
-    // Fins, engine, hull, nose.
-    g.fillStyle(C.accentDark, 1);
-    g.fillTriangle(-bodyW / 2, BODY_BOTTOM, -bodyW / 2 - 44, BODY_BOTTOM + 26, -bodyW / 2, BODY_BOTTOM - 110);
-    g.fillTriangle(bodyW / 2, BODY_BOTTOM, bodyW / 2 + 44, BODY_BOTTOM + 26, bodyW / 2, BODY_BOTTOM - 110);
-    g.fillStyle(C.hullDark, 1).fillRect(-24, BODY_BOTTOM, 48, 22);
-    g.fillStyle(C.hull, 1).fillRoundedRect(-bodyW / 2, bodyTop, bodyW, BODY_BOTTOM - bodyTop, 14);
-    g.fillStyle(C.accent, 1).fillTriangle(-bodyW / 2, bodyTop + 12, 0, bodyTop - 90, bodyW / 2, bodyTop + 12);
-
-    // The tank window goes round the places there are: beside a single one on top is plain hull.
-    const around = (color: number, pad: number) => {
-      const shape = this.add.graphics().fillStyle(color, 1);
-      for (const { x, y } of this.slots) shape.fillRect(x - S / 2 - pad, y - S / 2 - pad, S + 2 * pad, S + 2 * pad);
-      return shape;
-    };
-    this.glow = around(C.freshLight, 12).setVisible(false);
-
-    this.rocket = this.add.container(ROCKET_X, 0, [g, this.glow, around(C.slot, 6)]);
-    this.rocket.setDepth(10);
-    this.roundObjects.push(this.rocket);
-    this.slots.forEach(({ x, y }, i) => this.rocket.add(this.add.image(x, y, i < have ? 'block-fuel' : 'slot')));
+  /** The stacks and their numbers appear, one after another. */
+  private popIn(delay: number, apart: number): void {
+    this.stacks.forEach(({ c, label }, i) => {
+      this.tweens.add({ targets: [c, label], scale: 1, duration: 300, delay: delay + i * apart, ease: 'Back.easeOut' });
+    });
   }
 
-  private buildStack(n: number, x: number, index: number): void {
-    const height = blocksLong(n);
-    const blocks: Phaser.GameObjects.Image[] = [];
-    for (let k = 0; k < n; k++) {
-      blocks.push(this.add.image(0, height / 2 - S / 2 - k * (S + GAP), 'block-fresh'));
-    }
+  private buildStack(n: number, x: number): void {
+    const { parts, width, height } = this.play.stackArt(n);
     const homeY = STACK_BASE_Y - height / 2;
-    const c = this.add.container(x, homeY, blocks);
-    c.setSize(S + 44, height + 28);
+    const c = this.add.container(x, homeY, parts);
+    c.setSize(BLOCK + 44, height + 28);
     c.setInteractive({ draggable: true, useHandCursor: true });
     c.setDepth(20);
     c.setScale(0);
-    this.tweens.add({ targets: c, scale: 1, duration: 300, delay: 350 + index * 120, ease: 'Back.easeOut' });
     const label = txt(this, x, STACK_BASE_Y + 50, String(n), 44, HEX.ink).setDepth(5);
-    const stack: Stack = { n, c, label, homeX: x, homeY, height };
+    if (this.plan.take) label.setScale(0);
+    const stack: Stack = { n, c, label, homeX: x, homeY, width, height };
     c.setData('stack', stack);
     this.stacks.push(stack);
     this.roundObjects.push(c, label);
@@ -250,7 +229,8 @@ export class Make10Scene extends Phaser.Scene {
 
   private onDragStart(_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject): void {
     const stack = obj.getData('stack') as Stack | undefined;
-    if (!stack || this.busy) return;
+    // One at a time: a second finger would leave the first stack hanging in the air.
+    if (!stack || this.busy || this.dragging) return;
     this.dragging = stack;
     // No light while a stack is in hand. Out before the drag sets its own size.
     this.putOutLight();
@@ -263,14 +243,14 @@ export class Make10Scene extends Phaser.Scene {
   private onDrag(_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject, x: number, y: number): void {
     if (!this.dragging || obj !== this.dragging.c) return;
     this.dragging.c.setPosition(x, y);
-    this.glow.setVisible(x < DROP_X);
+    this.tank.glow.setVisible(x < DROP_X);
   }
 
   private onDragEnd(_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject): void {
     const stack = this.dragging;
     if (!stack || obj !== stack.c) return;
     this.dragging = null;
-    this.glow.setVisible(false);
+    this.tank.glow.setVisible(false);
     stack.c.setDepth(20).setScale(1);
     if (stack.c.x < DROP_X) {
       this.evaluate(stack);
@@ -309,61 +289,23 @@ export class Make10Scene extends Phaser.Scene {
     }).then((r) => (this.states[r.state.skillId] = r.state));
     if (firstTry && correct) this.firstTryRight += 1;
 
-    // Break the stack into loose blocks that fly to the tank one by one.
-    const localY = (k: number) => stack.height / 2 - S / 2 - k * (S + GAP);
-    const flyers = Array.from({ length: n }, (_, k) =>
-      this.add.image(stack.c.x, stack.c.y + localY(k), 'block-fresh').setDepth(25),
-    );
-    stack.c.setVisible(false);
-    const fits = Math.min(n, item.need);
-    flyers.forEach((f, k) => {
-      const dest =
-        k < fits
-          ? { x: ROCKET_X + this.slots[item.have + k].x, y: this.slots[item.have + k].y }
-          : { x: ROCKET_X + this.bodyW / 2 + 52, y: TANK_BOTTOM - S / 2 - (k - fits) * (S + GAP) };
-      this.tweens.add({
-        targets: f,
-        x: dest.x,
-        y: dest.y,
-        duration: 260,
-        delay: k * 110,
-        ease: 'Cubic.easeOut',
-        onComplete: () => (k < fits ? sfx.snap(item.have + k) : sfx.boing()),
-      });
-    });
-
-    const total = item.have + n;
-    this.time.delayedCall(260 + n * 110 + 160, () => {
-      this.eq.setText(`${item.have} + ${n} = ${total}`);
-      if (correct) this.celebrate(flyers);
-      else this.reject(stack, flyers, localY);
+    const drop = this.play.drop(stack);
+    this.time.delayedCall(drop.ms, () => {
+      this.eq.setText(drop.sentence);
+      if (correct) this.celebrate(stack, drop);
+      else this.reject(stack, drop);
     });
   }
 
-  private reject(stack: Stack, flyers: Phaser.GameObjects.Image[], localY: (k: number) => number): void {
-    const { item } = this.round;
-    const n = stack.n;
-    const tooMany = n > item.need;
-    this.eq.setColor(tooMany ? HEX.bad : HEX.fuel).setAlpha(1).setScale(1);
-    say(...sumLines(item, n));
-    if (!tooMany) sfx.boing();
+  private reject(stack: Stack, drop: Drop): void {
+    this.eq.setColor(drop.missColor).setAlpha(1).setScale(1);
+    say(...drop.lines);
+    drop.react();
     this.tweens.add({ targets: this.rocket, x: ROCKET_X + 8, duration: 60, yoyo: true, repeat: 3 });
 
-    // The blocks bounce back slowly: guessing costs time, thinking does not.
+    // The blocks go back slowly: guessing costs time, thinking does not.
     this.time.delayedCall(1500, () => {
-      stack.c.setPosition(stack.homeX, stack.homeY);
-      flyers.forEach((f, k) => {
-        this.tweens.add({
-          targets: f,
-          x: stack.homeX,
-          y: stack.homeY + localY(k),
-          duration: 420,
-          delay: (n - 1 - k) * 60,
-          ease: 'Bounce.easeOut',
-        });
-      });
-      this.time.delayedCall(420 + n * 60 + 80, () => {
-        flyers.forEach((f) => f.destroy());
+      this.time.delayedCall(drop.undo(), () => {
         stack.c.setVisible(true);
         this.tweens.add({ targets: this.eq, alpha: 0, duration: 300 });
         if (this.round.tries === 2) this.countHint();
@@ -372,12 +314,15 @@ export class Make10Scene extends Phaser.Scene {
     });
   }
 
-  /** Worked example after two misses: count the empty slots out loud. */
+  /** Worked example after two misses: count out loud the places that matter. */
   private countHint(): void {
     const { item } = this.round;
-    for (let i = 0; i < item.need; i++) {
-      const slot = this.slots[item.have + i];
-      const t = txt(this, slot.x, slot.y, String(i + 1), 34, HEX.fuel).setAlpha(0);
+    const { places, color, lines } = this.play.count;
+    places.forEach((place, i) => {
+      const slot = this.tank.slots[place];
+      const t = txt(this, slot.x, slot.y, String(i + 1), 34, color).setAlpha(0);
+      // Dark round it, so that it can be read on a block as well as on an empty place.
+      t.setStroke(HEX.dark, 6);
       this.rocket.add(t);
       this.tweens.add({
         targets: t,
@@ -386,8 +331,8 @@ export class Make10Scene extends Phaser.Scene {
         delay: i * 420,
         onStart: () => sfx.snap(i),
       });
-    }
-    const spoken = say(...countLines(item.need));
+    });
+    const spoken = say(...lines);
     const mayPick = new Promise<void>((done) =>
       this.time.delayedCall(item.need * 420 + 200, () => {
         this.busy = false;
@@ -418,7 +363,7 @@ export class Make10Scene extends Phaser.Scene {
 
   private lightRightStack(): void {
     const right = this.stacks.find((s) => s.n === this.round.item.need)!;
-    this.dimRightStack = glow(this, right.c, S, right.height);
+    this.dimRightStack = glow(this, right.c, right.width, right.height);
   }
 
   private putOutLight(): void {
@@ -443,7 +388,7 @@ export class Make10Scene extends Phaser.Scene {
       this.tweens.add({
         targets: dot,
         x: ROCKET_X,
-        y: (this.slots[0].y + this.slots[this.slots.length - 1].y) / 2,
+        y: (this.tank.slots[0].y + this.tank.slots[this.tank.slots.length - 1].y) / 2,
         duration: 1100,
         ease: 'Sine.easeInOut',
         repeat: 2,
@@ -455,22 +400,17 @@ export class Make10Scene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- launch
 
-  private celebrate(flyers: Phaser.GameObjects.Image[]): void {
-    const { item } = this.round;
-    // The new blocks now belong to the rocket, so they lift off with it.
-    flyers.forEach((f, k) => {
-      const slot = this.slots[item.have + k];
-      f.setPosition(slot.x, slot.y);
-      this.rocket.add(f);
-    });
+  private celebrate(used: Stack, drop: Drop): void {
+    drop.done();
     this.stacks.forEach((s) => {
-      this.tweens.add({ targets: [s.c, s.label], alpha: 0, duration: 300 });
+      // The one that was used is the round's to move or hide.
+      this.tweens.add({ targets: s === used ? [s.label] : [s.c, s.label], alpha: 0, duration: 300 });
       s.c.disableInteractive();
     });
     this.eq.setColor(HEX.good).setAlpha(1).setScale(0.6);
     this.tweens.add({ targets: this.eq, scale: 1, duration: 350, ease: 'Back.easeOut' });
     sfx.chime();
-    say(...sumLines(item, item.need));
+    say(...drop.lines);
     this.time.delayedCall(1500, () => this.launch());
   }
 

@@ -4,7 +4,7 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
-| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank | Counting, number bonds to 5, to 6 to 9 and to 10 |
+| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9 and to 10, taking away within 10 |
 | Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
 
 ## How progress works
@@ -28,6 +28,11 @@ nearly empty and mixed. A rocket is as big as its tank, and its tank has as many
 number to make. A level with two numbers plays both, three launches each. With 6 and 7 there are 2
 to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
 same. A level a child has opened stays open, also when new levels are put in before it.
+
+The last level is Take away. A rocket arrives with a full tank, too heavy to lift off, and a sign
+on it shows how many blocks may stay. The child drags a crate to the rocket, and that many blocks
+hop from the tank into it. Only the crate that leaves what the sign says lets the rocket go. Each
+tank size from 5 to 10 comes once, and after a second miss the blocks that have to go are counted.
 
 While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
@@ -90,7 +95,7 @@ src/
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base),
                           and the player's card with the sash of badges
   games/
-    make10/               one folder per game; lines.ts holds all that Make 10 says
+    make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads
   parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
   progress/               the progress page (progress.html), for a parent's phone
@@ -193,7 +198,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: two games (Make 10 with seven levels, Lunar Lander with five), players, stars, ranks, badges, shared Moon Base,
+Done: two games (Make 10 with eight levels, Lunar Lander with five), players, stars, ranks, badges, shared Moon Base,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.
