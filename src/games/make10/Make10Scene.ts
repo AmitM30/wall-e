@@ -63,6 +63,8 @@ export class Make10Scene extends Phaser.Scene {
   private targets: number[] = [];
   private firstTryRight = 0;
   private launches = 0;
+  /** The level's stars on their way to storage, from the moment the last rocket is filled right. */
+  private ending!: Promise<LevelEnd>;
   private busy = true;
   private round!: Round;
   private rocket!: Phaser.GameObjects.Container;
@@ -301,6 +303,9 @@ export class Make10Scene extends Phaser.Scene {
     }).then((r) => (this.states[r.state.skillId] = r.state));
     if (firstTry && correct) this.firstTryRight += 1;
 
+    // Saved now, not when it has flown off: the home button may be tapped while it is still on its way.
+    if (correct && this.launches === SESSION_LAUNCHES - 1) this.ending = this.award();
+
     const drop = this.play.drop(stack);
     this.time.delayedCall(drop.ms, () => {
       this.eq.setText(drop.sentence);
@@ -480,11 +485,11 @@ export class Make10Scene extends Phaser.Scene {
   /** The level ends on purpose: stars, a few spoken lines, then back to the level path. */
   private finish(): void {
     this.busy = true;
-    starsScreen(this, this.award(), () => this.toPath());
+    starsScreen(this, this.ending, () => this.toPath());
   }
 
   private async award(): Promise<LevelEnd> {
-    const stars = starsForLaunches(this.firstTryRight, this.launches);
+    const stars = starsForLaunches(this.firstTryRight, SESSION_LAUNCHES);
     const end = await bankStars(this.childId, this.levelKey, stars);
     void syncNow();
     return end;
