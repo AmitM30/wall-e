@@ -1,5 +1,7 @@
 import type { Badge } from '../../core/badges';
+import { levelNumber } from '../../core/catalog';
 import { nearestFraction } from './fractions';
+import { missionKey } from './missions';
 import { GENTLE_SPEED, netForce, weight, type LanderState, type Mission, type Outcome } from './physics';
 import { shownAt } from './stages';
 
@@ -48,8 +50,11 @@ export function briefWords(m: Mission) {
       `${m.body}   mass ${m.mass} kg   thrust ${m.thrust} N   gravity ${m.g} m/s\u00b2`,
     ];
   }
-  return { title: `Mission ${m.id}: ${m.name}`, goal: m.goal, hint: m.hint, facts };
+  return { title: `${missionName(m)}: ${m.name}`, goal: m.goal, hint: m.hint, facts };
 }
+
+/** "Mission 4", counted along the path. */
+const missionName = (m: Mission): string => `Mission ${levelNumber(missionKey(m))}`;
 
 const newtonsOf = (force: number): string => `${Math.round(force)} N`;
 
@@ -60,7 +65,7 @@ export function flightWords(m: Mission) {
   const shown = shownAt(m.stage);
   const size = (force: number) => (shown.newtons ? ` ${newtonsOf(force)}` : '');
   return {
-    mission: `Mission ${m.id}`,
+    mission: missionName(m),
     name: m.name,
     controls: 'Hold the screen, or the space bar, to fire the engine',
     speed: 'Speed',

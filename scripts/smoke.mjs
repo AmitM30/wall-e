@@ -312,7 +312,17 @@ try {
   const landerText = async () => (await shownIn('Lander')).texts.filter(Boolean).join(' | ');
   /** What the first missions have not taught yet. The fuel fraction and a mission's own number are not in it. */
   const TOO_EARLY = /newton|\bN\b|m\/s|gravity|force|thrust|weight|mass|%/i;
-  await page.mouse.click(170, 390);
+  /** Taps a mission on the path, by the number written on it. */
+  const tapMission = async (n) => {
+    const at = await page.evaluate(`(() => {
+      const path = ${scene('Lander')}.overlay.find((o) => o.name === 'path');
+      const { x, y } = path.getByName('stop-${n}');
+      return [x, y];
+    })()`);
+    await page.mouse.click(...at);
+  };
+  await page.screenshot({ path: `${SHOTS}/14-lander-missions-new.png` });
+  await tapMission(1);
   await waitFor(`${scene('Lander')}.phase === 'brief'`, 'mission brief opens');
   await sleep(300);
   await page.screenshot({ path: `${SHOTS}/lander-1-brief.png` });
@@ -530,7 +540,7 @@ try {
   await page.mouse.click(282, 300);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with three missions open');
   await sleep(300);
-  await page.mouse.click(512, 390);
+  await tapMission(3);
   await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === 3`, 'mission 3 opens');
   await sleep(300);
   await page.mouse.click(512, 491);
@@ -569,7 +579,7 @@ try {
   await page.mouse.click(282, 300);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with four missions open');
   await sleep(300);
-  await page.mouse.click(683, 390);
+  await tapMission(4);
   for (const n of [4, 5]) {
     await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${n}`, `mission ${n} opens`);
     await sleep(300);

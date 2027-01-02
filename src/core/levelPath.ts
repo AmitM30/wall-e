@@ -9,17 +9,21 @@ import { C, HEX, W, starRow, txt } from './ui';
  * A game's level path: its title, and a stop for every level with the stars earned there.
  * Pictures, not words: a child finds the next level without reading. A tap on an open stop
  * takes the path away and hands over the level's place in the catalogue.
+ * `breaks` splits it into groups: the stops at these places stand apart, with no line to the one before.
  */
 export function levelPath(
   scene: Phaser.Scene,
   game: GameEntry,
   stars: StarMap,
   onPick: (index: number) => void,
+  breaks: number[] = [],
 ): Phaser.GameObjects.Container {
-  const { stops, r, starR, starsY, nameY, nameW, nameSize } = pathLayout(game.levels.length, W);
+  const { stops, r, starR, starsY, nameY, nameW, nameSize } = pathLayout(game.levels.length, W, breaks);
   const line = scene.add.graphics();
   line.lineStyle(6, C.panelEdge, 1);
-  stops.slice(1).forEach((to, i) => line.lineBetween(stops[i].x, stops[i].y, to.x, to.y));
+  stops.slice(1).forEach((to, i) => {
+    if (!breaks.includes(i + 1)) line.lineBetween(stops[i].x, stops[i].y, to.x, to.y);
+  });
   const path = scene.add.container(0, 0, [txt(scene, W / 2, 110, game.title, 44), line]).setName('path');
 
   const next = nextLevel(game, stars);

@@ -7,6 +7,7 @@ import type { Stage } from './stages';
  */
 
 export interface Mission {
+  /** The number in the mission's key, `lander:1`. Not its place on the path. */
   id: number;
   name: string;
   /** How far the ideas have come: decides what this mission may show. */

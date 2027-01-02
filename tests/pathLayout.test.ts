@@ -98,3 +98,24 @@ describe('a level path', () => {
     }
   });
 });
+
+describe('a level path in groups', () => {
+  // The Lander's five stages: 3, 2, 2, 1 and 1 stops.
+  const breaks = [3, 5, 7, 8];
+  const { stops, r } = pathLayout(9, SCREEN, breaks);
+
+  it('is all on the screen, with stops wide enough to tap', () => {
+    expect(2 * r).toBeGreaterThanOrEqual(84);
+    expect(stops[0].x - r).toBeGreaterThanOrEqual(0);
+    expect(stops[8].x + r).toBeLessThanOrEqual(SCREEN);
+    expect(stops[0].x + stops[8].x).toBeCloseTo(SCREEN);
+  });
+
+  it('sets each group apart from the one before', () => {
+    const steps = stops.slice(1).map((s, i) => s.x - stops[i].x);
+    const within = steps.filter((_, i) => !breaks.includes(i + 1));
+    const between = steps.filter((_, i) => breaks.includes(i + 1));
+    expect(Math.min(...within)).toBeGreaterThanOrEqual(2 * r + 8);
+    expect(Math.min(...between)).toBeGreaterThanOrEqual(Math.max(...within) + 24);
+  });
+});

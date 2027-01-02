@@ -1,12 +1,23 @@
 import type { Mission } from './physics';
 
 /**
- * Five missions. Each one changes exactly one thing, so the player can feel
- * what that one quantity does: start speed, fuel budget, gravity, mass.
+ * The missions, in the order they are played, which is the order in core/catalog.ts. Each one
+ * changes exactly one thing, so the player can feel what that one quantity does: start speed,
+ * fuel budget, gravity, mass. A mission's number `id` is the one in its key, which never changes;
+ * the number a child sees is its place in the catalogue.
  * Goals, hints and paper questions keep to the words of the mission's stage:
  * tests/landerWords.test.ts checks them.
  * tests/lander.test.ts proves each is solvable.
  */
+/** The key a mission's stars are kept by. */
+export const missionKey = (m: Mission): string => `lander:${m.id}`;
+
+export function missionByKey(key: string): Mission {
+  const mission = MISSIONS.find((m) => missionKey(m) === key);
+  if (!mission) throw new Error(`Unknown mission: ${key}`);
+  return mission;
+}
+
 export const MISSIONS: Mission[] = [
   {
     id: 1,

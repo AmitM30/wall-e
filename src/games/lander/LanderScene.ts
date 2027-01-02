@@ -1,16 +1,18 @@
 import * as Phaser from 'phaser';
 import { badgeNews, newBadges } from '../../core/badges';
-import { gameById, isLevelOpen } from '../../core/catalog';
+import { gameById } from '../../core/catalog';
+import { levelPath } from '../../core/levelPath';
 import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
 import { getTreats } from '../../core/treats';
-import { C, H, HEX, W, button, drawStar, homeButton, panel, starRow, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, button, drawStar, homeButton, panel, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { closerCard, endCard, type Sample } from './endCards';
-import { MISSIONS } from './missions';
+import { MISSIONS, missionByKey, missionKey } from './missions';
+import { stageArt, stageBreaks } from './pictures';
 import {
   DT,
   GENTLE_SPEED,
@@ -177,40 +179,17 @@ export class LanderScene extends Phaser.Scene {
     this.keep(this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0.8), 45);
   }
 
-  private starsOn(id: number): number {
-    return this.stars[ENTRY.levels[id - 1].key] ?? 0;
+  private starsOn(m: Mission): number {
+    return this.stars[missionKey(m)] ?? 0;
   }
 
   private showSelect(): void {
     this.phase = 'select';
     this.clearWorld();
     this.clearOverlay();
-    this.keep(panel(this, 82, 150, 860, 450));
-    this.keep(txt(this, W / 2, 210, 'Lunar Lander', 44), 71);
-    this.keep(txt(this, W / 2, 262, 'Pick a mission', 24, HEX.dim, false), 71);
-
-    MISSIONS.forEach((m, i) => {
-      const x = 170 + i * 171;
-      const y = 390;
-      const open = isLevelOpen(ENTRY, this.stars, i);
-      const done = this.starsOn(m.id) > 0;
-      const g = this.add.graphics();
-      g.fillStyle(open ? C.sky : C.panel, 1).fillCircle(0, 0, 58);
-      g.lineStyle(5, done ? C.good : open ? C.fresh : C.panelEdge, 1).strokeCircle(0, 0, 58);
-      const num = txt(this, 0, -2, String(m.id), 52, open ? HEX.ink : HEX.dim);
-      const patch = this.add.container(x, y, [g, num]);
-      patch.setSize(124, 124);
-      this.keep(patch, 71);
-      this.keep(starRow(this, x, y + 86, this.starsOn(m.id), 12), 71);
-      this.keep(txt(this, x, y + 120, m.name, 20, open ? HEX.ink : HEX.dim, false), 71);
-      if (open) {
-        patch.setInteractive({ useHandCursor: true });
-        patch.on('pointerup', () => {
-          sfx.tap();
-          this.startBrief(m, false);
-        });
-      }
-    });
+    const path = levelPath(this, ENTRY, this.stars, (i) => this.startBrief(missionByKey(ENTRY.levels[i].key), false), stageBreaks);
+    stageArt(this, path);
+    this.keep(path);
   }
 
   private startBrief(m: Mission, retry: boolean): void {
@@ -412,7 +391,7 @@ export class LanderScene extends Phaser.Scene {
     const now = readings(m, s);
     const speed = Math.abs(s.v);
     const used = fuelUsedFrac(m, s);
-    this.targets = { speed: speedLook(m, speed), tank: tankStar(m, this.starsOn(m.id), used) };
+    this.targets = { speed: speedLook(m, speed), tank: tankStar(m, this.starsOn(m), used) };
     const look = LOOK[this.targets.speed];
     this.tHeight.setText(now.height);
     this.tSpeed.setText(now.speed).setColor(look.text);
@@ -551,7 +530,7 @@ export class LanderScene extends Phaser.Scene {
   private async award(m: Mission, earned: number): Promise<News> {
     if (earned === 0) return { badges: [], rankUp: null, opened: null, treat: false };
     const familyBefore = await familyStars();
-    const award = await awardStars(this.childId, ENTRY.levels[m.id - 1].key, earned);
+    const award = await awardStars(this.childId, missionKey(m), earned);
     this.stars = award.map;
     const badges = newBadges(award.before, award.map);
     const before = rankFor(award.total - award.gained);
@@ -571,7 +550,7 @@ export class LanderScene extends Phaser.Scene {
     this.phase = 'debrief';
     this.clearStage();
     const m = flight.mission;
-    const next = flight.outcome === 'landed' ? MISSIONS.find((k) => k.id === m.id + 1) : undefined;
+    const next = flight.outcome === 'landed' ? MISSIONS[MISSIONS.indexOf(m) + 1] : undefined;
     this.keep(
       endCard(this, {
         flight,
