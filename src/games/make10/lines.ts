@@ -3,6 +3,7 @@ import { BUILDINGS, RANKS } from '../../core/stars';
 import type { Line } from '../../core/voice';
 import { possibleOptions, type BondItem, type RoundItem } from './items';
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, levelPlan } from './levels';
+import { twoTanks } from './tank';
 
 /**
  * Everything Make 10 says, as lines a parent can record one at a time.
@@ -39,14 +40,17 @@ const buildingLine = (b: Building): Line => ({
 
 /** When a rocket arrives; the first of a level also says what to do. */
 export function roundLines(item: BondItem, first: boolean): Line[] {
-  return first ? [FILL, have(item.have), howMany(item.target)] : [number(item.have), howMany(item.target)];
+  const now = twoTanks(item.target) ? tenAnd(item) : first ? have(item.have) : number(item.have);
+  return [...(first ? [FILL] : []), now, howMany(item.target)];
 }
 
 /** One text, right or wrong: "4 and 3 make 7." fills one rocket and is too many for another. */
-function sum(item: BondItem, n: number): Line {
-  const total = item.have + n;
-  return { key: `make-${item.have}-${n}-${total}`, text: `${item.have} and ${n} make ${total}.` };
+function sum({ have }: { have: number }, n: number): Line {
+  return { key: `make-${have}-${n}-${have + n}`, text: `${have} and ${n} make ${have + n}.` };
 }
+
+/** What stands in two tanks: "10 and 6 make 16." */
+const tenAnd = (item: BondItem): Line => sum({ have: 10 }, item.have - 10);
 
 /**
  * When a stack of `n` is in the tank: the number sentence, and what is wrong with it if it
@@ -129,8 +133,8 @@ export function lineGroups(): LineGroup[] {
   const played = new Map(Object.values(MAKE10_LEVELS).flatMap(levelItems).map((i) => [i.key, i]));
   const items = (target: number) => [...played.values()].filter((i) => i.target === target).sort((a, b) => a.have - b.have);
   const right = (target: number) => items(target).map((i) => sum(i, i.need));
-  const everySum = fillable.flatMap(items).flatMap((i) => possibleOptions(i).sort((a, b) => a - b).map((n) => sum(i, n)));
-  const fillsOne = new Set(fillable.flatMap(right).map((l) => l.key));
+  const everySum = [...fillable, 20].flatMap(items).flatMap((i) => possibleOptions(i).sort((a, b) => a - b).map((n) => sum(i, n)));
+  const fillsOne = new Set([...fillable, 20].flatMap(right).map((l) => l.key));
   // By key, because two rockets can have the same wrong sum.
   const fillsNone = new Map(everySum.filter((l) => !fillsOne.has(l.key)).map((l) => [l.key, l]));
   const taking = Object.keys(TAKE_LEVELS).flatMap((key) => levelPlan(key).items);
@@ -144,6 +148,8 @@ export function lineGroups(): LineGroup[] {
     { title: 'When the stack is right, making 10', lines: right(10) },
     { title: 'Take away, when a rocket arrives', lines: [TOO_HEAVY, ...oneToNine.map(keep)] },
     { title: 'Take away, when the crate is right', lines: takeRight },
+    { title: 'Making 20, when a rocket arrives', lines: [howMany(20), ...items(20).map(tenAnd)] },
+    { title: 'When the stack is right, making 20', lines: right(20) },
     {
       title: 'When a level ends',
       lines: [

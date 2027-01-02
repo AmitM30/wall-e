@@ -34,6 +34,12 @@ const DIFFICULTY_10: Record<number, number> = {
 };
 
 /**
+ * Making 20 is a ten and a part: the gaps of making 10, on a rocket a little harder than those.
+ * The steps for a gap are very small, so that `pickItem` brings every gap, and not mostly the easy end.
+ */
+const difficulty20 = (need: number): number => 1090 + (need - 1);
+
+/**
  * Making 6 to 9 lies between making 5 and making 10: a bigger gap is harder, and so is a
  * bigger tank. The steps for a gap are very small, so that `pickItem` brings every gap of a level,
  * and not mostly its easy end.
@@ -41,17 +47,20 @@ const DIFFICULTY_10: Record<number, number> = {
 function difficulty(target: number, need: number): number {
   if (target === 5) return DIFFICULTY_5[need];
   if (target === 10) return DIFFICULTY_10[need];
+  if (target === 20) return difficulty20(need);
   return 884 + 20 * (target - 6) + 6 * (need - 1);
 }
 
 function skillFor(target: number): string {
   if (target === 5) return 'bonds-5';
-  return target === 10 ? 'bonds-10' : 'bonds-6-9';
+  if (target === 10) return 'bonds-10';
+  return target === 20 ? 'bonds-20' : 'bonds-6-9';
 }
 
 export function bondItems(target: number): BondItem[] {
   const items: BondItem[] = [];
-  for (let need = 1; need < target; need++) {
+  // No stack has more than 9. With 20 places, ten are full already.
+  for (let need = 1; need < target && need <= 9; need++) {
     items.push({
       key: `make${target}:have${target - need}`,
       difficulty: difficulty(target, need),

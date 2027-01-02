@@ -2,17 +2,23 @@ import { sfx } from '../../core/sfx';
 import { HEX } from '../../core/ui';
 import { say } from '../../core/voice';
 import { BLOCK as S } from '../../scenes/BootScene';
+import { twoTanks } from './tank';
 import type { BondItem } from './items';
 import { countLines, roundLines, sumLines } from './lines';
 import type { Play, Stage } from './play';
 import { GAP, ROCKET_X, TANK_BOTTOM, blocksLong } from './rocket';
 
-/** A filling round: some blocks are in the tank, and the right stack fills the rest. */
+/**
+ * A filling round: some blocks are in the tank, and the right stack fills the rest. Of two
+ * tanks the left one is full, so the rocket stands as "10 + 6 = 16" before the drag.
+ */
 export function fillPlay({ scene, rocket }: Stage, item: BondItem): Play {
   /** Where block `k` of a stack of `n` lies, from its middle. */
   const localY = (n: number, k: number) => blocksLong(n) / 2 - S / 2 - k * (S + GAP);
 
   return {
+    standing: twoTanks(item.target) ? `10 + ${item.have - 10} = ${item.have}` : undefined,
+
     stackArt: (n) => ({
       parts: Array.from({ length: n }, (_, k) => scene.add.image(0, localY(n, k), 'block-fresh')),
       width: S,

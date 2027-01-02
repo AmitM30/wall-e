@@ -25,6 +25,8 @@ export interface Stage {
 }
 
 export interface Play {
+  /** The number sentence of the rocket as it stands, shown while the child thinks. */
+  standing?: string;
   /** What a stack on the right looks like, drawn round its middle. */
   stackArt(n: number): { parts: Phaser.GameObjects.GameObject[]; width: number; height: number };
   /** The rocket has rolled in: says what is asked, and calls `ready` when the child may move. */
