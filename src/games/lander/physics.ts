@@ -26,6 +26,10 @@ export interface Mission {
   tank: number;
   /** Touch down at or below this speed, in m/s. */
   safeSpeed: number;
+  /** The engine is set with a lever, and stays where it is left. Without one it is on while held. */
+  lever?: boolean;
+  /** As high as the lander can go, in metres: the top of the sky on screen. Just above the start if left out. */
+  ceiling?: number;
   /** Optional budget: use at most this fraction of the tank. */
   fuelLimit?: number;
   /** Three-star target: use at most this fraction of the tank. */
@@ -58,6 +62,25 @@ export function initialState(m: Mission): LanderState {
 
 export const weight = (m: Mission): number => m.mass * m.g;
 
+export const ceilingOf = (m: Mission): number => m.ceiling ?? m.h0 * 1.12;
+
+/** The engine level whose push is as long as the pull. */
+export const matchLevel = (m: Mission): number => weight(m) / m.thrust;
+
+/** A push this close to the pull, as a part of it, clicks into place as the same. */
+export const DETENT = 0.06;
+
+/** The engine level for a lever held at `at`, from 0 to 1. */
+export function leverLevel(m: Mission, at: number): number {
+  const level = Math.max(0, Math.min(1, at));
+  const match = matchLevel(m);
+  return Math.abs(level - match) <= DETENT * match ? match : level;
+}
+
+/** The lever a pilot would set to end up falling at `speed`: more push the further it is from that. */
+export const leverToward = (m: Mission, falling: number, speed: number): number =>
+  leverLevel(m, matchLevel(m) + (1.5 * (falling - speed) * m.mass) / m.thrust);
+
 /** Net upward force in newtons (negative means net force is downward), with the engine at `level`. */
 export const netForce = (m: Mission, level: number): number => level * m.thrust - weight(m);
 
@@ -74,7 +97,7 @@ export function step(s: LanderState, want: number, m: Mission, dt = DT): LanderS
   let h = s.h + v * dt;
   const fuel = burning ? Math.max(0, s.fuel - level * dt) : s.fuel;
   // A soft ceiling keeps the lander on screen if someone burns upward.
-  const ceiling = m.h0 * 1.12;
+  const ceiling = ceilingOf(m);
   if (h > ceiling) {
     h = ceiling;
     v = Math.min(v, 0);
@@ -143,8 +166,8 @@ export function tankStar(m: Mission, starsHeld: number, usedFrac: number): TankS
 }
 
 /**
- * A simple "wait, then brake hard" pilot. It is used by the tests to prove
- * that every mission can be completed, with fuel to spare.
+ * A simple "wait, then brake hard" pilot, which with a lever keeps correcting it instead.
+ * It is used by the tests to prove that every mission can be completed, with fuel to spare.
  */
 export function autopilot(m: Mission, targetSpeed = gentleSpeed(m)): { speed: number; usedFrac: number; time: number } {
   let s = initialState(m);
@@ -153,7 +176,7 @@ export function autopilot(m: Mission, targetSpeed = gentleSpeed(m)): { speed: nu
     const falling = -s.v;
     const stopDistance = (falling * falling - targetSpeed * targetSpeed) / (2 * aNet);
     const burn = falling > targetSpeed && stopDistance >= s.h - 0.05;
-    s = step(s, burn ? 1 : 0, m);
+    s = step(s, m.lever ? leverToward(m, falling, targetSpeed) : burn ? 1 : 0, m);
   }
   return { speed: Math.abs(s.v), usedFrac: fuelUsedFrac(m, s), time: s.t };
 }

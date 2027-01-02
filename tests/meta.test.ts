@@ -152,7 +152,7 @@ describe('catalogue', () => {
     expect(levelNumber('make10:1')).toBe(1);
     expect(levelNumber('make10:6')).toBe(2);
     expect(levelNumber('make10:5')).toBe(7);
-    expect(levelNumber('lander:5')).toBe(7);
+    expect(levelNumber('lander:5')).toBe(9);
     expect(() => levelNumber('make10:99')).toThrow('Unknown level');
   });
 

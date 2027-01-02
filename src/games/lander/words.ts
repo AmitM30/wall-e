@@ -70,7 +70,9 @@ export function flightWords(m: Mission) {
   return {
     mission: missionName(m),
     name: m.name,
-    controls: 'Hold the screen, or the space bar, to fire the engine',
+    controls: m.lever
+      ? 'Move the lever with your finger, or with the Up and Down keys'
+      : 'Hold the screen, or the space bar, to fire the engine',
     speed: 'Speed',
     safe: shown.numbers ? `safe: ${m.safeSpeed} m/s or slower` : '',
     height: shown.numbers ? 'Height' : '',
@@ -138,12 +140,14 @@ function nextLine({ mission: m, outcome, used, stars }: Flight): string {
   if (outcome === 'overfuel') return `You used more than ${nearestFraction(m.fuelLimit ?? 1)} of the fuel. Burn a little later.`;
   if (outcome === 'crash') {
     if (used >= 1) return 'The tank ran dry. Save some fuel for the end.';
+    if (m.lever) return 'Push longer than the pull to slow down. Then match it.';
     return numbers
       ? `Safe is ${m.safeSpeed} m/s or slower. Start the engine sooner.`
       : 'Start the engine sooner, or keep it on longer.';
   }
   if (stars === 1) return numbers ? `Next star: land at ${gentleSpeed(m)} m/s or slower.` : 'Next star: land more gently.';
   if (stars === 2) {
+    if (m.lever && !numbers) return 'Next star: use less fuel. Come down a bit faster.';
     return numbers || m.fuelLimit !== undefined
       ? `Next star: use no more than ${nearestFraction(m.par)} of the fuel.`
       : 'Next star: use less fuel. Start the engine later.';

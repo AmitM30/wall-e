@@ -608,7 +608,48 @@ try {
     await sleep(1300);
     check((await landerText()).startsWith('Soft landing'), 'softly');
     await speedAgrees(id);
-    if (n === 4) await tapButton('Next mission');
+    await tapButton('Next mission');
+  }
+
+  // ---- Stage 3: push against pull, with a lever. A real mouse drags it.
+  /** Where the mouse has to be for the lever to stand at `level`. */
+  const leverY = (level) => 610 - level * 360;
+  for (const [n, id] of [[6, 8], [7, 9]]) {
+    await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${id}`, `mission ${n}, with a lever, opens`);
+    await page.waitForFunction(`${scene('Lander')}.cardMs % 4200 > 3000`);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-brief-lever.png` });
+    const card = await landerText();
+    check(/a force\. Make the engine's push match the pull/.test(card) && !/newton|\d N|m\/s|weight|mass|thrust/i.test(card), `its card says what a force is, and no number: ${card}`);
+    await tapButton('Launch');
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    await sleep(900);
+    check((await page.evaluate(`${scene('Lander')}.s.t`)) === 0, 'the lander waits for the lever');
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-waiting.png` });
+    const match = await page.evaluate(`(({ mass, g, thrust }) => (mass * g) / thrust)(${scene('Lander')}.mission)`);
+    await page.mouse.move(104, leverY(0));
+    await page.mouse.down();
+    if (n === 7) {
+      // Too fast at the start: more push than pull, until the speed is safe.
+      await page.mouse.move(104, leverY(0.85), { steps: 6 });
+      await sleep(400);
+      await page.screenshot({ path: `${SHOTS}/lander-${n}-braking.png` });
+      await waitFor(`-${scene('Lander')}.s.v < 1.2`, 'a longer push than pull slows the fall', 30000);
+    }
+    await page.mouse.move(104, leverY(match * 1.03), { steps: 6 });
+    await waitFor(`${scene('Lander')}.matched && ${scene('Lander')}.s.level === ${match}`, 'close to the pull, the push clicks into place');
+    await sleep(500);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-matched.png` });
+    const flight = await landerText();
+    check(flight.includes('push') && flight.includes('pull') && !/\d m\/s|\d N|thrust|weight/.test(flight), `two arrows to compare, and no numbers: ${flight}`);
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 60000);
+    await sleep(1300);
+    await page.mouse.up();
+    await sleep(200);
+    check((await page.evaluate(`${scene('Lander')}.phase`)) === 'debrief', 'a finger that lifts from the lever presses nothing on the card');
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-end.png` });
+    check(/^(Soft|Safe) landing/.test(await landerText()), 'matching the pull lands it');
+    await speedAgrees(id);
+    if (n === 6) await tapButton('Next mission');
   }
 
   // ---- The later missions: measured, and then worked out
@@ -620,7 +661,7 @@ try {
   await page.mouse.click(282, 300);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with the measured mission open, as it was before');
   await sleep(300);
-  await tapMission(6);
+  await tapMission(8);
   for (const n of [4, 5]) {
     await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${n}`, `mission ${n} opens`);
     await sleep(300);

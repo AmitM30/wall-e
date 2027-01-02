@@ -67,12 +67,10 @@ describe('one idea at a time', () => {
   });
 
   it('has the missions in the order of their stages', () => {
-    expect(MISSIONS.map((m) => m.stage)).toEqual([1, 1, 1, 2, 2, 4, 5]);
+    expect(MISSIONS.map((m) => m.stage)).toEqual([1, 1, 1, 2, 2, 3, 3, 4, 5]);
   });
 
-  // The first mission flown at stage 3 as well: no mission stands there yet.
-  const between = ([3] as Stage[]).map((stage) => ({ ...MISSIONS[0], stage }));
-  it.each([...MISSIONS, ...between].map((m) => [`mission ${m.id} at stage ${m.stage}`, m] as const))(
+  it.each(MISSIONS.map((m) => [`mission ${m.id} at stage ${m.stage}`, m] as const))(
     'uses no word or unit before its stage: %s',
     (_name, m) => {
       for (const text of everything(m)) {
@@ -82,7 +80,7 @@ describe('one idea at a time', () => {
   );
 
   it('measures nothing before stage 4', () => {
-    for (const m of [...MISSIONS, ...between].filter((k) => k.stage < 4)) {
+    for (const m of MISSIONS.filter((k) => k.stage < 4)) {
       // Not counted: a mission's place in the list, the advice to stop, and a fuel limit that is the idea of the mission.
       const plain = [...texts(briefWords(m)), ...inFlight(m), ...atTheEnd(m)]
         .filter((t) => !t.startsWith('15 minutes'))
@@ -118,6 +116,8 @@ describe('one idea at a time', () => {
       ['', ''],
       ['', ''],
       ['', ''],
+      ['', ''],
+      ['', ''],
       ['1', 'keep 1/4'],
     ]);
   });
@@ -146,6 +146,11 @@ describe('the end card', () => {
     expect(card(1, 1.6, 0.3)).toEqual(['Safe landing', 'A bit of a bump.', 'Next star: land more gently.']);
     expect(card(1, 6, 0.3)).toEqual(['Crash', 'Too fast.', 'Start the engine sooner, or keep it on longer.']);
     expect(card(1, 6, 1)[2]).toBe('The tank ran dry. Save some fuel for the end.');
+  });
+
+  it('speaks of the push and the pull after a lever flight', () => {
+    expect(card(8, 6, 0.3)[2]).toBe('Push longer than the pull to slow down. Then match it.');
+    expect(card(9, 0.8, 0.9)[2]).toBe('Next star: use less fuel. Come down a bit faster.');
   });
 
   it('says it with the number from stage 4', () => {
@@ -200,7 +205,7 @@ describe('"Look closer"', () => {
   const look = (id: number, used = 0.3) => closerWords(flightOf(mission(id), 0.8, used), 10, 7.25);
 
   it('has the sums only on the mission that teaches them', () => {
-    expect(MISSIONS.map((m) => look(m.id).sums.length)).toEqual([0, 0, 0, 0, 0, 0, 2]);
+    expect(MISSIONS.map((m) => look(m.id).sums.length)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 2]);
     expect(look(5).sums).toEqual([
       'Weight = mass \u00d7 gravity = 1600 \u00d7 1.62 = 2592 N',
       'Net force with the engine on = thrust \u2212 weight = 4000 \u2212 2592 = 1408 N up',

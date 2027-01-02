@@ -58,6 +58,8 @@ export const CATALOG: GameEntry[] = [
       { key: 'lander:3', name: 'Half a tank' },
       { key: 'lander:6', name: 'Mars pulls harder' },
       { key: 'lander:7', name: 'Earth pulls hardest' },
+      { key: 'lander:8', name: 'Hold steady' },
+      { key: 'lander:9', name: 'Slow, then steady' },
       { key: 'lander:4', name: 'Mars', wasAfter: 'lander:3' },
       { key: 'lander:5', name: 'Heavy cargo' },
     ],

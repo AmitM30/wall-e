@@ -12,13 +12,17 @@ import { C, H, HEX, W, button, drawStar, homeButton, panel, starfield, txt } fro
 import { hush, say } from '../../core/voice';
 import { closerCard, endCard, type Sample } from './endCards';
 import { MISSIONS, missionByKey, missionKey } from './missions';
-import { arrow, dropPicture, stageArt, stageBreaks } from './pictures';
+import { LEVER, drawLever, leverAt, onLever } from './lever';
+import { PAIR, arrow, dropPicture, forcePair, matchPicture, stageArt, stageBreaks } from './pictures';
 import {
   DT,
+  ceilingOf,
   fuelUsedFrac,
   gentleSpeed,
   initialState,
   judge,
+  leverLevel,
+  matchLevel,
   overBudget,
   speedLook,
   speedStar,
@@ -48,13 +52,21 @@ const GAME = 'lander';
 const ENTRY = gameById(GAME);
 const GROUND_Y = 660;
 const LX = W / 2;
-const FLIGHT_PX = 500;
+/** From the ground to the top of the sky. Less with a lever, to leave room for the push arrow above. */
+const flightPx = (m: Mission): number => (m.lever ? 420 : 500);
 /** The length of a force arrow. Smaller where only the pull shows, so that Earth's fits too. */
 const newtonsPerPx = (m: Mission): number => (m.stage === 2 ? 80 : 50);
+/** How fast the Up and Down keys move the lever, in parts of it a second. */
+const KEY_RATE = 0.4;
 const GAUGE = { x: 926, y: 170, w: 44, h: 320 };
 
-/** The speed bar moves with the lander, left of it and of its arrows. It is full at `full` times the safe speed. */
-const SPEED_BAR = { x: LX - 150, w: 26, h: 150, full: 5 };
+/** The speed bar moves with the lander, left of it and of its arrows. */
+const SPEED_BAR = { x: LX - 150, w: 26, h: 150 };
+/**
+ * The bar is full at this many times the safe speed. Less with a lever, where the speed
+ * changes little by little and has to be seen to.
+ */
+const barFull = (m: Mission): number => (m.lever ? 3 : 5);
 
 /** Too fast, safe, and gentle in the gold of the stars. */
 const LOOK: Record<SpeedLook, { fill: number; text: string }> = {
@@ -81,6 +93,14 @@ export class LanderScene extends Phaser.Scene {
   private s!: LanderState;
   private acc = 0;
   private wantBurn = false;
+  /** Where the lever is, 0 to 1, whether it has been touched yet, and the finger that holds it. */
+  private leverPos = 0;
+  private leverTouched = false;
+  private leverFinger: number | null = null;
+  private leverG!: Phaser.GameObjects.Graphics;
+  private keys: Phaser.Input.Keyboard.Key[] = [];
+  /** Whether the push is matching the pull now, which is lit and hummed. */
+  private matched = false;
   private scalePx = 1;
   private childId = '';
   private stars: StarMap = {};
@@ -134,11 +154,25 @@ export class LanderScene extends Phaser.Scene {
     starfield(this, 110, GROUND_Y);
     homeButton(this, () => this.goHome());
 
-    this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       unlockAudio();
-      if (this.phase === 'flying' && over.length === 0) this.wantBurn = true;
+      if (this.phase !== 'flying' || over.length > 0) return;
+      if (!this.mission.lever) this.wantBurn = true;
+      else if (onLever(p.x, p.y)) {
+        this.leverFinger = p.id;
+        this.moveLever(leverAt(p.y));
+      }
     });
-    this.input.on('pointerup', () => (this.wantBurn = false));
+    // Only a press that began on the lever, during the flight, moves it.
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.id === this.leverFinger && p.isDown && this.phase === 'flying') this.moveLever(leverAt(p.y));
+    });
+    const release = (p: Phaser.Input.Pointer) => {
+      this.wantBurn = false;
+      if (p.id === this.leverFinger) this.leverFinger = null;
+    };
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
     const kb = this.input.keyboard;
     if (kb) {
       const fire = (down: boolean) => () => {
@@ -148,11 +182,12 @@ export class LanderScene extends Phaser.Scene {
       kb.on('keyup-SPACE', fire(false));
       kb.on('keydown-UP', fire(true));
       kb.on('keyup-UP', fire(false));
+      this.keys = [kb.addKey('UP'), kb.addKey('DOWN')];
       kb.on('keydown-R', () => {
         if (this.phase === 'debrief') this.startBrief(this.mission, true);
       });
     }
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sfx.thrustOff());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.quiet());
 
     void getStars(this.childId).then((stars) => {
       this.stars = stars;
@@ -205,19 +240,25 @@ export class LanderScene extends Phaser.Scene {
     this.phase = 'brief';
     this.clearStage();
     const words = briefWords(m);
-    const h = words.worlds.length > 0 ? 590 : words.facts.length > 0 ? 440 : 350;
+    const h = words.worlds.length > 0 || m.lever ? 590 : words.facts.length > 0 ? 440 : 350;
     const top = (H - h) / 2;
     const write = (y: number, s: string, size: number, color: string, bold = false) =>
       this.keep(txt(this, W / 2, top + y, s, size, color, bold).setWordWrapWidth(660).setAlign('center'), 71);
     this.keep(panel(this, 142, top, 740, h, 1));
     write(54, words.title, 24, HEX.dim);
-    if (words.worlds.length > 0) {
-      const picture = dropPicture(this, top + 90, words.worlds, m.body);
+    const picture =
+      words.worlds.length > 0
+        ? dropPicture(this, top + 90, words.worlds, m.body)
+        : m.lever
+          ? matchPicture(this, top + 84, matchLevel(m), m.v0 < -m.safeSpeed)
+          : null;
+    if (picture) {
       this.keep(picture.art, 72);
       this.cardMoves = picture.move;
       this.cardMs = 0;
       picture.move(0);
-      write(436, words.goal, 26, HEX.ink, true);
+      write(m.lever ? 400 : 436, words.goal, 26, HEX.ink, true);
+      write(456, words.hint, 20, HEX.fuel);
     } else {
       write(118, words.goal, this.shown.numbers ? 26 : 32, HEX.ink, true);
       write(184, words.hint, 24, HEX.ink);
@@ -246,7 +287,7 @@ export class LanderScene extends Phaser.Scene {
   }
 
   private setupMission(m: Mission): void {
-    sfx.thrustOff();
+    this.quiet();
     this.clearWorld();
     this.mission = m;
     this.shown = shownAt(m.stage);
@@ -254,10 +295,14 @@ export class LanderScene extends Phaser.Scene {
     this.acc = 0;
     this.wantBurn = false;
     this.hasBurned = false;
+    this.leverPos = 0;
+    this.leverTouched = false;
+    this.leverFinger = null;
+    this.matched = false;
     this.samples = [{ t: 0, v: m.v0, burning: false }];
     this.trace = [m.h0];
     this.nextSampleAt = 0.1;
-    this.scalePx = FLIGHT_PX / (m.h0 * 1.12);
+    this.scalePx = flightPx(m) / ceilingOf(m);
 
     const world = worldOf(m.body);
     // Each world has its own sky, over the stars where there is air, and its own ground.
@@ -336,8 +381,10 @@ export class LanderScene extends Phaser.Scene {
       label(GAUGE.x - 20, y, words.keep, 18, HEX.bad).setOrigin(1, 0.5);
     }
 
+    if (m.lever) this.leverG = put(this.add.graphics());
     this.arrows = put(this.add.graphics());
-    this.tPush = label(0, 0, words.push, 18, HEX.good).setOrigin(1, 0.5);
+    // With a lever the two arrows stand side by side, and both names are to the right of them.
+    this.tPush = label(0, 0, words.push, 18, HEX.good).setOrigin(m.lever ? 0 : 1, 0.5);
     this.tPull = label(0, 0, words.pull, 18, '#ffb39f').setOrigin(0, 0.5);
   }
 
@@ -347,8 +394,8 @@ export class LanderScene extends Phaser.Scene {
    * and a mark beside it: a tick for the safe part, a star for the gentle part.
    */
   private makeSpeedBar(m: Mission, name: string): Phaser.GameObjects.Container {
-    const { x, w, h, full } = SPEED_BAR;
-    const safe = h / full;
+    const { x, w, h } = SPEED_BAR;
+    const safe = h / barFull(m);
     const gentle = (safe * gentleSpeed(m)) / m.safeSpeed;
     const back = this.add.graphics();
     back.fillStyle(C.slot, 1).fillRect(-w / 2, -h, w, h);
@@ -377,8 +424,21 @@ export class LanderScene extends Phaser.Scene {
     if (this.phase !== 'flying') return;
     this.acc += Math.min(delta, 100) / 1000;
     const wasBurning = this.s.burning;
+    const m = this.mission;
+    if (m.lever) {
+      const [up, down] = this.keys;
+      const push = (up?.isDown ? 1 : 0) - (down?.isDown ? 1 : 0);
+      if (push !== 0) this.moveLever(this.leverPos + (push * KEY_RATE * Math.min(delta, 100)) / 1000);
+      // The lander waits for the lever: nothing falls while the child is still finding it.
+      if (!this.leverTouched) {
+        this.acc = 0;
+        this.render();
+        return;
+      }
+    }
+    const want = m.lever ? leverLevel(m, this.leverPos) : this.wantBurn ? 1 : 0;
     while (this.acc >= DT && !this.s.landed) {
-      this.s = step(this.s, this.wantBurn ? 1 : 0, this.mission);
+      this.s = step(this.s, want, m);
       this.acc -= DT;
       if (this.s.t >= this.nextSampleAt) {
         this.samples.push({ t: this.s.t, v: this.s.v, burning: this.s.burning });
@@ -386,16 +446,30 @@ export class LanderScene extends Phaser.Scene {
         this.nextSampleAt += 0.1;
       }
     }
-    if (this.s.burning && !wasBurning) {
-      sfx.thrustOn();
-      if (!this.hasBurned) {
-        this.hasBurned = true;
-        this.tweens.add({ targets: this.tHint, alpha: 0, duration: 400 });
-      }
+    if (this.s.burning) sfx.thrustOn(this.s.level);
+    if (this.s.burning && !wasBurning && !this.hasBurned) {
+      this.hasBurned = true;
+      this.tweens.add({ targets: this.tHint, alpha: 0, duration: 400 });
     }
     if (!this.s.burning && wasBurning) sfx.thrustOff();
+    const matched = Boolean(m.lever) && this.s.burning && this.s.level === matchLevel(m);
+    if (matched && !this.matched) sfx.humOn();
+    if (!matched && this.matched) sfx.humOff();
+    this.matched = matched;
     this.render();
     if (this.s.landed) this.touchdown();
+  }
+
+  private moveLever(to: number): void {
+    this.leverPos = Math.max(0, Math.min(1, to));
+    this.leverTouched = true;
+  }
+
+  /** The engine and the hum, both off. */
+  private quiet(): void {
+    sfx.thrustOff();
+    sfx.humOff();
+    this.matched = false;
   }
 
   private render(): void {
@@ -404,7 +478,7 @@ export class LanderScene extends Phaser.Scene {
     const y = GROUND_Y - s.h * this.scalePx;
     this.lander.y = y;
     this.flame.setVisible(s.burning);
-    if (s.burning) this.flame.setScale(1, 0.8 + Math.random() * 0.5);
+    if (s.burning) this.flame.setScale(1, (0.8 + Math.random() * 0.5) * (0.4 + 0.6 * s.level));
 
     const now = readings(m, s);
     const speed = Math.abs(s.v);
@@ -418,8 +492,8 @@ export class LanderScene extends Phaser.Scene {
     drawStar(this.speedStar, sx, sy, sr, speedStar(m, speed, used), C.hullDark);
     if (this.shown.numbers) this.safeTick.setVisible(this.targets.speed !== 'fast');
     this.tNet.setText(now.net);
-    const { w, h, full } = SPEED_BAR;
-    const filled = h * Math.min(1, speed / (m.safeSpeed * full));
+    const { w, h } = SPEED_BAR;
+    const filled = h * Math.min(1, speed / (m.safeSpeed * barFull(m)));
     this.speedFill.clear().fillStyle(look.fill, 1).fillRect(-w / 2, -filled, w, filled);
     // Level with the lander, but never off the top of the screen.
     this.speedBar.y = Math.max(y, h + 34);
@@ -428,6 +502,18 @@ export class LanderScene extends Phaser.Scene {
     const cy = y - 42;
     const a = this.arrows;
     a.clear();
+    if (m.lever) {
+      // The handle sits where the level is: close to the pull it clicks into place.
+      const bob = this.leverTouched ? null : 5 + 5 * Math.sin(this.time.now / 180);
+      this.leverG.clear();
+      drawLever(this.leverG, LEVER, leverLevel(m, this.leverPos), bob);
+      const push = (PAIR.pullLength * s.level) / matchLevel(m);
+      forcePair(a, LX, cy, push, this.matched ? 0.4 + 0.12 * Math.sin(this.time.now / 160) : 0);
+      this.tPull.setPosition(LX + PAIR.to + 12, cy + PAIR.pullLength / 2);
+      this.tPush.setVisible(s.burning).setPosition(LX + PAIR.to + 12, cy - Math.max(12, push / 2));
+      this.drawFuel(m, used, now.fuel);
+      return;
+    }
     if (this.shown.pull) {
       const len = weight(m) / newtonsPerPx(m);
       arrow(a, LX + 70, cy, -len, C.weight);
@@ -441,6 +527,12 @@ export class LanderScene extends Phaser.Scene {
       this.tPush.setPosition(LX - 90, cy - len / 2);
     }
 
+    this.drawFuel(m, used, now.fuel);
+  }
+
+  /** The fuel gauge, and the ghost of the try before. */
+  private drawFuel(m: Mission, used: number, fraction: string): void {
+    const s = this.s;
     // Fuel gauge, marked in eighths where the mission is about a fraction.
     const left = s.fuel / m.tank;
     const gq = this.gauge;
@@ -460,7 +552,7 @@ export class LanderScene extends Phaser.Scene {
       gq.fillStyle(C.slot, 1).fillCircle(x, y, 16);
       drawStar(gq, x, y, 13, this.targets.tank === 'lit', C.hullDark);
     }
-    this.tFuel.setText(now.fuel);
+    this.tFuel.setText(fraction);
 
     // Ghost of the previous try on this mission, at the same moment in time.
     this.ghostG.clear();
@@ -478,7 +570,8 @@ export class LanderScene extends Phaser.Scene {
   private touchdown(): void {
     this.phase = 'landing';
     this.wantBurn = false;
-    sfx.thrustOff();
+    this.leverFinger = null;
+    this.quiet();
     const m = this.mission;
     const speed = Math.abs(this.s.v);
     const used = fuelUsedFrac(m, this.s);
@@ -589,7 +682,7 @@ export class LanderScene extends Phaser.Scene {
 
   private goHome(): void {
     hush();
-    sfx.thrustOff();
+    this.quiet();
     this.scene.start('Hub');
   }
 }

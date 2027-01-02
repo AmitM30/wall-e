@@ -1,6 +1,7 @@
 import type * as Phaser from 'phaser';
 import { pathLayout } from '../../core/pathLayout';
 import { C, HEX, W, txt } from '../../core/ui';
+import { drawLever } from './lever';
 import { MISSIONS } from './missions';
 import type { Stage } from './stages';
 import { worldOf } from './worlds';
@@ -46,6 +47,69 @@ export function arrow(g: Phaser.GameObjects.Graphics, x: number, y: number, leng
   const neck = end + Math.sign(length) * head;
   g.lineStyle(width, color, 1).lineBetween(x, y, x, neck);
   g.fillStyle(color, 1).fillTriangle(x - width * 2, neck, x + width * 2, neck, x, end);
+}
+
+/** The two force arrows stand side by side on one line: the pull down from it, the push up. */
+export const PAIR = { pull: 62, push: 100, from: 46, to: 116, pullLength: 90 };
+
+/**
+ * The pull and the push beside a lander at (x, y), `push` pixels long. While the two are the
+ * same length, a soft light is behind them, `glow` strong.
+ */
+export function forcePair(g: Phaser.GameObjects.Graphics, x: number, y: number, push: number, glow: number): void {
+  const length = PAIR.pullLength;
+  if (glow > 0) {
+    for (const [grow, strength] of [[16, 0.4], [8, 0.7], [0, 1]]) {
+      g.fillStyle(C.fuelLight, glow * strength * 0.5).fillRoundedRect(
+        x + PAIR.from - grow,
+        y - length - 8 - grow,
+        PAIR.to - PAIR.from + 2 * grow,
+        2 * length + 16 + 2 * grow,
+        24 + grow,
+      );
+    }
+  }
+  arrow(g, x + PAIR.pull, y, -length, C.weight, 8);
+  arrow(g, x + PAIR.push, y, push, C.thrust, 8);
+  g.lineStyle(3, C.hull, 0.9).lineBetween(x + PAIR.from, y, x + PAIR.to, y);
+}
+
+/** One turn of the card's picture of the lever. */
+const LIFT_MS = 4200;
+
+/**
+ * The picture for the lever missions: the lever goes up, the push grows beside the pull, and
+ * stops where the two are the same, which lights them. With `tooFast` it first goes further.
+ * `match` is where on the lever that is.
+ */
+export function matchPicture(
+  scene: Phaser.Scene,
+  top: number,
+  match: number,
+  tooFast: boolean,
+): { art: Phaser.GameObjects.Container; move: (ms: number) => void } {
+  const g = scene.add.graphics();
+  const art = scene.add.container(0, 0, [g]);
+  const lever = { x: W / 2 - 120, top: top + 34, bottom: top + 206 };
+  const draw = (level: number, glow: number) => {
+    g.clear();
+    drawLever(g, lever, level, null, 0.7);
+    forcePair(g, W / 2, top + 120, (PAIR.pullLength * level) / match, glow);
+  };
+  // Points of one turn: [when, level].
+  const more = Math.min(1, match * 1.5);
+  const points = tooFast
+    ? [[0, 0], [500, 0], [1300, more], [2100, more], [2600, match], [LIFT_MS, match]]
+    : [[0, 0], [600, 0], [2000, match], [LIFT_MS, match]];
+  const matched = points[points.length - 2][0];
+  const move = (ms: number) => {
+    const t = ms % LIFT_MS;
+    const next = points.findIndex(([when]) => when > t);
+    const [from, a] = points[next - 1];
+    const [to, b] = points[next];
+    draw(a + ((b - a) * (t - from)) / (to - from), t >= matched ? 0.4 + 0.1 * Math.sin(t / 150) : 0);
+  };
+  return { art, move };
 }
 
 /** The height the ball falls in the picture, in metres and in pixels. */

@@ -8,6 +8,9 @@ import {
   gentleSpeed,
   initialState,
   judge,
+  leverLevel,
+  leverToward,
+  matchLevel,
   netForce,
   overBudget,
   speedLook,
@@ -21,6 +24,7 @@ import {
 
 /**
  * A pilot who brakes in good time, with engine to spare, and then lets go and holds again.
+ * With a lever they correct it all the way down, and a late start is the lever left at nothing.
  * `shift` starts the first burn that many seconds late, or early when negative.
  */
 function sensible(m: Mission, shift: number) {
@@ -31,6 +35,10 @@ function sensible(m: Mission, shift: number) {
   let since: number | null = null;
   let burn = false;
   while (!s.landed && s.t < 120) {
+    if (m.lever) {
+      s = step(s, s.t < shift ? 0 : leverToward(m, -s.v, aim), m);
+      continue;
+    }
     const early = Math.max(0, -shift);
     const falling = -s.v;
     if (since === null && tooFast(s.h - falling * early, falling + m.g * early)) since = s.t;
@@ -196,6 +204,49 @@ describe('the star targets shown in flight', () => {
       expect(overBudget(m, m.fuelLimit)).toBe(false);
       expect(overBudget(m, m.fuelLimit + JUST)).toBe(true);
     }
+  });
+});
+
+describe('the lever', () => {
+  const levers = MISSIONS.filter((m) => m.lever);
+  /** A flight with the lever put at `at` in half a second, and left there. */
+  const leftAt = (m: Mission, at: number) => {
+    let s = initialState(m);
+    while (!s.landed && s.t < 120) s = step(s, leverLevel(m, Math.min(1, s.t / 0.5) * at), m);
+    return { ...s, outcome: s.landed ? judge(m, Math.abs(s.v), fuelUsedFrac(m, s)) : 'crash' };
+  };
+
+  it('is on the two missions about push against pull', () => {
+    expect(levers.map((m) => [m.id, m.stage])).toEqual([[8, 3], [9, 3]]);
+  });
+
+  it('clicks into place where the push is as long as the pull, and only close to it', () => {
+    for (const m of levers) {
+      const match = matchLevel(m);
+      expect(leverLevel(m, match * 0.95)).toBe(match);
+      expect(leverLevel(m, match * 1.05)).toBe(match);
+      expect(leverLevel(m, match * 0.92)).toBeCloseTo(match * 0.92);
+      expect(netForce(m, leverLevel(m, match * 1.05))).toBeCloseTo(0);
+      expect([leverLevel(m, -1), leverLevel(m, 2)]).toEqual([0, 1]);
+    }
+  });
+
+  it('matches at a different place on each, so that the place cannot be learned', () => {
+    const [a, b] = levers.map(matchLevel);
+    expect(Math.abs(a - b)).toBeGreaterThan(0.09);
+  });
+
+  it('lands "Hold steady" when the push is matched and kept', () => {
+    const m = levers[0];
+    expect(leftAt(m, matchLevel(m)).outcome).toBe('landed');
+  });
+
+  it('does not land a lever that is put anywhere and left', () => {
+    for (const m of levers) {
+      for (const at of [0, 0.15, 0.3, 0.8, 0.9, 1]) expect(leftAt(m, at).outcome, `mission ${m.id} at ${at}`).toBe('crash');
+    }
+    // Starting too fast, matching alone keeps the speed: first more push than pull.
+    expect(leftAt(levers[1], matchLevel(levers[1])).outcome).toBe('crash');
   });
 });
 
