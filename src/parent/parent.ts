@@ -142,7 +142,7 @@ async function render(close: () => void, news = ''): Promise<void> {
       <p>${profiles.length} player${profiles.length === 1 ? '' : 's'}, ${family} family stars,
          ${attempts.length} tries logged over ${days} day${days === 1 ? '' : 's'}.</p>
       ${sections.join('')}
-      <p>Mastery needs 8 of the last 10 first tries right, at a hard enough level.
+      <p>Mastery needs at least 6 first tries, 4 out of 5 of the latest right, at a hard enough level.
          Only first tries count, so guessing does not move the meter.</p>
 
       <h2>Family treats</h2>
