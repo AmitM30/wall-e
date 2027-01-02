@@ -2,7 +2,7 @@
 // from browser.mjs.
 
 import assert from 'node:assert/strict';
-import { Then, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 import { eventually } from '../support/device.mjs';
 
 When('{string} finishes the level on the {word} with every launch right first time', async function (_tag, name) {
@@ -11,6 +11,35 @@ When('{string} finishes the level on the {word} with every launch right first ti
 
 When('{string} finishes the level on the {word} with {int} launches wrong at first', async function (_tag, name, misses) {
   this.rockets = await (await this.device(name)).finishMake10Level(misses);
+});
+
+// As a child who played the levels before it: a star on "All mixed" opens it.
+Given('{string} has got as far as Take away on the {word}', async function (tag, name) {
+  const device = await this.device(name);
+  await device.page.evaluate(async (t) => {
+    const { store } = window.__wallE;
+    const { id } = (await store.get('profiles', [])).find((p) => p.tag === t);
+    await store.set(`stars.${id}`, { 'make10:5': 2 });
+  }, tag);
+});
+
+When('{string} starts Take away on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  await device.tap(await device.shown('Hub', 'Make 10'));
+  await device.tap(await device.shown('Make10', '8'));
+  await device.make10Round();
+});
+
+Then('one rocket of each size from {int} to {int} came to the {word}, every one full', async function (from, to, name) {
+  const sizes = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  assert.deepEqual(this.rockets.map((r) => r.target).sort((a, b) => a - b), sizes);
+  assert.deepEqual(this.rockets.map((r) => r.full), this.rockets.map((r) => r.target));
+});
+
+Then('the {word} said how many may stay for each of them', async function (name) {
+  const said = (await (await this.device(name)).spoken()).join(' ');
+  const asked = [...said.matchAll(/Keep (\d)\./g)].map((m) => Number(m[1]));
+  assert.deepEqual(asked, this.rockets.map((r) => r.target - r.need));
 });
 
 Then('the level took six launches', function () {

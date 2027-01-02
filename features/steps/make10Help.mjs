@@ -31,6 +31,16 @@ When('the rocket on the {word} has one empty space', async function (name) {
   assert.equal((await device.make10Round()).need, 1);
 });
 
+Then('the tank on the {word} is full again', async function (name) {
+  const { full, target } = await (await this.device(name)).make10Round();
+  assert.equal(full, target);
+});
+
+Then('the {word} counted what has to go', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.match((await device.spoken()).join(' '), /Count what has to go\. 1\./));
+});
+
 Then('the right stack comes to glow on the {word}', async function (name) {
   const device = await this.device(name);
   await eventually(async () => {

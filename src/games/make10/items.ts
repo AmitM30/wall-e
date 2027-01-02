@@ -1,15 +1,23 @@
 import type { RatedItem } from '../../core/elo';
 
+/** What every kind of round is picked by: its rating, its skill, and the one stack that is right. */
+export interface RoundItem extends RatedItem {
+  /** The places of the rocket's tank. */
+  target: number;
+  /** The size of the right stack. */
+  need: number;
+  /** The biggest stack that may be offered. */
+  most: number;
+  skillId: string;
+}
+
 /**
  * A number-bond item: the tank already `have`s some blocks and `need`s the
  * rest to reach `target`. Difficulty is an Elo rating; bigger gaps are harder
  * to see at a glance, and 5 + 5 is easier than its neighbours.
  */
-export interface BondItem extends RatedItem {
-  target: number;
+export interface BondItem extends RoundItem {
   have: number;
-  need: number;
-  skillId: string;
 }
 
 const DIFFICULTY_5: Record<number, number> = { 1: 820, 2: 850, 3: 880, 4: 900 };
@@ -50,6 +58,7 @@ export function bondItems(target: number): BondItem[] {
       target,
       have: target - need,
       need,
+      most: Math.min(9, target),
       skillId: skillFor(target),
     });
   }
@@ -60,14 +69,14 @@ export function bondItems(target: number): BondItem[] {
 const DISTRACTORS = 2;
 
 /** The wrong stacks to choose from: those one block out, and those further out. */
-function misses(item: BondItem): { near: number[]; far: number[] } {
-  const fits = (n: number) => n >= 1 && n <= Math.min(9, item.target);
+function misses(item: RoundItem): { near: number[]; far: number[] } {
+  const fits = (n: number) => n >= 1 && n <= item.most;
   const { need } = item;
   return { near: [need - 1, need + 1].filter(fits), far: [need - 2, need + 2, need + 3, need - 3].filter(fits) };
 }
 
 /** Every stack `makeOptions` can offer for an item: the voice needs words for each. */
-export function possibleOptions(item: BondItem): number[] {
+export function possibleOptions(item: RoundItem): number[] {
   const { near, far } = misses(item);
   return [item.need, ...near, ...(near.length < DISTRACTORS ? far : [])];
 }
@@ -76,7 +85,7 @@ export function possibleOptions(item: BondItem): number[] {
  * Three stack sizes to offer: the right one plus two near misses.
  * Near misses (one more, one fewer) are what make the choice a real one.
  */
-export function makeOptions(item: BondItem, rng: () => number = Math.random): number[] {
+export function makeOptions(item: RoundItem, rng: () => number = Math.random): number[] {
   const { near, far } = misses(item);
   const distractors: number[] = [];
   for (const pool of [near, far]) {

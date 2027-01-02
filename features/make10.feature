@@ -27,6 +27,15 @@ Feature: Make 10 goes straight on to the next level
     When "Nova" taps the tick on the tablet
     Then level 3 pulses on the tablet's level path
 
+  Scenario: Take away, where full rockets are too heavy to lift off
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as Take away on the tablet
+    When "Comet" starts Take away on the tablet
+    And "Comet" finishes the level on the tablet with every launch right first time
+    Then the level took six launches
+    And one rocket of each size from 5 to 10 came to the tablet, every one full
+    And the tablet said how many may stay for each of them
+
   Scenario: With one star, the same level pulses again
     Given "Comet", age 5, plays on the tablet
     When "Comet" starts Make 10 on the tablet

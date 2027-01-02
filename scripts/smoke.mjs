@@ -127,7 +127,7 @@ try {
     const { left, right, top, bottom } = o.getBounds();
     return { text: o.text, left, right, top, bottom };
   })`);
-  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed', 'the path has seven stops, in order');
+  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed,Take away', 'the path has eight stops, in order');
   const clash = names.find((a, i) => a.left < 0 || a.right > 1024 || names.some((b, k) => k > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
   check(!clash, `no name on it runs into another${clash ? `: ${clash.text}` : ''}`);
   await tapStop(1);
@@ -269,6 +269,62 @@ try {
   await page.screenshot({ path: `${SHOTS}/6f-make10-make-7-right.png` });
   check((await spoken()).endsWith(` ${round.have} and ${round.need} make 7.`), `the right one is said as "${round.have} and ${round.need} make 7."`);
   await waitFor(`${scene('Make10')}.launches === ${launched + 1}`, 'and the rocket launches', 20000);
+
+  // ---- Take away: the rocket arrives full, and a crate takes out what may not stay.
+  // A star of its own opens the level. It is taken back at once, so that no count below changes.
+  const setStars = (change) =>
+    page.evaluate(async (more) => {
+      const st = window.__wallE.store;
+      const key = 'stars.' + (await st.get('profiles', [])).find((k) => k.tag === 'Comet').id;
+      const was = await st.get(key, {});
+      await st.set(key, more.all ?? { ...was, ...more.add });
+      return was;
+    }, change);
+  const realStars = await setStars({ add: { 'make10:8': 1 } });
+  await page.evaluate(`${scene('Make10')}.scene.restart()`);
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'back on the path again');
+  await sleep(300);
+  await tapStop(8);
+  await setStars({ all: realStars });
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'the take-away level starts');
+  const take = await page.evaluate(`(() => {
+    const s = ${scene('Make10')};
+    return { full: s.round.item.target, need: s.round.item.need, stacks: s.stacks.map((k) => ({ n: k.n, x: k.homeX, y: k.homeY })) };
+  })()`);
+  const stay = take.full - take.need;
+  const inTank = () => page.evaluate(`${scene('Make10')}.tank.blocks.filter((b) => b.texture.key === 'block-fuel').length`);
+  check((await inTank()) === take.full, `its tank is full, with ${take.full} blocks`);
+  check((await spoken()).endsWith(` Too heavy! Keep ${stay}.`), `and the voice says "Too heavy! Keep ${stay}."`);
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/6g-take-rest.png` });
+  // The crate that takes the most, if it is not the right one, so that the picture shows a lot of it.
+  const other = [...take.stacks].sort((a, b) => b.n - a.n).find((k) => k.n !== take.need);
+  const takeSentence = `${take.full} take away ${other.n} leaves ${take.full - other.n}. ${other.n > take.need ? 'Not enough left.' : 'Too many left.'}`;
+  await drag(other);
+  await sleep(260 + (other.n - 1) * 95);
+  await page.screenshot({ path: `${SHOTS}/6h-take-hop.png` });
+  await sleep((other.n - 1) * 95 + 800);
+  await page.screenshot({ path: `${SHOTS}/6i-take-wrong.png` });
+  check((await spoken()).endsWith(` ${takeSentence}`), `the wrong crate is said as "${takeSentence}"`);
+  await waitFor(`${scene('Make10')}.busy === false`, 'and the blocks hop back');
+  check((await inTank()) === take.full, 'into a tank that is full again');
+  await drag(other);
+  await waitFor(`${scene('Make10')}.rocket.list.filter((o) => o.type === 'Text' && o.alpha === 1).length === ${take.need}`, 'a second miss counts what has to go');
+  await page.screenshot({ path: `${SHOTS}/6j-take-counting.png` });
+  check((await spoken()).includes(' Count what has to go. 1.'), 'out loud');
+  await waitFor(
+    `${scene('Make10')}.stacks.filter((k) => k.c.getByName('glow')).map((k) => k.n).join() === '${take.need}'`,
+    `and then the right crate, ${take.need}, glows`,
+  );
+  await sleep(650);
+  await page.screenshot({ path: `${SHOTS}/6k-take-glow.png` });
+  const gone = await page.evaluate(`${scene('Make10')}.launches`);
+  await drag(take.stacks.find((k) => k.n === take.need));
+  await sleep(200 + take.need * 190 + 800);
+  await page.screenshot({ path: `${SHOTS}/6l-take-right.png` });
+  check((await spoken()).endsWith(` ${take.full} take away ${take.need} leaves ${stay}.`), 'the right crate is said as a number sentence');
+  check((await inTank()) === stay, `and ${stay} blocks stay`);
+  await waitFor(`${scene('Make10')}.launches === ${gone + 1}`, 'so the rocket launches', 20000);
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the home button returns to the hub');
   await sleep(1200);
