@@ -204,7 +204,15 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-robot-workshop | And the Ring Station has a new robot workshop! | `building-robot-workshop.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
-## 10. When the stack is wrong (64)
+## 10. When a new game opens (3)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| game-tomorrow | A new game opens tomorrow. | `game-tomorrow.m4a` |
+| game-open | A new game is open! | `game-open.m4a` |
+| game-more-stars | Get more stars to open this present. | `game-more-stars.m4a` |
+
+## 11. When the stack is wrong (64)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -273,7 +281,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-19-2-21 | 19 and 2 make 21. | `make-19-2-21.m4a` |
 | make-19-3-22 | 19 and 3 make 22. | `make-19-3-22.m4a` |
 
-## 11. Take away, when the crate is wrong (3)
+## 12. Take away, when the crate is wrong (3)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -281,7 +289,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 12. Push and Roll (5)
+## 13. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -291,7 +299,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-slope | From higher up the slope, the cart gets more speed. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
-## 13. The badges of the other games, and how to earn each badge (17)
+## 14. The badges of the other games, and how to earn each badge (17)
 
 | Key | Say this | File name |
 | --- | --- | --- |

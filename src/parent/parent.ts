@@ -1,5 +1,7 @@
 import { avatarSvg } from '../core/avatars';
+import { CATALOG } from '../core/catalog';
 import { masteryPct } from '../core/elo';
+import { gamesForEach, openNow } from '../core/gameGate';
 import { escapeHtml, whenText } from '../core/html';
 import { ideasHtml } from '../core/ideasHtml';
 import { newVersionReady } from '../core/newVersion';
@@ -83,7 +85,8 @@ async function render(close: () => void, news = ''): Promise<void> {
   const family = await familyStars();
   const sections: string[] = [];
   const players: Player[] = [];
-  for (const p of profiles) {
+  const gates = await gamesForEach(profiles.map((p) => p.id));
+  for (const [i, p] of profiles.entries()) {
     const stars = await getStars(p.id);
     const total = totalStars(stars);
     players.push({ ...p, stars: total });
@@ -102,6 +105,13 @@ async function render(close: () => void, news = ''): Promise<void> {
       </tr>`;
     }).join('');
     const playedDays = new Set(mine.map((a) => new Date(a.ts).toDateString())).size;
+    const wrapped = CATALOG.filter((g) => !gates[i].open.has(g.id))
+      .map(
+        (g) => `<div class="row wrapped-game"><span>${g.title} is still wrapped.</span>
+          <button class="open-now" data-child="${escapeHtml(p.id)}" data-game="${g.id}"
+                  aria-label="Open ${g.title} now for ${escapeHtml(p.tag)}">Open now</button></div>`,
+      )
+      .join('');
     sections.push(`
       <div class="player">
         ${avatarSvg(p.avatar, 48)}
@@ -117,7 +127,8 @@ async function render(close: () => void, news = ''): Promise<void> {
           : '<p>No games played yet.</p>'
       }
       ${rows || mine.length > 0 ? weekHtml(mine, Date.now(), true) : ''}
-      ${ideasHtml(stars)}`);
+      ${ideasHtml(stars)}
+      ${wrapped}`);
   }
 
   const treats = await getTreats();
@@ -153,6 +164,8 @@ async function render(close: () => void, news = ''): Promise<void> {
       <p>${profiles.length} player${profiles.length === 1 ? '' : 's'}, ${family} family stars,
          ${attempts.length} tries logged over ${days} day${days === 1 ? '' : 's'}.</p>
       ${sections.join('')}
+      <p>A new game opens the day after a child has two thirds of the stars of the one before.
+         "Open now" opens one on this device at once.</p>
       <p>Mastery needs at least 6 first tries, 4 out of 5 of the latest right, at a hard enough level.
          Only first tries count, so guessing does not move the meter.</p>
 
@@ -224,6 +237,14 @@ async function render(close: () => void, news = ''): Promise<void> {
       const place = root.scrollTop;
       await openProfileForm(true, profiles.find((p) => p.id === b.dataset.id));
       root.hidden = false;
+      await render(close);
+      root.scrollTop = place;
+    }),
+  );
+  root.querySelectorAll<HTMLButtonElement>('button.open-now').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const place = root.scrollTop;
+      await openNow(b.dataset.child!, b.dataset.game!);
       await render(close);
       root.scrollTop = place;
     }),

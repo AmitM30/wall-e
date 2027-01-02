@@ -130,6 +130,13 @@ Given('{string}, age {int}, has six made-up games on the Art path of the {word}'
     }));
     // Between Numbers and Physics, as the hub draws it.
     catalog.splice(catalog.findIndex((g) => g.path === 'physics'), 0, ...games);
+  });
+  // As a parent's "Open now" on the last of them: these scenarios are about sliding, not about what is wrapped.
+  await device.page.evaluate(async () => {
+    const store = window.__wallE.store;
+    const [player] = await store.get('profiles', []);
+    const kept = await store.get(`games.${player.id}`, {});
+    await store.set(`games.${player.id}`, { open: [...(kept.open ?? []), 'art-6'], wrapped: [] });
     window.__wallE.game.scene.getScene('Hub').scene.restart();
   });
   await eventually(async () => assert.equal(await artRow(device.page), 0));

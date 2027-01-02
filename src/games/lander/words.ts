@@ -1,3 +1,4 @@
+import { GAME_TOMORROW } from '../../core/endLines';
 import { buildingByName, placeOf } from '../../core/stars';
 import type { Badge } from '../../core/badges';
 import { levelNumber } from '../../core/catalog';
@@ -37,6 +38,8 @@ export interface News {
   /** A new building, and whether a family treat waits there. */
   opened: string | null;
   treat: boolean;
+  /** Whether this landing finished the game, so that a new one opens tomorrow. */
+  newGame?: boolean;
 }
 
 // ---- Before the flight
@@ -111,11 +114,15 @@ const metresPerSecond = (speed: number): string => `${(Math.ceil(speed * 10) / 1
 /** The end card: a title, how fast the landing was, and one line more, which news takes over. */
 export function endWords(f: Flight, news: News, longSession: boolean) {
   const fresh = longSession ? null : newsLine(news);
+  const long = longSession ? '15 minutes of flying. A good place to stop for today.' : null;
+  // That a new game opens tomorrow takes the place of the next star, and stands under any other news.
+  const newGame = news.newGame ? GAME_TOMORROW.text : null;
+  const said = [long ?? fresh, newGame].filter(Boolean).join('\n');
   return {
     title: titleOf(f),
     speed: speedLine(f),
-    next: longSession ? '15 minutes of flying. A good place to stop for today.' : (fresh ?? nextLine(f)),
-    isNews: fresh !== null,
+    next: said || nextLine(f),
+    isNews: fresh !== null || newGame !== null,
   };
 }
 

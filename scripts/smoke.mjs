@@ -87,7 +87,8 @@ async function learningPaths() {
     await sleep(900);
   };
   await give({ make10: 1, 'push-roll': 2 });
-  check((await marked(page)) === 'Make 10, Lunar Lander', 'two thirds of Push and Roll marks the lander');
+  // The lander is for older children than 8: it stays wrapped, and the physics path has nothing left to point at.
+  check((await marked(page)) === 'Make 10', 'two thirds of Push and Roll at 8 leaves the lander wrapped');
   await page.screenshot({ path: `${SHOTS}/31-hub-halfway.png` });
 
   await page.mouse.click(980, 44);
@@ -104,8 +105,113 @@ async function learningPaths() {
   await hub();
 
   await give({ make10: 3, 'push-roll': 3, lander: 3 });
+  // The lander had its paper on until now: a finger on the bare ground, and a moment for it to come off.
+  await page.mouse.click(512, 745);
+  await sleep(2500);
   check((await marked(page)) === '', 'with every star nothing is marked');
   await page.screenshot({ path: `${SHOTS}/32-hub-everything.png` });
+  await device.close();
+}
+
+/** A child of 7 finishes Make 10, and Push and Roll is there the next morning: on a device of their own. */
+async function newGameTomorrow() {
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // The voice is written down, and the clock can be moved on by days.
+  await page.evaluateOnNewDocument(() => {
+    window.spoken = [];
+    window.speechSynthesis.speak = (words) => window.spoken.push(words.text);
+    const shift = Number(localStorage.getItem('smoke.clockShift') ?? 0);
+    const Real = Date;
+    window.Date = class extends Real {
+      constructor(...args) {
+        if (args.length) super(...args);
+        else super(Real.now() + shift);
+      }
+      static now() {
+        return Real.now() + shift;
+      }
+    };
+  });
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Bo');
+  await page.click('button.age:nth-child(4)');
+  await page.click('#create');
+  const hub = () => page.waitForFunction(`window.__wallE.game.scene.isActive('Hub')`);
+  await hub();
+  await sleep(900);
+  const running = () => page.evaluate(() => window.__wallE.game.scene.getScenes(true).map((s) => s.scene.key).join());
+  const said = (line) => page.evaluate((l) => window.spoken.filter((s) => s.endsWith(l)).length, line);
+  await page.screenshot({ path: `${SHOTS}/40-hub-wrapped.png` });
+  // Where the present of Push and Roll stands: first on the Physics row.
+  const tapPresent = () => page.mouse.click(261, 380);
+  await tapPresent();
+  await sleep(400);
+  check((await running()) === 'Hub' && (await said('Get more stars to open this present.')) === 1, 'a wrapped game starts nothing, and says what it takes');
+
+  // Five levels done, so the sixth takes Make 10 to two thirds.
+  await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const [p] = await st.get('profiles', []);
+    await st.set('stars.' + p.id, Object.fromEntries([1, 6, 7, 2, 3].map((n) => [`make10:${n}`, 3])));
+    window.__wallE.game.scene.getScene('Hub').scene.start('Make10');
+  });
+  const S = `window.__wallE.game.scene.getScene('Make10')`;
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Make10') && ${S}.children.getByName('path') !== null`);
+  await sleep(400);
+  await page.mouse.click(...(await page.evaluate(`(({ x, y }) => [x, y])(${S}.children.getByName('path').getByName('stop-6'))`)));
+  for (let n = 0; n < 6; n++) {
+    await page.waitForFunction(`${S}.busy === false && ${S}.launches === ${n}`, { timeout: 30000 });
+    const from = await page.evaluate(`(() => { const s = ${S}; const k = s.stacks.find((k) => k.n === s.round.item.need); return { x: k.homeX, y: k.homeY }; })()`);
+    await sleep(500);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(600, 500, { steps: 6 });
+    await page.mouse.move(300, 480, { steps: 8 });
+    await page.mouse.up();
+  }
+  await page.waitForFunction(`${S}.children.list.some((o) => o.list?.[1]?.text === '\\u2713' && o.alpha === 1)`, { timeout: 30000 });
+  await sleep(900);
+  check((await said('A new game opens tomorrow.')) === 1, 'the level that reaches two thirds says a new game opens tomorrow');
+  await page.screenshot({ path: `${SHOTS}/41-new-game-tomorrow.png` });
+  await page.mouse.click(48, 48);
+  await hub();
+  await sleep(900);
+  await page.screenshot({ path: `${SHOTS}/42-hub-opens-tomorrow.png` });
+  await tapPresent();
+  await sleep(400);
+  check((await running()) === 'Hub' && (await said('A new game opens tomorrow.')) === 2, 'and stays shut today');
+
+  await page.mouse.click(980, 44);
+  await page.waitForSelector('#gate');
+  const [a, b] = (await page.$eval('#parent p', (p) => p.textContent)).match(/\d+/g).map(Number);
+  await page.type('#gate', String(a * b));
+  await page.click('#go');
+  await page.waitForSelector('.wrapped-game');
+  check((await page.$$eval('button.open-now', (all) => all.map((o) => o.getAttribute('aria-label')).join())) === 'Open Push and Roll now for Bo,Open Lunar Lander now for Bo', 'the parent page offers to open each wrapped game');
+  await page.$eval('.wrapped-game', (e) => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: `${SHOTS}/43-parent-open-now.png` });
+  await page.click('#back');
+
+  await page.evaluate(() => localStorage.setItem('smoke.clockShift', String(24 * 3600 * 1000)));
+  await page.reload({ waitUntil: 'load' });
+  await hub();
+  await sleep(300);
+  // A browser that has had no tap waits for one.
+  await page.mouse.click(512, 745);
+  await page.waitForFunction(() => window.spoken.includes('A new game is open!'), { timeout: 20000 });
+  await sleep(150);
+  await page.screenshot({ path: `${SHOTS}/44-unwrapping.png` });
+  await sleep(1500);
+  await page.screenshot({ path: `${SHOTS}/45-hub-unwrapped.png` });
+  check((await marked(page)) === 'Push and Roll', 'the next morning it has unwrapped, and is next');
+  await page.reload({ waitUntil: 'load' });
+  await hub();
+  await sleep(6000);
+  check((await said('A new game is open!')) === 0, 'once only');
   await device.close();
 }
 
@@ -1366,6 +1472,7 @@ try {
   await old.close();
 
   await learningPaths();
+  await newGameTomorrow();
   await pushAndRoll();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

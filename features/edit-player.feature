@@ -6,7 +6,8 @@ Feature: A parent can put a player right
 
   Scenario: A wrong age is put right, and the mark moves
     Given "Comet", age 6, plays on the tablet
-    Then "Push and Roll" is marked "Next for you" on the tablet
+    Then "Make 10" is marked "Next for you" on the tablet
+    And "Push and Roll" is wrapped on the tablet
     When a parent changes the age of "Comet" to 11 on the tablet
     Then "Lunar Lander" is marked "Next for you" on the tablet
 

@@ -114,6 +114,11 @@ export const sfx = {
   tap(): void {
     tone(660, 0.05, 'triangle', 0.08);
   },
+  /** Wrapping paper: a present that stays shut, or one that opens. */
+  rustle(): void {
+    burst(0.12, 0.14, 3200, 900);
+    burst(0.14, 0.1, 2600, 700, 0.1);
+  },
   chime(): void {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.12, i * 0.09));
   },
