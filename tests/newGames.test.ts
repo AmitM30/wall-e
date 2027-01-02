@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG, gameById, type GameEntry, type PathId } from '../src/core/catalog';
+import { CATALOG, PATHS, gameById, type GameEntry, type PathId } from '../src/core/catalog';
 import { dayOf, gameGate, mergeKept, toUnwrap, type Facts, type Gate, type Kept } from '../src/core/newGames';
 import type { StarMap } from '../src/core/stars';
 
@@ -65,7 +65,8 @@ describe('children who have stars from before', () => {
   });
 
   it('keeps a game that was practised but never starred, such as a lander that only crashed', () => {
-    const g = gate(11, starsOn(gameById('make10'), 3), { practised: { lander: MON } });
+    expect(gate(5, starsOn(gameById('make10'), 3)).open.has('lander')).toBe(false);
+    const g = gate(5, starsOn(gameById('make10'), 3), { practised: { lander: MON } });
     expect(g.open.has('lander')).toBe(true);
   });
 
@@ -228,6 +229,92 @@ describe('a longer catalogue', () => {
   it('leaves no child without a game of their age', () => {
     expect(open(at(9, {}, {}, MON), MANY)).toEqual(['make', 'hop', 'pattern', 'float', 'push']);
     expect(open(at(6, {}, {}, MON), MANY)).toEqual(['make']);
+  });
+
+  it('waits for the last open game too, when the one that unwrapped last is done', () => {
+    const stars = { ...enough('make', MANY), ...enough('hop', MANY), 'float:1': 1 };
+    const g = at(7, stars, { latest: 'hop', reached: { make: MON, hop: MON } }, TUE);
+    expect(g.after).toEqual(['float', 'hop']);
+    expect(g.open.has('pattern')).toBe(false);
+    expect(g.tomorrow).toBe(false);
+  });
+
+  it('opens the first game of a new child whose parent has opened another', () => {
+    expect(open(at(7, {}, { open: ['push'] }, MON), MANY)).toContain('make');
+  });
+
+  it('keeps the promise of tomorrow through an "Open now" on a later game', () => {
+    const today = at(7, enough('make', MANY), {}, MON);
+    expect(today).toMatchObject({ next: 'hop', tomorrow: true });
+    const parent = { ...today.kept, open: [...today.kept.open!, 'float'] };
+    // The same day the promise still stands, for the same game.
+    expect(at(7, enough('make', MANY), parent, MON)).toMatchObject({ next: 'hop', tomorrow: true });
+    const morning = at(7, enough('make', MANY), parent, TUE);
+    expect(morning.open.has('hop')).toBe(true);
+    expect(toUnwrap(morning)).toContain('hop');
+    expect(morning.open.has('pattern')).toBe(false);
+  });
+
+  it('keeps the promise of another day however late the child comes back', () => {
+    const today = at(7, enough('make', MANY), {}, MON);
+    const parent = { ...today.kept, open: [...today.kept.open!, 'push'] };
+    expect(at(7, enough('make', MANY), parent, '2027-03-01').open.has('hop')).toBe(true);
+  });
+});
+
+/** The catalogue with the three games that are coming. */
+const coming = (id: string, path: PathId, order: number): GameEntry => ({
+  ...made(id, path, order, 4, 7),
+  levels: [1, 2, 3, 4, 5, 6].map((n) => ({ key: `${id}:${n}`, name: 'x' })),
+});
+const pathAt = (g: GameEntry) => PATHS.findIndex((p) => p.id === g.path);
+const COMING = [
+  ...CATALOG,
+  coming('moon-hopper', 'numbers', 20),
+  coming('pattern-path', 'numbers', 30),
+  coming('mirror-blocks', 'art', 10),
+].sort((a, b) => pathAt(a) - pathAt(b) || a.order - b.order);
+
+describe('the three coming games, for a family that has had this version a week', () => {
+  const NEW = ['moon-hopper', 'pattern-path', 'mirror-blocks'];
+  const at = (games: GameEntry[], stars: StarMap, kept: Kept, today: string) =>
+    gameGate({ games, age: 5, stars, practised: {}, kept, today });
+  /** A week of the hub being drawn, before the new games arrive. */
+  const week = (stars: StarMap) => {
+    let g = at(CATALOG, stars, {}, '2027-03-01');
+    for (let day = 2; day <= 7; day++) g = at(CATALOG, stars, g.kept, `2027-03-0${day}`);
+    return g.kept;
+  };
+  const some = starsOn(gameById('make10'), 3);
+
+  it('unwraps Moon Hopper when it arrives for a child who has finished Make 10', () => {
+    const g = at(COMING, enough('make10'), week(enough('make10')), '2027-03-08');
+    expect(NEW.filter((id) => g.open.has(id))).toEqual(['moon-hopper']);
+    expect(toUnwrap(g)).toEqual(['moon-hopper']);
+  });
+
+  it('wraps all three for a child who has not', () => {
+    const g = at(COMING, some, week(some), '2027-03-08');
+    expect(NEW.filter((id) => g.open.has(id))).toEqual([]);
+    expect(g).toMatchObject({ next: 'moon-hopper', tomorrow: false });
+  });
+
+  it('keeps each promise with "Open now" in between, one game a day', () => {
+    const arrives = at(COMING, some, week(some), '2027-03-08');
+    let stars = enough('make10');
+    const evening = at(COMING, stars, arrives.kept, '2027-03-08');
+    expect(evening).toMatchObject({ next: 'moon-hopper', tomorrow: true });
+    // A parent opens Mirror Blocks at once.
+    const parent = { ...evening.kept, open: [...evening.kept.open!, 'mirror-blocks'] };
+    const morning = at(COMING, stars, parent, '2027-03-09');
+    expect(NEW.filter((id) => morning.open.has(id))).toEqual(['moon-hopper', 'mirror-blocks']);
+    expect(toUnwrap(morning)).toEqual(['moon-hopper', 'mirror-blocks']);
+    // Then Pattern Path waits for the games before it in the usual way.
+    const seen = { ...morning.kept, wrapped: morning.kept.wrapped!.filter((id) => !toUnwrap(morning).includes(id)) };
+    stars = { ...stars, ...enough('moon-hopper', COMING), ...enough('mirror-blocks', COMING) };
+    const done = at(COMING, stars, seen, '2027-03-09');
+    expect(done).toMatchObject({ next: 'pattern-path', tomorrow: true });
+    expect(toUnwrap(at(COMING, stars, done.kept, '2027-03-10'))).toEqual(['pattern-path']);
   });
 });
 

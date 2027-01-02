@@ -59,6 +59,17 @@ describe('a new game opens the next day', () => {
     expect((await gamesFor(id)).open.has('push-roll')).toBe(false);
   });
 
+  it('is said only for the game the next one waits for', async () => {
+    const { id } = await addProfile('Comet', 9, 0);
+    let ends = [];
+    for (const { key } of gameById('push-roll').levels) ends.push(await bankStars(id, key, 2));
+    expect(ends.filter((e) => e.newGame)).toHaveLength(1);
+    // Make 10 reaches two thirds the same day, with the lander still to open: nothing more is said.
+    ends = await playMake10(id, 6);
+    expect(ends.some((e) => e.newGame)).toBe(false);
+    expect(await gamesFor(id)).toMatchObject({ next: 'lander', tomorrow: true });
+  });
+
   it('says nothing when no game is waiting', async () => {
     const { id } = await addProfile('Comet', 5, 0);
     expect((await playMake10(id, 6)).some((e) => e.newGame)).toBe(false);

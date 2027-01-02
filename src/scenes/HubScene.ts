@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { drawAvatar } from '../core/avatars';
 import { gamesFor } from '../core/gameGate';
+import { dayOf } from '../core/newGames';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { PLACES, familyStars, getStars, hubPlace, nextBuildingAt, placeAt, rankFor, totalStars, type StarMap } from '../core/stars';
@@ -39,6 +40,8 @@ export class HubScene extends Phaser.Scene {
   private redrawDue = false;
   /** True while a present is unwrapping: a redraw waits, so that it is neither cut short nor shown twice. */
   private unwrapping = false;
+  /** The date the hub was drawn on. */
+  private day = '';
   /** The place on show, which a redraw keeps, or null on a new visit. */
   private onShow: number | null = null;
   /** How far each row of games has been slid, which a redraw keeps. */
@@ -70,6 +73,13 @@ export class HubScene extends Phaser.Scene {
     const lifted = () => this.redrawDue && this.redrawSoon();
     this.input.on('pointerup', lifted);
     this.input.on('pointerupoutside', lifted);
+    // An iPad that sleeps with the hub on it does not load the page again, and "tomorrow" has to come
+    // all the same: when it wakes, and while it stays on the screen past midnight.
+    this.day = dayOf(Date.now());
+    const woken = () => document.visibilityState === 'visible' && this.newDay();
+    document.addEventListener('visibilitychange', woken);
+    this.events.once('shutdown', () => document.removeEventListener('visibilitychange', woken));
+    this.time.addEvent({ delay: 10_000, loop: true, callback: () => this.newDay() });
     void this.build();
   }
 
@@ -92,6 +102,7 @@ export class HubScene extends Phaser.Scene {
         this.unwrapping = false;
         if (this.redrawDue) this.redrawSoon();
       },
+      newDay: () => this.newDay(),
     });
 
     const family = await familyStars();
@@ -100,17 +111,27 @@ export class HubScene extends Phaser.Scene {
     await store.set(PLACE_SEEN, place.seen);
     this.pulsing ||= place.justDone;
     this.drawPlace(family, treats, place.show);
-    void this.sync();
+    void this.sync(profile.id);
+  }
+
+  /** Whether the date has changed since the hub was drawn, which then asks for it to be drawn again. */
+  private newDay(): boolean {
+    if (dayOf(Date.now()) === this.day) return false;
+    this.redrawSoon();
+    return true;
   }
 
   /** Fetch what was earned on other devices, and redraw once if that changed anything. */
-  private async sync(): Promise<void> {
+  private async sync(childId: string): Promise<void> {
     const visit = ++this.visit;
     if (this.redrawing) {
       this.redrawing = false;
       return;
     }
     const changed = await syncNow();
+    // The rule is asked even if the child has gone into a game by now, so that the day a game was
+    // finished on another device is noted before it is practised again here.
+    if (changed) await gamesFor(childId);
     if (!changed || visit !== this.visit || !this.scene.isActive()) return;
     this.redrawSoon();
   }

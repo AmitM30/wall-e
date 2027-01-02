@@ -56,6 +56,8 @@ export interface Presents {
   childId: string;
   /** Called once the presents that had to unwrap are gone: at once if there were none. */
   unwrapped: () => void;
+  /** Whether the date has changed since the hub was drawn. If so it is about to be drawn again. */
+  newDay: () => boolean;
 }
 
 export function drawPaths(
@@ -64,7 +66,7 @@ export function drawPaths(
   age: number,
   slides: Slides,
   covered: () => boolean,
-  { gate, childId, unwrapped }: Presents,
+  { gate, childId, unwrapped, newDay }: Presents,
 ): void {
   const fresh = toUnwrap(gate);
   const covers: Cover[] = [];
@@ -95,18 +97,22 @@ export function drawPaths(
     track.add(trail(scene, path.games, stars, mid, colour.main));
     const row: Row = { id: path.id, count, top, h, track, slid, moves: 0, arrows: [] };
     const moves = () => row.moves;
+    // A game that is tapped while a present waits: the hub is on its way out.
+    const started = () => (leaving = true);
     path.games.forEach((game, k) => {
       const x = tileX(k);
       if (!gate.open.has(game.id)) {
         const line = game.id !== gate.next ? null : gate.tomorrow ? GAME_TOMORROW : GAME_MORE_STARS;
         track.add(present(scene, game, x, mid, h, gate.tomorrow && game.id === gate.next, moves, (c) => {
+          // Overnight, "tomorrow" has come: the hub is drawn again before anything is said.
+          if (newDay()) return;
           shake(scene, c);
           sfx.rustle();
           if (line) say(line);
         }));
         return;
       }
-      const real = tile(scene, game, stars, x, mid, h, k === next, moves);
+      const real = tile(scene, game, stars, x, mid, h, k === next, moves, started);
       track.add(real);
       if (!fresh.includes(game.id)) return;
       // Not seen yet, and no way in until the paper is off.
@@ -136,6 +142,17 @@ export function drawPaths(
   });
 
   let burstDone = false;
+  /** A game has been tapped: the hub is on its way out, and the paper stays on for the next visit. */
+  let leaving = false;
+  let gone = false;
+  scene.events.once('shutdown', () => (gone = true));
+  let over = false;
+  const done = () => {
+    // Not after the hub has been left: the next visit has its own presents.
+    if (over || gone) return;
+    over = true;
+    unwrapped();
+  };
   /** The paper comes off, once, with its sound and its line. */
   function burst(): void {
     if (burstDone) return;
@@ -144,7 +161,7 @@ export function drawPaths(
     void markUnwrapped(childId, fresh);
     sfx.rustle();
     sfx.chime();
-    say(GAME_OPEN);
+    const said = say(GAME_OPEN);
     for (const { real, wrap, track } of covers) {
       wrap.disableInteractive();
       real.setVisible(true).setAlpha(0);
@@ -162,23 +179,37 @@ export function drawPaths(
     }
     scene.time.delayedCall(900, () => {
       for (const { wrap } of covers) wrap.destroy();
-      unwrapped();
+      // A redraw would cut the line off: it waits until that is said, though not for ever.
+      void said.then(done);
     });
+    scene.time.delayedCall(4000, done);
   }
-  /** On its own it waits for nothing to be in the way: a card, or the parent page. */
+  /** Waits for nothing to be in the way: a card, or the parent page. */
   function burstWhenClear(): void {
-    if (burstDone) return;
+    if (burstDone || leaving || gone) return;
     if (covered() || !scene.input.enabled) scene.time.delayedCall(500, burstWhenClear);
     else burst();
   }
-  if (covers.length === 0) unwrapped();
-  else {
-    // A browser that has had no tap yet plays no sound. Then the present waits a while for one.
-    const heard = audioContext()?.state === 'running' || !(settings.sound || settings.voice);
+  /** The present hops, to draw the eye. */
+  const hop = () => {
+    if (burstDone) return;
     for (const { wrap } of covers) {
-      scene.tweens.add({ targets: wrap, y: wrap.y - 6, duration: 260, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      scene.tweens.add({ targets: wrap, y: wrap.y - 10, duration: 160, yoyo: true, repeat: 1, ease: 'Sine.easeOut' });
     }
-    scene.time.delayedCall(heard ? 900 : 5000, burstWhenClear);
+  };
+  if (covers.length === 0) done();
+  else {
+    hop();
+    scene.time.addEvent({ delay: 2500, loop: true, callback: hop });
+    // A browser that has had no tap yet plays no sound. Then the present waits for the first finger.
+    if (audioContext()?.state === 'running' || !(settings.sound || settings.voice)) scene.time.delayedCall(900, burstWhenClear);
+    else {
+      // The tile under the finger has had its say first: a tap on a game starts that game.
+      scene.input.once('pointerup', () => {
+        unlockAudio();
+        burstWhenClear();
+      });
+    }
   }
 
   function showArrows(row: Row): void {
@@ -281,6 +312,7 @@ function tile(
   h: number,
   isNext: boolean,
   moves: () => number,
+  started: () => void,
 ): Phaser.GameObjects.Container {
   const w = TILE_W;
   const colour = COLOURS[game.path];
@@ -332,7 +364,10 @@ function tile(
 
   const c = scene.add.container(x, y, parts);
   c.setSize(w, h);
-  onTap(c, moves, () => sfx.tap(), () => scene.scene.start(game.scene));
+  onTap(c, moves, () => sfx.tap(), () => {
+    started();
+    scene.scene.start(game.scene);
+  });
   return c;
 }
 

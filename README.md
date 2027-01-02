@@ -102,7 +102,8 @@ wobbles, and the next one in line says when it opens (`core/newGames.ts` has the
 | The next game for the child's age, Numbers before Physics | the calendar day after two thirds of the stars of the last open one |
 | Any game a parent opens with "Open now" on the parent page | at once |
 
-A game once open stays open. A moon hangs on the present that opens tomorrow, the end of the level
+A game once open stays open. The one exception: a game open only because of the child's age, and
+never touched, is wrapped again when a parent lowers the age. A moon hangs on the present that opens tomorrow, the end of the level
 says so, and on the first visit after it opens the paper comes off. What the device remembers for
 this (`games.<player>`) is not synced: the day a game was finished is the earlier of the day the
 device first saw it and the last day it was practised, which does sync. So a game that a parent

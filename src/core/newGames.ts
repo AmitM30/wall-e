@@ -16,6 +16,8 @@ export interface Kept {
   wrapped?: string[];
   /** The game that unwrapped here last by the next-day rule. */
   latest?: string;
+  /** The game said to open tomorrow, and the day that was said. It opens on any later day. */
+  promised?: { game: string; day: string };
 }
 
 export interface Facts {
@@ -75,6 +77,25 @@ export function gameGate({ games, age, stars, practised, kept, today }: Facts): 
     remembered.add(first.id);
   }
 
+  // A game this device has something on record for. What opens for such a child comes in its paper.
+  const known = Object.keys(kept).length > 0;
+  const owed = new Set(kept.wrapped);
+  let latest = kept.latest;
+  /** Opens a game by the next-day rule. */
+  const give = (game: GameEntry) => {
+    const before = new Set(open);
+    unlock(game);
+    remembered.add(game.id);
+    latest = game.id;
+    if (known) for (const id of open) if (!before.has(id)) owed.add(id);
+  };
+
+  // A promise is kept, whatever has happened since. A day after today means the clock was set back.
+  let promised = kept.promised && { ...kept.promised, day: earlier(kept.promised.day, today) };
+  const due = games.find((g) => g.id === promised?.game);
+  if (due && !open.has(due.id) && promised!.day < today) give(due);
+  if (promised && open.has(promised.game)) promised = undefined;
+
   const reached = { ...kept.reached };
   for (const g of games) {
     if (!hasEnoughStars(g, stars) || gameStars(g, stars) === 0) continue;
@@ -83,30 +104,32 @@ export function gameGate({ games, age, stars, practised, kept, today }: Facts): 
   }
 
   const wrappedNext = () => games.find((g) => fits(g) && !open.has(g.id));
-  let next = wrappedNext();
-  let tomorrow = false;
-  let latest = kept.latest;
+  // A promise still to be kept is about the same game all day.
+  const pending = games.find((g) => g.id === promised?.game);
+  let next = pending ?? wrappedNext();
+  let tomorrow = pending !== undefined;
   // The last open game of this age, and the one that unwrapped last, which in an odd case is another.
   const last = [...games].reverse().find((g) => fits(g) && open.has(g.id));
   const newest = games.find((g) => g.id === latest && fits(g));
   const after = [...new Set([last, newest].flatMap((g) => (g ? [g.id] : [])))];
-  if (next && after.length > 0 && after.every((id) => reached[id] !== undefined)) {
+  if (!pending && next && after.length > 0 && after.every((id) => reached[id] !== undefined)) {
     if (after.every((id) => reached[id] < today)) {
       // One at a time: the new one has no stars, so nothing follows it today.
-      unlock(next);
-      remembered.add(next.id);
-      latest = next.id;
+      give(next);
       next = wrappedNext();
-    } else tomorrow = true;
+    } else {
+      tomorrow = true;
+      promised = { game: next.id, day: today };
+    }
   }
 
-  const wrapped = new Set([...(kept.wrapped ?? []), ...games.filter((g) => !open.has(g.id)).map((g) => g.id)]);
+  const wrapped = new Set([...owed, ...games.filter((g) => !open.has(g.id)).map((g) => g.id)]);
   return {
     open,
     next: next?.id ?? null,
     tomorrow,
     after,
-    kept: { reached, open: [...remembered], wrapped: [...wrapped], ...(latest && { latest }) },
+    kept: { reached, open: [...remembered], wrapped: [...wrapped], ...(latest && { latest }), ...(promised && { promised }) },
   };
 }
 
@@ -121,10 +144,16 @@ export function mergeKept(a: Kept, b: Kept): Kept {
   // Open for one and not waiting to unwrap there: the child has seen it.
   const seen = [a, b].flatMap((k) => (k.open ?? []).filter((id) => !k.wrapped?.includes(id)));
   const latest = a.latest ?? b.latest;
+  const opened = union(a.open, b.open);
+  // Of two promises the older one, unless the other player had that game open already.
+  const [promised] = [a.promised, b.promised]
+    .flatMap((p) => (p && !opened.includes(p.game) ? [p] : []))
+    .sort((x, y) => (x.day < y.day ? -1 : 1));
   return {
     reached,
-    open: union(a.open, b.open),
+    open: opened,
     wrapped: union(a.wrapped, b.wrapped).filter((id) => !seen.includes(id)),
     ...(latest && { latest }),
+    ...(promised && { promised }),
   };
 }
