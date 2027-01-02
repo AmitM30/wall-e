@@ -849,7 +849,8 @@ export class MirrorScene extends Phaser.Scene {
     const { y, x } = art;
     switch (picture.move) {
       case 'lift':
-        this.tweens.add({ ...t, y: y - 70 * way, duration: 750 });
+        // Less on water, where the reflection goes down as far and must stay on the screen.
+        this.tweens.add({ ...t, y: y - (this.turn.mirror === 'flat' ? 35 : 70) * way, duration: 750 });
         break;
       case 'hop':
         this.tweens.add({ ...t, y: y - 55 * way, duration: 260, repeat: 1, ease: 'Quad.easeOut' });

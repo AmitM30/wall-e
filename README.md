@@ -42,7 +42,9 @@ as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six 
 
 In Mirror Blocks one side of a picture is built, and the child taps places to build the other.
 A finger that slides paints every place it enters, or takes blocks away when it starts on a block
-of the picked colour.
+of the picked colour, unless that is the one just put in. It may begin anywhere: on the given side
+or on a colour in the tray, and paints from where it reaches the empty side. The fold button asks
+to be pressed, and the voice says "Fold it!", only after a few seconds without a touch.
 A big button folds the picture over its mirror: blocks that match click together, and blocks that
 are wrong, and twins that are missing, wobble and stay to be fixed. A fold with any wobble is one
 miss. Level 1 shows the shape to trace, level 2 lights the twin of a block that is touched, and
