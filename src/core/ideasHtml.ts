@@ -1,8 +1,11 @@
 /** Each path's ideas in teaching order, the same on the parent page and the progress page. */
-import { ideaPaths, ideaState } from './ideas';
+import { IDEAS, ideaPaths, ideaState } from './ideas';
 import type { StarMap } from './stars';
 
 export function ideasHtml(stars: StarMap): string {
+  const heading = '<h3>Ideas, in order</h3>';
+  // One line says it better than a long list that says "not met" all the way down.
+  if (IDEAS.every((idea) => ideaState(idea, stars) === 'not met')) return `${heading}<p>No ideas met yet.</p>`;
   const paths = ideaPaths().map(
     ({ name, ideas }) => `<section>
         <h4>${name}</h4>
@@ -15,5 +18,5 @@ export function ideasHtml(stars: StarMap): string {
           .join('')}</ol>
       </section>`,
   );
-  return `<h3>Ideas, in order</h3><div class="ideas">${paths.join('')}</div>`;
+  return `${heading}<div class="ideas">${paths.join('')}</div>`;
 }

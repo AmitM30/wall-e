@@ -5,7 +5,7 @@
  */
 import * as Phaser from 'phaser';
 import { PATHS, gameStars, gamesOn, hasEnoughStars, nextGame, type GameEntry, type PathId } from '../core/catalog';
-import { FIRST_X, TILE_GAP, TILE_W, maxSlide, nearestStop, nextStop, rowBoxes, slideTo, tileX } from '../core/hubRows';
+import { FIRST_X, TILE_GAP, TILE_W, maxSlide, nearestStop, nextStop, restingStop, rowBoxes, slideTo, tileX } from '../core/hubRows';
 import { sfx, unlockAudio } from '../core/sfx';
 import type { StarMap } from '../core/stars';
 import { C, HEX, W, drawStar, txt } from '../core/ui';
@@ -18,7 +18,7 @@ const COLOURS: Record<PathId, { main: number; dark: number }> = {
 };
 
 /** A finger that moves further than this is sliding the row, not tapping a game. */
-const SLIDE_START = 14;
+const SLIDE_START = 16;
 
 interface Row {
   id: PathId;
@@ -27,18 +27,19 @@ interface Row {
   h: number;
   track: Phaser.GameObjects.Container;
   slid: number;
+  /** Counts every move of the row: a press on it that has seen one is no longer a tap. */
+  moves: number;
   arrows: Phaser.GameObjects.Container[];
 }
 
-/** Where each row has been slid to, kept while the hub is redrawn after a sync. */
+/** Where the child has slid each row to, kept while the hub is redrawn after a sync. */
 export type Slides = Partial<Record<PathId, number>>;
 
-export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slides: Slides): void {
+export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slides: Slides, covered: () => boolean): void {
   const paths = PATHS.map((p) => ({ ...p, games: gamesOn(p.id) })).filter((p) => p.games.length > 0);
   const { tops, h } = rowBoxes(paths.length);
-  /** The row under the finger, and whether the finger has moved far enough to slide it. */
-  let held: { row: Row; x: number; from: number; moved: boolean } | null = null;
-  const sliding = () => held?.moved ?? false;
+  /** The one finger that can slide a row, and whether it has moved far enough to do so. */
+  let held: { pointer: Phaser.Input.Pointer; row: Row; x: number; from: number; moved: boolean } | null = null;
 
   const rows = paths.map((path, i): Row => {
     const top = tops[i];
@@ -46,7 +47,9 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
     const colour = COLOURS[path.id];
     const count = path.games.length;
     const next = nextGame(path.games, stars, age);
-    const slid = slides[path.id] ?? slideTo(count, next);
+    // Where the child left it, and on a fresh row with the next game in view. Always at a stop.
+    const kept = slides[path.id];
+    const slid = kept === undefined ? slideTo(count, next) : nearestStop(count, kept);
 
     // The path's own stretch of land.
     const land = scene.add.graphics();
@@ -54,10 +57,9 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
 
     const track = scene.add.container(-slid, 0).setName(`row-${path.id}`);
     track.add(trail(scene, path.games, stars, mid, colour.main));
-    path.games.forEach((game, k) => track.add(tile(scene, game, stars, tileX(k), mid, h, k === next, sliding)));
-
-    const row: Row = { id: path.id, count, top, h, track, slid, arrows: [] };
-    slides[path.id] = slid;
+    const row: Row = { id: path.id, count, top, h, track, slid, moves: 0, arrows: [] };
+    const moves = () => row.moves;
+    path.games.forEach((game, k) => track.add(tile(scene, game, stars, tileX(k), mid, h, k === next, moves)));
     if (maxSlide(count) > 0) {
       // Tiles that slide to the left go under the path's picture.
       const cover = scene.add.graphics();
@@ -69,7 +71,7 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
     emblem(scene, path.id, path.name, mid, colour);
     if (maxSlide(count) > 0) {
       row.arrows = ([-1, 1] as const).map((way) =>
-        arrow(scene, way < 0 ? FIRST_X - 8 : W - 25, mid, way, colour.main, () => slide(row, nextStop(count, row.slid, way), true)).setName(
+        arrow(scene, way < 0 ? FIRST_X - 8 : W - 25, mid, way, colour.main, moves, () => slide(row, nextStop(count, row.slid, way), true)).setName(
           `${path.id}-${way < 0 ? 'back' : 'on'}`,
         ),
       );
@@ -86,6 +88,7 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
 
   function slide(row: Row, to: number, smooth: boolean): void {
     row.slid = to;
+    row.moves += 1;
     slides[row.id] = to;
     scene.tweens.killTweensOf(row.track);
     if (smooth) scene.tweens.add({ targets: row.track, x: -to, duration: 260, ease: 'Sine.easeOut' });
@@ -94,19 +97,23 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
   }
 
   scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    // A second finger is not heard until the first has lifted.
+    if (held?.pointer.isDown || covered()) return;
     const row = rows.find((r) => p.y >= r.top && p.y <= r.top + r.h && maxSlide(r.count) > 0);
-    held = row ? { row, x: p.x, from: -row.track.x, moved: false } : null;
+    held = row ? { pointer: p, row, x: p.x, from: -row.track.x, moved: false } : null;
   });
   scene.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-    if (!held || !p.isDown) return;
+    if (p !== held?.pointer || !p.isDown || covered()) return;
     held.moved ||= Math.abs(p.x - held.x) > SLIDE_START;
     if (held.moved) slide(held.row, Phaser.Math.Clamp(held.from + held.x - p.x, 0, maxSlide(held.row.count)), false);
   });
-  const letGo = () => {
-    if (held?.moved) slide(held.row, nearestStop(held.row.count, held.row.slid), true);
+  const letGo = (p: Phaser.Input.Pointer) => {
+    if (p !== held?.pointer) return;
+    // A touch the system took away is no flick.
+    const travel = p.wasCanceled ? 0 : held.x - p.x;
+    if (held.moved) slide(held.row, restingStop(held.row.count, held.row.slid, travel), true);
     held = null;
   };
-  // Phaser tells the tile about the lifted finger first, so it still knows that the row was slid.
   scene.input.on('pointerup', letGo);
   scene.input.on('pointerupoutside', letGo);
 }
@@ -172,7 +179,7 @@ function tile(
   y: number,
   h: number,
   isNext: boolean,
-  sliding: () => boolean,
+  moves: () => number,
 ): Phaser.GameObjects.Container {
   const w = TILE_W;
   const colour = COLOURS[game.path];
@@ -225,23 +232,29 @@ function tile(
   const c = scene.add.container(x, y, parts);
   c.setSize(w, h);
   c.setInteractive({ useHandCursor: true });
-  // Only a press that began here counts, as with button() in ui.ts.
+  // Only a press that began here counts, as with button() in ui.ts, and only while
+  // the row has not moved under it. The first finger keeps it.
   let pressedBy: Phaser.Input.Pointer | null = null;
+  let movesAtPress = 0;
   const letGo = () => {
     pressedBy = null;
     c.setScale(1);
   };
   c.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    if (pressedBy?.isDown) return;
     pressedBy = p;
+    movesAtPress = moves();
     c.setScale(0.97);
     unlockAudio();
     sfx.tap();
   });
-  c.on('pointerout', letGo);
+  c.on('pointerout', (p: Phaser.Input.Pointer) => {
+    if (p === pressedBy) letGo();
+  });
   c.on('pointerup', (p: Phaser.Input.Pointer) => {
-    const mine = p === pressedBy;
+    if (p !== pressedBy) return;
     letGo();
-    if (mine && !sliding()) scene.scene.start(game.scene);
+    if (!p.wasCanceled && moves() === movesAtPress) scene.scene.start(game.scene);
   });
   return c;
 }
@@ -253,6 +266,7 @@ function arrow(
   y: number,
   way: 1 | -1,
   colour: number,
+  moves: () => number,
   onTap: () => void,
 ): Phaser.GameObjects.Container {
   const g = scene.add.graphics();
@@ -264,11 +278,20 @@ function arrow(
   c.setSize(48, 88);
   c.setInteractive({ useHandCursor: true });
   let pressedBy: Phaser.Input.Pointer | null = null;
-  c.on('pointerdown', (p: Phaser.Input.Pointer) => (pressedBy = p));
-  c.on('pointerout', () => (pressedBy = null));
+  let movesAtPress = 0;
+  c.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    if (pressedBy?.isDown) return;
+    pressedBy = p;
+    movesAtPress = moves();
+  });
+  c.on('pointerout', (p: Phaser.Input.Pointer) => {
+    if (p === pressedBy) pressedBy = null;
+  });
   c.on('pointerup', (p: Phaser.Input.Pointer) => {
     if (p !== pressedBy) return;
     pressedBy = null;
+    // A finger that slid the row from here has had its say.
+    if (p.wasCanceled || moves() !== movesAtPress) return;
     sfx.tap();
     onTap();
   });

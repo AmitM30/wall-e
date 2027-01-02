@@ -143,15 +143,6 @@ export function levelNumber(key: string): number {
   return index + 1;
 }
 
-/**
- * The level to point the child at: the first open one that does not yet have the
- * stars that open the next. Null when every level has them.
- */
-export function nextLevel(game: GameEntry, stars: StarMap): number | null {
-  const index = game.levels.findIndex((l, i) => isLevelOpen(game, stars, i) && (stars[l.key] ?? 0) < game.unlockStars);
-  return index < 0 ? null : index;
-}
-
 export function gameStars(game: GameEntry, stars: StarMap): number {
   return game.levels.reduce((sum, l) => sum + (stars[l.key] ?? 0), 0);
 }
@@ -161,6 +152,18 @@ export const ENOUGH_SHARE = 2 / 3;
 
 export const hasEnoughStars = (game: GameEntry, stars: StarMap): boolean =>
   gameStars(game, stars) >= Math.round(game.levels.length * 3 * ENOUGH_SHARE * 1000) / 1000;
+
+/**
+ * The level to point the child at: the first open one that does not yet have the
+ * stars that open the next. When every level has them but the game does not have
+ * enough stars, the first with fewer than 2, so that a game marked on the hub always
+ * has a level marked too. Null otherwise.
+ */
+export function nextLevel(game: GameEntry, stars: StarMap): number | null {
+  let index = game.levels.findIndex((l, i) => isLevelOpen(game, stars, i) && (stars[l.key] ?? 0) < game.unlockStars);
+  if (index < 0 && !hasEnoughStars(game, stars)) index = game.levels.findIndex((l) => (stars[l.key] ?? 0) < 2);
+  return index < 0 ? null : index;
+}
 
 /**
  * The game to point the child at on one path, as its place in `games` (one path, in

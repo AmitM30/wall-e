@@ -30,7 +30,10 @@ export class HubScene extends Phaser.Scene {
   private visit = 0;
   /** True while the hub is being redrawn after a sync; that visit does not sync again. */
   private redrawing = false;
-  /** True while a card is open over the hub. A redraw would close it in the child's face, so it waits. */
+  /**
+   * True while a card is open over the hub. A redraw would close it in the child's face, or drop
+   * what a finger is doing, so it waits for the card to close and for every finger to lift.
+   */
   private cardOpen = false;
   private redrawDue = false;
   /** The place on show, which a redraw keeps, or null on a new visit. */
@@ -60,6 +63,9 @@ export class HubScene extends Phaser.Scene {
     starfield(this, 110, GROUND_Y);
     this.gear();
     this.input.once('pointerdown', unlockAudio);
+    const lifted = () => this.redrawDue && this.redrawSoon();
+    this.input.on('pointerup', lifted);
+    this.input.on('pointerupoutside', lifted);
     void this.build();
   }
 
@@ -74,7 +80,7 @@ export class HubScene extends Phaser.Scene {
     const stars = await getStars(profile.id);
     this.badge(profile, stars);
 
-    drawPaths(this, stars, profile.age, this.slides);
+    drawPaths(this, stars, profile.age, this.slides, () => this.cardOpen);
 
     const family = await familyStars();
     const treats = await getTreats();
@@ -94,17 +100,23 @@ export class HubScene extends Phaser.Scene {
     }
     const changed = await syncNow();
     if (!changed || visit !== this.visit || !this.scene.isActive()) return;
+    this.redrawSoon();
+  }
+
+  /** Redraws now, or once the card is closed and the last finger has lifted. */
+  private redrawSoon(): void {
+    this.redrawDue = true;
     // On the scene's own clock, so a game tapped in this very frame wins.
     this.time.delayedCall(0, () => {
       // The parent page is open on top, maybe only since this very frame: closing it redraws the
       // hub anyway. A redraw now would let its taps through to the games underneath.
-      if (!this.input.enabled) return;
-      if (this.cardOpen) this.redrawDue = true;
-      else this.redraw();
+      if (!this.redrawDue || !this.input.enabled) return;
+      if (!this.cardOpen && !this.input.manager.pointers.some((p) => p.isDown)) this.redraw();
     });
   }
 
   private redraw(): void {
+    this.redrawDue = false;
     this.redrawing = true;
     this.scene.restart();
   }
@@ -112,7 +124,7 @@ export class HubScene extends Phaser.Scene {
   private cardClosed(): void {
     hush();
     this.cardOpen = false;
-    if (this.redrawDue) this.redraw();
+    if (this.redrawDue) this.redrawSoon();
   }
 
   /** Top-left badge: character, tag, rank and the bar to the next rank. Tap for the player's card. */

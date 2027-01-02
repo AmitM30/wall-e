@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG, PATHS, gamesOn, hasEnoughStars, nextGame, type GameEntry } from '../src/core/catalog';
-import { FIRST_X, TILE_W, maxSlide, nearestStop, nextStop, rowBoxes, slideStops, slideTo, tileX } from '../src/core/hubRows';
+import { CATALOG, PATHS, gamesOn, hasEnoughStars, nextGame, nextLevel, type GameEntry } from '../src/core/catalog';
+import { FIRST_X, TILE_W, maxSlide, nearestStop, nextStop, restingStop, rowBoxes, slideStops, slideTo, tileX } from '../src/core/hubRows';
 import { IDEAS, NOT_AN_IDEA, ideaPaths, ideaState, type Idea } from '../src/core/ideas';
 import { ideasHtml } from '../src/core/ideasHtml';
 import type { StarMap } from '../src/core/stars';
@@ -54,6 +54,37 @@ describe('learning paths', () => {
   });
 });
 
+describe('the next level inside a game', () => {
+  it('is marked in every game the hub can mark, whatever its stars', () => {
+    for (const game of CATALOG) {
+      const silent: StarMap[] = [];
+      // Every mix of no, one, two and three stars on its levels.
+      for (let mix = 0; mix < 4 ** game.levels.length; mix++) {
+        const got = Object.fromEntries(game.levels.map((l, i) => [l.key, Math.floor(mix / 4 ** i) % 4]));
+        if (!hasEnoughStars(game, got) && nextLevel(game, got) === null) silent.push(got);
+      }
+      expect(silent.slice(0, 3), game.id).toEqual([]);
+    }
+  });
+
+  it('is the first with fewer than 2 stars when every level is open and the game is still short', () => {
+    const [roll] = physics;
+    const ones = Object.fromEntries(roll.levels.map((l) => [l.key, 1]));
+    expect(nextLevel(roll, ones)).toBe(0);
+    expect(nextLevel(roll, { ...ones, 'push-roll:1': 2 })).toBe(1);
+    // With two thirds, one star everywhere else is nothing to point at.
+    const enough = { ...stars('push-roll', 12), 'push-roll:5': 1 };
+    expect(nextLevel(roll, enough)).toBeNull();
+  });
+
+  it('can still be marked in a game the hub has moved on from', () => {
+    // 12 of 15 stars is enough, and the last level has not been tried.
+    const got = stars('push-roll', 12);
+    expect(hasEnoughStars(physics[0], got)).toBe(true);
+    expect(nextLevel(physics[0], got)).toBe(4);
+  });
+});
+
 describe('ideas', () => {
   const known = CATALOG.flatMap((g) => g.levels.map((l) => l.key));
   const named = (name: string): Idea => IDEAS.find((i) => i.name === name)!;
@@ -94,6 +125,13 @@ describe('ideas', () => {
     expect(ideaState(six, { 'make10:7': 2 })).toBe('learned');
     expect(ideaState(named('Making 10'), { 'make10:2': 3, 'make10:3': 3, 'make10:4': 3 })).toBe('practising');
     expect(ideaState(named('Push'), { 'push-roll:2': 3 })).toBe('not met');
+  });
+
+  it('says in one line that a child has met none yet', () => {
+    for (const got of [{}, { 'lander:1': 3 }] as StarMap[]) {
+      expect(ideasHtml(got)).toBe('<h3>Ideas, in order</h3><p>No ideas met yet.</p>');
+    }
+    expect(ideasHtml({ 'make10:1': 1 })).toContain('<em>not met</em>');
   });
 
   it('writes each state in words', () => {
@@ -141,6 +179,22 @@ describe('the rows on the hub', () => {
       expect(x).toBe(maxSlide(count));
       expect(nextStop(count, 0, -1)).toBe(0);
     }
+  });
+
+  it('moves one tile for a short flick, and settles back from less', () => {
+    const [first, second, third, last] = slideStops(6);
+    expect(restingStop(6, 40, 40)).toBe(second);
+    expect(restingStop(6, second - 60, -60)).toBe(first);
+    expect(restingStop(6, second + 40, 40)).toBe(third);
+    expect(restingStop(6, 39, 39)).toBe(first);
+    // A longer drag goes on to the stop ahead of the finger, and stays on one it has reached.
+    expect(restingStop(6, 300, 300)).toBe(third);
+    expect(restingStop(6, second, second)).toBe(second);
+    // Nothing goes past either end.
+    expect(restingStop(6, 0, -100)).toBe(0);
+    expect(restingStop(6, maxSlide(6), 100)).toBe(maxSlide(6));
+    expect(last).toBe(maxSlide(6));
+    expect(restingStop(6, last - 50, -50)).toBe(third);
   });
 
   it('starts with the next game in view', () => {

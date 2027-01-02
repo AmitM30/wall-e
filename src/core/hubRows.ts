@@ -41,6 +41,21 @@ export function slideStops(count: number): number[] {
 export const nearestStop = (count: number, x: number): number =>
   slideStops(count).reduce((best, stop) => (Math.abs(stop - x) < Math.abs(best - x) ? stop : best));
 
+/** A finger that has gone this far when it lets go has flicked the row. */
+export const FLICK = 40;
+
+/**
+ * Where a row comes to rest when the finger lets go at x, having travelled so far
+ * towards the later games (less than 0: towards the earlier ones). A flick goes on
+ * to the next stop that way, anything shorter to the nearest.
+ */
+export function restingStop(count: number, x: number, travel: number): number {
+  if (Math.abs(travel) < FLICK) return nearestStop(count, x);
+  const way = travel > 0 ? 1 : -1;
+  // From just behind x, so that a finger already on a stop stays there.
+  return nextStop(count, x - 2 * way, way);
+}
+
 /** One tile further, or back: what the arrows at a row's ends do. */
 export function nextStop(count: number, x: number, way: 1 | -1): number {
   const stops = slideStops(count);

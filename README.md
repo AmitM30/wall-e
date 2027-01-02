@@ -77,17 +77,21 @@ There are no coins, shops, streaks or leaderboards.
 
 The games stand on three paths: Numbers, Art and Physics. The hub has one row for each path that
 has a game (Art has none yet), with its games from left to right in the order they teach, joined by
-a trail and told apart by a picture. A row with more than three games slides under the finger, or
-by the arrow at its end, and starts with the next game in view.
+a trail and told apart by a picture. A row with more than three games slides under one finger (a
+short flick moves one game on), or by the arrow at its end, and starts with the next game in view.
+Sliding a row never starts a game.
 
 On each path one game is marked "Next for you", with a play button: the first in order with under
 two thirds of its stars (`ENOUGH_SHARE` in `core/catalog.ts`). Age counts only for a child with no
 stars at all on that path, who starts at the game that fits their age best. When every game has two
-thirds, nothing is marked. It is a recommendation: every game stays open.
+thirds, nothing is marked. It is a recommendation: every game stays open. Inside a marked game a
+level pulses too: when every level is open but the game is short of two thirds, the first with
+fewer than 2 stars.
 
 The parent page and the progress page list each child's ideas, path by path in teaching order:
 not met, practising or learned. An idea is learned with two stars on the last of its levels. It is
-worked out from the stars, like a badge, and never stored or sent.
+worked out from the stars, like a badge, and never stored or sent. A child who has met none of
+them gets one line that says so.
 
 ## Design rules
 
