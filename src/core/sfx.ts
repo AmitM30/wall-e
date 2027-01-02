@@ -30,18 +30,22 @@ const ac = (): AudioContext | null => (settings.sound ? audioContext() : null);
 
 /**
  * The context for a sound that is over in a moment, or null when it could not be heard now. One
- * set while the sound sleeps would wait, and all that waited would sound at once on waking.
+ * set while the sound sleeps would wait, and all that waited would sound at once on waking. The
+ * sound is asked to wake all the same: some iPads may only allow that as a finger lifts.
  */
 export function playable(): AudioContext | null {
   const c = ac();
-  return c?.state === 'running' ? c : null;
+  if (!c || c.state === 'running') return c;
+  unlockAudio();
+  return null;
 }
 
 /** Call from the first tap: browsers keep audio locked until a gesture. */
 export function unlockAudio(): void {
   const c = audioContext();
   // Not only "suspended": Safari says "interrupted" after the iPad slept.
-  if (c && c.state !== 'running') c.resume().catch(() => undefined);
+  // Older Safari may give no promise back.
+  if (c && c.state !== 'running') c.resume()?.catch(() => undefined);
 }
 
 function noise(c: AudioContext): AudioBuffer {

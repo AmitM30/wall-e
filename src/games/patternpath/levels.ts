@@ -1,5 +1,5 @@
 import { pickItem, type RatedItem } from '../../core/elo';
-import { KINDS, oneAnswer, solve, type Cell, type Kind, type Road } from './pattern';
+import { KINDS, oneAnswer, solve, step, type Cell, type Kind, type Road } from './pattern';
 
 /**
  * The five levels of Pattern Path: what each may ask, and how a turn is made. Pure, so that
@@ -145,6 +145,11 @@ const WRONG_STACKS = [
  * new to the road, so wrong ones are mostly new too: "the number not there yet" does not pick it.
  */
 const STACKS_ON_ROAD = [1, 0.4, 0.05];
+/**
+ * On a road that goes by two, how much likelier a pair is that holds the number next by one (6
+ * after 1 3 5). Without it, counting on by one and taking the nearest would be right.
+ */
+const NEXT_BY_ONE = 15;
 
 /**
  * The right one and two others. Wrong kinds are those on the road, as far as there are any, so
@@ -155,7 +160,9 @@ export function makeOptions(road: Road, answer: Cell, kinds: readonly Kind[], rn
     const pairs = WRONG_STACKS.map((pair) => pair.map((away) => answer + away)).filter((pair) =>
       pair.every((n) => n >= 1 && n <= TALLEST),
     );
-    const weights = pairs.map((pair) => STACKS_ON_ROAD[pair.filter((n) => road.includes(n)).length]);
+    const by = step(road);
+    const byOne = Math.abs(by) === 2 ? answer - by / 2 : 0;
+    const weights = pairs.map((pair) => STACKS_ON_ROAD[pair.filter((n) => road.includes(n)).length] * (pair.includes(byOne) ? NEXT_BY_ONE : 1));
     let at = rng() * weights.reduce((sum, w) => sum + w, 0);
     const pair = pairs.find((_, i) => (at -= weights[i]) < 0) ?? pairs[pairs.length - 1];
     return shuffle([answer, ...pair], rng);

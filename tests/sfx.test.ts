@@ -19,6 +19,7 @@ class FakeAudio {
     asleep = this;
   }
   createOscillator = node;
+  resume = vi.fn((): Promise<void> | undefined => Promise.resolve());
   currentTime = 0;
   sampleRate = 10;
   destination = {};
@@ -55,4 +56,21 @@ it('makes no short sound while the sound is asleep: they would all sound at once
   asleep.state = 'running';
   sfx.tap();
   expect(started).toHaveBeenCalled();
+});
+
+it('wakes the sound when a short sound finds it asleep, and drops that one', async () => {
+  const { sfx, audioContext } = await import('../src/core/sfx');
+  audioContext();
+  for (const state of ['suspended', 'interrupted']) {
+    asleep.state = state;
+    asleep.resume.mockClear();
+    started.mockClear();
+    sfx.tap();
+    expect(asleep.resume, state).toHaveBeenCalled();
+    expect(started, state).not.toHaveBeenCalled();
+  }
+  // Older Safari gives no promise back.
+  asleep.resume.mockReturnValueOnce(undefined);
+  expect(() => sfx.tap()).not.toThrow();
+  asleep.state = 'running';
 });

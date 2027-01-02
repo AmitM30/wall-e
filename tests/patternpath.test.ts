@@ -265,6 +265,14 @@ describe('no trick wins', () => {
     'one from the road that does not touch the gap': (t, rng) =>
       someOf(t, rng, (o) => t.road.includes(o) && o !== t.road[gapOf(t) - 1] && o !== t.road[gapOf(t) + 1]),
     'a number not yet on the road': (t, rng) => someOf(t, rng, (o) => typeof o === 'number' && !t.road.includes(o)),
+    // Counts on, or back, by one, and takes the first number of the tray that the count comes to.
+    'counts on or back by one': (t, rng) => {
+      const [before, last] = [t.road[gapOf(t) - 2], t.road[gapOf(t) - 1]];
+      if (typeof before !== 'number' || typeof last !== 'number') return t.options[Math.floor(rng() * 3)];
+      const way = Math.sign(last - before);
+      const ahead = (t.options as number[]).filter((n) => (n - last) * way > 0);
+      return ahead.sort((a, b) => (a - b) * way)[0];
+    },
   };
 
   /**
