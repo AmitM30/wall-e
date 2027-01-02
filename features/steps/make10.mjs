@@ -230,3 +230,29 @@ Then('the {word} has counted one launch, and one more attempt', async function (
   await eventually(async () => assert.equal((await device.make10Round()).launches, 1));
   assert.equal((await device.saved('attempts')).length, this.attempts + 1);
 });
+
+When('{string} goes home in the middle of the last launch on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  for (let launches = 0; launches < 6; launches++) {
+    await eventually(async () => assert.equal((await device.make10Round()).launches, launches), 30_000);
+    await device.dragStack();
+  }
+  // The rocket has left the ground and has not yet gone: the level is not over.
+  await device.page.waitForFunction(
+    () => {
+      const s = window.__wallE.game.scene.getScene('Make10');
+      return s.launches === 5 && s.rocket.y < -40;
+    },
+    { polling: 'raf', timeout: 30_000 },
+  );
+  await device.tap({ x: 48, y: 48 });
+  await device.hub();
+});
+
+Then('level {int} of Make {int} has {int} stars saved on the {word}', async function (level, game, stars, name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    const kept = (await device.saved('kv')).find((row) => row.key.startsWith('stars.'))?.value;
+    assert.equal(kept?.[`make${game}:${level}`], stars);
+  });
+});

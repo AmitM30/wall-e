@@ -48,22 +48,22 @@ Then('the card on the {word} shows the same words', async function (name) {
 
 Then('the card is still open on the {word}', async function (name) {
   const device = await this.device(name);
-  assert.equal((await device.badges('Hub')).length, 8);
+  assert.equal((await device.badges('Hub')).length, 10);
 });
 
 // ---- The sash
 
-Then('the sash on the {word} has eight badges, each only an outline', async function (name) {
+Then('the sash on the {word} has ten badges, each only an outline', async function (name) {
   const sash = await (await this.device(name)).badges('Hub');
   assert.deepEqual(
     sash.map((b) => b.earned),
-    Array(8).fill(false),
+    Array(10).fill(false),
   );
 });
 
 Then('the sash on the {word} has those badges, and the others are outlines', async function (name) {
   const sash = await (await this.device(name)).badges('Hub');
-  assert.equal(sash.length, 8);
+  assert.equal(sash.length, 10);
   assert.deepEqual(
     sash.filter((b) => b.earned).map((b) => b.name),
     this.newBadges,

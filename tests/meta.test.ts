@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/avatars';
-import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
+import { CATALOG, ageDistance, fitsAge, gameById, gameStars, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, PLACES, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
 import { MISSIONS } from '../src/games/lander/missions';
-import { GENTLE_SPEED, autopilot, starsForFlight } from '../src/games/lander/physics';
+import { autopilot, gentleSpeed, starsForFlight } from '../src/games/lander/physics';
 
 describe('profiles', () => {
   it('cleans a tag down to safe characters and 12 letters', () => {
@@ -119,10 +119,9 @@ describe('family treats', () => {
 });
 
 describe('catalogue', () => {
-  it('shows every game, with the ones that fit the age first', () => {
-    expect(gamesFor(5).map((g) => g.id)).toEqual(['make10', 'lander']);
-    expect(gamesFor(11).map((g) => g.id)).toEqual(['lander', 'make10']);
-    expect(gamesFor(8)).toHaveLength(CATALOG.length);
+  it('lists the games in learning order, and knows which fit an age', () => {
+    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'push-roll', 'lander']);
+    expect(fitsAge(gameById('push-roll'), 8)).toBe(true);
     expect(fitsAge(gameById('make10'), 6)).toBe(true);
     expect(fitsAge(gameById('make10'), 11)).toBe(false);
     expect(ageDistance(gameById('lander'), 6)).toBe(3);
@@ -155,7 +154,7 @@ describe('catalogue', () => {
     expect(levelNumber('make10:1')).toBe(1);
     expect(levelNumber('make10:6')).toBe(2);
     expect(levelNumber('make10:5')).toBe(7);
-    expect(levelNumber('lander:5')).toBe(5);
+    expect(levelNumber('lander:5')).toBe(9);
     expect(() => levelNumber('make10:99')).toThrow('Unknown level');
   });
 
@@ -258,14 +257,14 @@ describe('lander stars', () => {
   it('gives one star for safe, two for gentle, three for gentle and thrifty', () => {
     expect(starsForFlight(m, 'landed', 1.8, 0.9)).toBe(1);
     expect(starsForFlight(m, 'landed', 1.8, 0.1)).toBe(1);
-    expect(starsForFlight(m, 'landed', GENTLE_SPEED, 0.9)).toBe(2);
+    expect(starsForFlight(m, 'landed', gentleSpeed(m), 0.9)).toBe(2);
     expect(starsForFlight(m, 'landed', 0.8, m.par)).toBe(3);
   });
 
   it('three stars are reachable on every mission', () => {
     for (const mission of MISSIONS) {
-      const run = autopilot(mission, 0.7);
-      expect(run.speed, `mission ${mission.id} speed`).toBeLessThanOrEqual(GENTLE_SPEED);
+      const run = autopilot(mission, 0.7 * gentleSpeed(mission));
+      expect(run.speed, `mission ${mission.id} speed`).toBeLessThanOrEqual(gentleSpeed(mission));
       expect(run.usedFrac, `mission ${mission.id} fuel`).toBeLessThanOrEqual(mission.par);
       if (mission.fuelLimit !== undefined) expect(mission.par).toBeLessThanOrEqual(mission.fuelLimit);
     }

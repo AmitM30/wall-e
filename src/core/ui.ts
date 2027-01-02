@@ -148,7 +148,15 @@ export function homeButton(scene: Phaser.Scene, onClick: () => void): Phaser.Gam
   const c = scene.add.container(48, 48, [g]);
   c.setSize(64, 64);
   c.setInteractive({ useHandCursor: true });
-  c.on('pointerup', () => {
+  // As with every button, only a press that began here counts: a drag may end on it.
+  let pressedBy: Phaser.Input.Pointer | null = null;
+  c.on('pointerdown', (p: Phaser.Input.Pointer) => (pressedBy = p));
+  c.on('pointerout', (p: Phaser.Input.Pointer) => {
+    if (p === pressedBy) pressedBy = null;
+  });
+  c.on('pointerup', (p: Phaser.Input.Pointer) => {
+    if (p !== pressedBy) return;
+    pressedBy = null;
     sfx.tap();
     onClick();
   });

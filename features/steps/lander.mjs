@@ -56,14 +56,86 @@ Then('the voice on the {word} has named the new badges once', async function (na
   assert.equal(spoken.split('New badge!').length - 1, 1, spoken);
 });
 
-Given('{string} has a star on missions 1 to 3 on the {word}', async function (tag, name) {
+/** Puts stars straight into the device's storage, by level key: nobody flies a whole ladder here. */
+async function giveStars(device, tag, stars) {
+  await device.page.evaluate(
+    async (who, map) => {
+      const { store } = window.__wallE;
+      const { id } = (await store.get('profiles', [])).find((p) => p.tag === who);
+      await store.set(`stars.${id}`, map);
+    },
+    tag,
+    stars,
+  );
+  assert.equal((await device.reopenHub()).stars, Object.values(stars).reduce((a, b) => a + b, 0));
+}
+
+/** The keys of the missions by their place on the path. */
+const KEYS = [1, 2, 3, 6, 7, 8, 9, 4, 5].map((n) => `lander:${n}`);
+
+Given('{string} has a star on missions 1 to {int} on the {word}', async function (tag, last, name) {
+  await giveStars(await this.device(name), tag, Object.fromEntries(KEYS.slice(0, last).map((key) => [key, 1])));
+});
+
+Given('{string} has the stars of the first five missions as they were on the {word}', async function (tag, name) {
+  // As saved before new missions came in between: by key, up to "Heavy cargo".
+  const stars = { 'lander:1': 3, 'lander:2': 2, 'lander:3': 1, 'lander:4': 2, 'lander:5': 1 };
+  await giveStars(await this.device(name), tag, stars);
+});
+
+When('{string} opens Lunar Lander on the {word}', async function (_tag, name) {
   const device = await this.device(name);
-  await device.page.evaluate(async (who) => {
-    const { store } = window.__wallE;
-    const { id } = (await store.get('profiles', [])).find((p) => p.tag === who);
-    await store.set(`stars.${id}`, { 'lander:1': 1, 'lander:2': 1, 'lander:3': 1 });
-  }, tag);
-  assert.equal((await device.reopenHub()).stars, 3);
+  await device.tap(await device.shown('Hub', 'Lunar Lander'));
+  await device.shown('Lander', '1');
+});
+
+/** The stops of the mission path: whether each can be tapped, and its name and stars. */
+const stops = (device) =>
+  device.page.evaluate(() => {
+    const path = window.__wallE.game.scene.getScene('Lander').overlay.find((o) => o.name === 'path');
+    return path.list.filter((o) => o.name.startsWith('stop-')).map((o) => ({ n: Number(o.list[1].text), open: Boolean(o.input?.enabled) }));
+  });
+
+Then('the missions 1, 2, 3, 4, 8 and 9 on the {word} are open, and 5 to 7 are not', async function (name) {
+  const open = (await stops(await this.device(name))).filter((s) => s.open).map((s) => s.n);
+  assert.deepEqual(open, [1, 2, 3, 4, 8, 9]);
+});
+
+Then('the missions {string} and {string} on the {word} keep their stars', async function (first, second, name) {
+  const device = await this.device(name);
+  await device.shown('Lander', first === 'Measure Mars' ? 'Measure Mars' : first);
+  await device.shown('Lander', second);
+  assert.equal(await device.starsOf('Orbit'), 9);
+});
+
+const lander = (device, read) => device.page.evaluate(`(${read})(window.__wallE.game.scene.getScene('Lander'))`);
+
+Then('the lander on the {word} waits for the lever', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.equal(await lander(device, (s) => s.phase), 'flying'));
+  await new Promise((done) => setTimeout(done, 500));
+  assert.equal(await lander(device, (s) => s.s.t), 0);
+});
+
+When('{string} drags the lever on the {word} to where the push matches the pull', async function (_tag, name) {
+  const device = await this.device(name);
+  const match = await lander(device, (s) => (s.mission.mass * s.mission.g) / s.mission.thrust);
+  await device.page.mouse.move(104, 610);
+  await device.page.mouse.down();
+  await device.page.mouse.move(104, 610 - match * 360, { steps: 6 });
+  await device.page.mouse.up();
+});
+
+Then('the two arrows on the {word} are the same length, and lit', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.equal(await lander(device, (s) => s.matched), true));
+});
+
+Then('the flight on the {word} ends in a landing', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.equal(await lander(device, (s) => s.phase), 'debrief'), 40_000);
+  const texts = await reading(device);
+  assert.ok(texts.some((t) => /^(Soft|Safe) landing$/.test(t)), texts.join(' | '));
 });
 
 When('{string} flies mission {int} on the {word}', async function (_tag, mission, name) {

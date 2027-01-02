@@ -67,6 +67,19 @@ Feature: Make 10 goes straight on to the next level
     And each rocket on the tablet had a full ten and a different part in 20 places
     And the tablet said the ten and the part, and then 20, for each of them
 
+  Scenario: Home while the last rocket is flying keeps the level
+    Given "Comet", age 5, plays on the tablet
+    When "Comet" starts Make 10 on the tablet
+    And "Comet" goes home in the middle of the last launch on the tablet
+    Then level 1 of Make 10 has 3 stars saved on the tablet
+
+  Scenario: Home while the last full rocket is flying keeps Take away
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as Take away on the tablet
+    When "Comet" starts Take away on the tablet
+    And "Comet" goes home in the middle of the last launch on the tablet
+    Then level 8 of Make 10 has 3 stars saved on the tablet
+
   Scenario: With one star, the same level pulses again
     Given "Comet", age 5, plays on the tablet
     When "Comet" starts Make 10 on the tablet

@@ -26,5 +26,21 @@ Feature: Lunar Lander brings one idea at a time
     When "Orbit" flies mission 3 on the tablet
     Then the flight on the tablet shows no speed in numbers and no forces
     When "Orbit" goes back to the hub on the tablet
-    And "Orbit" flies mission 4 on the tablet
+    And "Orbit" flies mission 8 on the tablet
     Then the flight on the tablet shows the speed in m/s and the forces in newtons
+
+  Scenario: A child who had got further keeps every mission that was open, with its stars
+    Given "Orbit", age 11, plays on the tablet
+    And "Orbit" has the stars of the first five missions as they were on the tablet
+    When "Orbit" opens Lunar Lander on the tablet
+    Then the missions 1, 2, 3, 4, 8 and 9 on the tablet are open, and 5 to 7 are not
+    And the missions "Measure Mars" and "Heavy cargo" on the tablet keep their stars
+
+  Scenario: With the lever, the push is made to match the pull
+    Given "Orbit", age 11, plays on the tablet
+    And "Orbit" has a star on missions 1 to 5 on the tablet
+    When "Orbit" flies mission 6 on the tablet
+    Then the lander on the tablet waits for the lever
+    When "Orbit" drags the lever on the tablet to where the push matches the pull
+    Then the two arrows on the tablet are the same length, and lit
+    And the flight on the tablet ends in a landing
