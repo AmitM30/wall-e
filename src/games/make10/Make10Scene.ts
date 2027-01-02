@@ -5,6 +5,7 @@ import { pickItem } from '../../core/elo';
 import { glow, glowsAfter } from '../../core/glow';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
+import { settings } from '../../core/settings';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import { getTreats } from '../../core/treats';
@@ -15,7 +16,7 @@ import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { makeOptions, type BondItem } from './items';
 import { MAKE10_LEVELS, levelItems, starsForLaunches } from './levels';
-import { countLines, endLines, roundLines, sumLines, type LevelEnd } from './lines';
+import { countLines, countSpeechMs, endLines, roundLines, sumLines, type LevelEnd } from './lines';
 
 /**
  * Make-10 Block Builder (ages 5-6).
@@ -79,6 +80,8 @@ export class Make10Scene extends Phaser.Scene {
   private glow!: Phaser.GameObjects.Graphics;
   /** Puts out the light on the right stack, while it shines. */
   private dimRightStack: (() => void) | null = null;
+  /** The light to come, while the voice is still counting. */
+  private glowToCome: Phaser.Time.TimerEvent | null = null;
   private recentKeys: string[] = [];
   private states: Record<string, SkillState> = {};
   private firstEver = false;
@@ -96,6 +99,7 @@ export class Make10Scene extends Phaser.Scene {
     this.stacks = [];
     this.dragging = null;
     this.dimRightStack = null;
+    this.glowToCome = null;
     this.pips = [];
     this.recentKeys = [];
     this.roundObjects = [];
@@ -202,6 +206,7 @@ export class Make10Scene extends Phaser.Scene {
     this.roundObjects.forEach((o) => o.destroy());
     this.roundObjects = [];
     this.stacks = [];
+    this.noGlow();
     this.eq.setAlpha(0);
     this.round = this.pickRound();
     const { item, options } = this.round;
@@ -285,8 +290,7 @@ export class Make10Scene extends Phaser.Scene {
     if (!stack || this.busy) return;
     this.dragging = stack;
     // Any stack: from here the child is choosing. Before the drag sets its own size.
-    this.dimRightStack?.();
-    this.dimRightStack = null;
+    this.noGlow();
     stack.c.setDepth(40).setScale(1.06);
     sfx.pick();
   }
@@ -413,15 +417,30 @@ export class Make10Scene extends Phaser.Scene {
       });
     }
     say(...countLines(item.need));
-    this.time.delayedCall(item.need * 420 + 200, () => this.handBack());
+    const pickAgain = item.need * 420 + 200;
+    this.time.delayedCall(pickAgain, () => (this.busy = false));
+    // The light waits for the voice too, which takes longer than the numbers on screen.
+    const spoken = settings.voice ? countSpeechMs(item.need) : 0;
+    this.glowToCome = this.time.delayedCall(Math.max(pickAgain, spoken), () => this.lightRightStack());
   }
 
-  /** The child may pick again. Every wrong stack is a miss, so from the second the right one glows. */
+  /** The child may pick again. With no counting to wait for, a light that is due comes at once. */
   private handBack(): void {
     this.busy = false;
-    if (!glowsAfter(this.round.tries)) return;
+    if (glowsAfter(this.round.tries)) this.lightRightStack();
+  }
+
+  private lightRightStack(): void {
     const right = this.stacks.find((s) => s.n === this.round.item.need)!;
     this.dimRightStack = glow(this, right.c, S, right.height);
+  }
+
+  /** Puts out the light, and calls off one still to come. */
+  private noGlow(): void {
+    this.glowToCome?.remove();
+    this.glowToCome = null;
+    this.dimRightStack?.();
+    this.dimRightStack = null;
   }
 
   /** First ever round: a ghost finger shows the drag, once nobody has moved. */

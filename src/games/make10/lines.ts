@@ -55,6 +55,12 @@ export function countLines(need: number): Line[] {
   return [COUNT, ...Array.from({ length: need }, (_, i) => number(i + 1))];
 }
 
+/**
+ * About how long the voice takes over `countLines`: the sentence, then each number.
+ * An estimate, because Safari does not reliably say when it has finished speaking.
+ */
+export const countSpeechMs = (need: number): number => 1800 + need * 600;
+
 /** What a finished level brought. */
 export interface LevelEnd {
   stars: number;

@@ -148,7 +148,11 @@ try {
   check((await page.evaluate(`${scene('Make10')}.busy`)) && (await glowing()) === '', 'with no glow while they are counted');
   await page.screenshot({ path: `${SHOTS}/4b-make10-counting.png` });
   await waitFor(`${scene('Make10')}.busy === false`, 'the counting ends');
-  check((await glowing()) === String(round.need), `and then the right stack, ${round.need}, glows`);
+  check((await glowing()) === '', 'no glow yet: the voice is still counting');
+  await waitFor(
+    `${scene('Make10')}.stacks.filter((k) => k.c.getByName('glow')).map((k) => k.n).join() === '${round.need}'`,
+    `and then the right stack, ${round.need}, glows`,
+  );
   await sleep(650);
   await page.screenshot({ path: `${SHOTS}/4c-make10-glow.png` });
   for (let n = 0; n < 6; n++) {

@@ -2,6 +2,7 @@
 // come from browser.mjs.
 
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Then, When } from '@cucumber/cucumber';
 import { eventually } from '../support/device.mjs';
 
@@ -16,6 +17,40 @@ const stacksOn = (device) =>
       waitedInGlow: window.waitedInGlow ?? false,
     };
   });
+
+// A new rocket with four of five blocks in: the shortest counting, and the one the voice is furthest behind.
+When('the rocket on the {word} has one empty space', async function (name) {
+  const device = await this.device(name);
+  await device.make10Round();
+  await device.page.evaluate(() => {
+    const game = window.__wallE.game.scene.getScene('Make10');
+    const item = { ...game.round.item, key: 'make5:have4', have: 4, need: 1, difficulty: 820 };
+    game.pickRound = () => ({ item, options: [2, 1, 3], tries: 0, startedAt: game.time.now });
+    game.busy = true;
+    game.nextRound();
+  });
+  assert.equal((await device.make10Round()).need, 1);
+});
+
+Then('the right stack comes to glow on the {word}', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    const { need, glowing } = await stacksOn(device);
+    assert.deepEqual(glowing, [need]);
+  });
+});
+
+When('{string} picks up a stack and puts it back before the counting ends on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  const { x, y } = (await device.make10Round()).stacks[0];
+  await device.page.mouse.move(x, y);
+  await device.page.mouse.down();
+  await device.page.mouse.move(x - 20, y, { steps: 3 });
+  await device.page.mouse.up();
+  assert.deepEqual((await stacksOn(device)).glowing, [], 'The light should not have come yet');
+  // Past the time the voice takes over one space.
+  await sleep(2600);
+});
 
 When('{string} drags a wrong stack on the {word}', async function (_tag, name) {
   const device = await this.device(name);
