@@ -28,6 +28,18 @@ export function joinedPlayers(players: Player[]): Map<string, string> {
   return now;
 }
 
+/**
+ * Which of two copies of one child's skill to keep. Tries only add up along one
+ * line of play, so the copy with more of them holds more of what the child did,
+ * even when the other was practised later. With as many tries, the later one
+ * wins; with both the same, the one already here stays. The winner is kept
+ * whole: mixing two would fit neither. RICHER_SKILL_WINS in worker/src/db.ts
+ * holds the sync service to the same rule.
+ */
+export function richerSkill(here: WireSkill, other: WireSkill): WireSkill {
+  return (other.attempts - here.attempts || other.lastSeen - here.lastSeen) > 0 ? other : here;
+}
+
 interface Progress {
   stars: WireStars;
   skills: WireSkill[];
@@ -35,7 +47,7 @@ interface Progress {
 
 /**
  * Moves what is under joined players to who they are now: the higher stars per
- * level and the most recently practised skill win. Hands back the very same
+ * level and the richer copy of each skill win. Hands back the very same
  * object when there is nothing to move.
  */
 export function foldJoined<T extends Progress>(progress: T, joined: Map<string, string>): T {
@@ -56,7 +68,7 @@ export function foldJoined<T extends Progress>(progress: T, joined: Map<string, 
     const childId = joined.get(s.childId) ?? s.childId;
     const key = `${childId}/${s.skillId}`;
     const other = skills.get(key);
-    if (!other || s.lastSeen > other.lastSeen) skills.set(key, { ...s, childId });
+    if (!other || richerSkill(other, s) === s) skills.set(key, { ...s, childId });
   }
 
   return { ...progress, stars, skills: [...skills.values()] };

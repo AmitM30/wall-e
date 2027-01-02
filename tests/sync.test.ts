@@ -118,7 +118,7 @@ describe('merging the family into this device', () => {
     expect(changed).toBe(true);
   });
 
-  it('replaces a skill only when the server saw it strictly later', () => {
+  it('replaces a skill with as many tries only when the server saw it strictly later', () => {
     const mine = skill({ lastSeen: 1000, theta: 1111 });
     const take = (lastSeen: number) =>
       mergeFamily({ ...EMPTY, skills: [mine] }, { ...EMPTY, skills: [skill({ lastSeen, theta: 900 })] });
@@ -126,6 +126,15 @@ describe('merging the family into this device', () => {
     expect(take(1000).changed).toBe(false);
     expect(take(1001).merged.skills[0].theta).toBe(900);
     expect(take(1001).changed).toBe(true);
+  });
+
+  it('takes a skill with more tries even if it is older, and keeps it over one with fewer', () => {
+    const rich = skill({ attempts: 30, lastSeen: 1000, theta: 1200 });
+    const thin = skill({ attempts: 1, lastSeen: 2000, theta: 900 });
+    const merge = (mine: SkillState, sent: SkillState) =>
+      mergeFamily({ ...EMPTY, skills: [mine] }, { ...EMPTY, skills: [sent] });
+    expect(merge(thin, rich)).toEqual({ merged: { ...EMPTY, skills: [rich] }, changed: true });
+    expect(merge(rich, thin)).toEqual({ merged: { ...EMPTY, skills: [rich] }, changed: false });
   });
 
   it('reports no change when the server only repeats what is here, in any field order', () => {

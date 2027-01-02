@@ -11,12 +11,15 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
 | Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 5 for "Making 10". Worked out from the stars, never stored or sent |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
+
+After a Make 10 level the child is back on its level path, where the next level to play pulses.
+Nothing starts by itself, and the home button is there.
 
 Every game is always visible; the ones that fit the player's age come first.
 There are no coins, shops, streaks or leaderboards.
@@ -106,6 +109,9 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 - The service keeps each child's tag, age, character, stars, skills and attempts,
   and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.
+- Where two devices differ, the higher star count is kept. Of two copies of a skill,
+  the one with more tries behind it is kept whole, and with as many tries, the one
+  practised later.
 - A child with a player on two devices shows twice after linking. A parent can join
   the two on the parent page, with or without a code. The newer player always goes
   into the older one, and stays as a hidden pointer so that every device follows.
