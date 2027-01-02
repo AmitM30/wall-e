@@ -1,0 +1,103 @@
+// Steps for the games that open the next day. Devices and players come from browser.mjs.
+
+import assert from 'node:assert/strict';
+import { Then, When } from '@cucumber/cucumber';
+import { CATALOG } from '../../src/core/catalog.ts';
+import { eventually } from '../support/device.mjs';
+
+const idOf = (title) => CATALOG.find((g) => g.title === title).id;
+
+/** Where a game's present is on the hub, or null when its tile has no paper on. */
+const present = (device, title) =>
+  device.page.evaluate((id) => {
+    const hub = window.__wallE.game.scene.getScene('Hub');
+    for (const row of hub.children.list) {
+      const wrap = row.list?.find((o) => o.name === `wrapped-${id}`);
+      if (wrap) return { x: row.x + wrap.x, y: wrap.y };
+    }
+    return null;
+  }, idOf(title));
+
+const saidOpen = async (device) => (await device.spoken()).filter((line) => line === 'A new game is open!').length;
+
+Then('{string} is wrapped on the {word}', async function (title, name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    await device.hub();
+    assert.ok(await present(device, title), `${title} should be wrapped`);
+    assert.ok(!(await device.texts('Hub')).some((t) => t.text === title), 'A wrapped game has no name on it');
+  });
+});
+
+Then('{string} is open on the {word}', async function (title, name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    assert.ok((await device.texts('Hub')).some((t) => t.text === title), `${title} should be open`);
+    assert.equal(await present(device, title), null);
+  });
+});
+
+When('{string} taps the wrapped {string} on the {word}', async function (_tag, title, name) {
+  const device = await this.device(name);
+  await device.hub();
+  await device.tap(await present(device, title));
+});
+
+Then('no game has started on the {word}', async function (name) {
+  const { page } = await this.device(name);
+  const running = await page.evaluate(() => window.__wallE.game.scene.getScenes(true).map((s) => s.scene.key));
+  assert.deepEqual(running, ['Hub']);
+});
+
+When('{string} finishes level {int} of Make 10 on the {word}', async function (_tag, level, name) {
+  const device = await this.device(name);
+  await device.tap(await device.shown('Hub', 'Make 10'));
+  await device.tap(await device.shown('Make10', String(level)));
+  await device.finishMake10Level();
+});
+
+Then('the end of the level on the {word} says {string}', async function (name, line) {
+  const device = await this.device(name);
+  await device.shown('Make10', line);
+  await eventually(async () => assert.ok((await device.spoken()).some((said) => said.endsWith(line))));
+});
+
+When('{string} goes back to the hub on the {word} from Make 10', async function (_tag, name) {
+  await (await this.device(name)).goHome();
+});
+
+When('the next day comes on the {word}', async function (name) {
+  await (await this.device(name)).nextDay();
+});
+
+When('the hub has news while the present on the {word} is still on', async function (name) {
+  const device = await this.device(name);
+  assert.equal(await saidOpen(device), 0, 'It should not have unwrapped yet');
+  await device.page.evaluate(() => window.__wallE.game.scene.getScene('Hub').redrawSoon());
+});
+
+Then('{string} has unwrapped on the {word}, and the voice said so once', async function (title, name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    assert.equal(await present(device, title), null);
+    assert.equal(await saidOpen(device), 1);
+  });
+  // Time for a redraw that was waiting, which must not do it again.
+  await new Promise((done) => setTimeout(done, 2000));
+  assert.equal(await saidOpen(device), 1);
+});
+
+Then('nothing unwraps on the {word}', async function (name) {
+  const device = await this.device(name);
+  assert.equal(await device.page.evaluate(() => window.__wallE.game.scene.getScene('Hub').unwrapping), false);
+  assert.equal(await saidOpen(device), 0);
+});
+
+When('a parent taps "Open now" for {string} and {string} on the {word}', async function (title, tag, name) {
+  const device = await this.device(name);
+  await device.openParentPage();
+  const button = `button[aria-label="Open ${title} now for ${tag}"]`;
+  await device.page.click(button);
+  await device.page.waitForFunction((selector) => !document.querySelector(selector), {}, button);
+  await device.closeParentPage();
+});

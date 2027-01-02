@@ -208,6 +208,7 @@ body {
 }
 
 #parent .wrapped-game {
+  gap: 12px;
   margin-bottom: 8px;
 }
 
