@@ -1,10 +1,21 @@
 import * as Phaser from 'phaser';
 import { AVATAR_GRID, drawGrid } from './avatars';
 import type { Badge } from './badges';
+import { densityFor } from './density';
 import { sfx } from './sfx';
 
 export const W = 1024;
 export const H = 768;
+
+/** Canvas pixels to one design pixel: see density.ts. All layout stays in W by H. */
+export const DENSITY =
+  typeof window === 'undefined' ? 1 : densityFor(window.screen.width, window.screen.height, window.devicePixelRatio);
+
+/**
+ * Where a finger is, in design pixels. A pointer's x and y are canvas pixels. Not worldX and
+ * worldY: those are left as they were once a finger is outside the canvas.
+ */
+export const fingerAt = (p: Phaser.Input.Pointer): { x: number; y: number } => ({ x: p.x / DENSITY, y: p.y / DENSITY });
 
 export const C = {
   sky: 0x0b1026,
@@ -57,7 +68,7 @@ export function txt(
       fontSize: `${size}px`,
       color,
       fontStyle: bold ? 'bold' : 'normal',
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: DENSITY,
     })
     .setOrigin(0.5);
 }

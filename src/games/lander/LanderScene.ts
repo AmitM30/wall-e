@@ -9,7 +9,7 @@ import { bankStars } from '../../core/levelEnd';
 import { GAME_TOMORROW } from '../../core/endLines';
 import { getStars, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
-import { C, H, HEX, W, button, drawStar, homeButton, panel, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, button, drawStar, fingerAt, homeButton, panel, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { closerCard, endCard, type Sample } from './endCards';
 import { MISSIONS, missionByKey, missionKey } from './missions';
@@ -166,14 +166,16 @@ export class LanderScene extends Phaser.Scene {
       unlockAudio();
       if (this.phase !== 'flying' || over.length > 0) return;
       if (!this.mission.lever) this.wantBurn = true;
-      else if (onLever(p.x, p.y)) {
+      else {
+        const { x, y } = fingerAt(p);
+        if (!onLever(x, y)) return;
         this.leverFinger = p.id;
-        this.moveLever(leverAt(p.y));
+        this.moveLever(leverAt(y));
       }
     });
     // Only a press that began on the lever, during the flight, moves it.
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (p.id === this.leverFinger && p.isDown && this.phase === 'flying') this.moveLever(leverAt(p.y));
+      if (p.id === this.leverFinger && p.isDown && this.phase === 'flying') this.moveLever(leverAt(fingerAt(p).y));
     });
     const release = (p: Phaser.Input.Pointer) => {
       this.wantBurn = false;

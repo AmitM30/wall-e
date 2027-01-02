@@ -14,7 +14,7 @@ import { FIRST_X, TILE_GAP, TILE_W, maxSlide, nearestStop, nextStop, restingStop
 import { settings } from '../core/settings';
 import { audioContext, sfx, unlockAudio } from '../core/sfx';
 import type { StarMap } from '../core/stars';
-import { C, HEX, W, drawStar, txt } from '../core/ui';
+import { C, HEX, W, drawStar, fingerAt, txt } from '../core/ui';
 import { say } from '../core/voice';
 import { gameArt } from './gameArt';
 import { drawWrapped } from './wrappedTile';
@@ -231,18 +231,20 @@ export function drawPaths(
   scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
     // A second finger is not heard until the first has lifted.
     if (held?.pointer.isDown || covered()) return;
-    const row = rows.find((r) => p.y >= r.top && p.y <= r.top + r.h && maxSlide(r.count) > 0);
-    held = row ? { pointer: p, row, x: p.x, from: -row.track.x, moved: false } : null;
+    const { x, y } = fingerAt(p);
+    const row = rows.find((r) => y >= r.top && y <= r.top + r.h && maxSlide(r.count) > 0);
+    held = row ? { pointer: p, row, x, from: -row.track.x, moved: false } : null;
   });
   scene.input.on('pointermove', (p: Phaser.Input.Pointer) => {
     if (p !== held?.pointer || !p.isDown || covered()) return;
-    held.moved ||= Math.abs(p.x - held.x) > SLIDE_START;
-    if (held.moved) slide(held.row, Phaser.Math.Clamp(held.from + held.x - p.x, 0, maxSlide(held.row.count)), false);
+    const { x } = fingerAt(p);
+    held.moved ||= Math.abs(x - held.x) > SLIDE_START;
+    if (held.moved) slide(held.row, Phaser.Math.Clamp(held.from + held.x - x, 0, maxSlide(held.row.count)), false);
   });
   const letGo = (p: Phaser.Input.Pointer) => {
     if (p !== held?.pointer) return;
     // A touch the system took away is no flick.
-    const travel = p.wasCanceled ? 0 : held.x - p.x;
+    const travel = p.wasCanceled ? 0 : held.x - fingerAt(p).x;
     if (held.moved) slide(held.row, restingStop(held.row.count, held.row.slid, travel), true);
     held = null;
   };
