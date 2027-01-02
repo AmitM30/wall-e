@@ -2,6 +2,7 @@
 // Usage: npm run build && npm run smoke
 // Set CHROME to your Chrome binary if it is not found automatically.
 // Set SMOKE_PORT to run it in two folders at the same time.
+// Set SMOKE_SCALE=2 to run all of it on a sharp screen, two pixels to one.
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -10,6 +11,7 @@ import puppeteer from 'puppeteer-core';
 const PORT = Number(process.env.SMOKE_PORT ?? 4179);
 const URL = `http://localhost:${PORT}/`;
 const SHOTS = 'scripts/shots';
+const SCALE = Number(process.env.SMOKE_SCALE ?? 1);
 const chrome =
   process.env.CHROME ??
   [
@@ -27,6 +29,18 @@ if (await fetch(URL).catch(() => null)) throw new Error(`Something else answers 
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let browser;
 const errors = [];
+
+/**
+ * Without the room the page leaves at its top, so that a place in the game is the same place on
+ * the page. statusBar() checks that room, with the page's own rule.
+ */
+const pageAtTop = (page) =>
+  page.evaluateOnNewDocument(() =>
+    addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.setProperty('--below-status-bar', '0px');
+      dispatchEvent(new Event('resize'));
+    }),
+  );
 
 function check(cond, label) {
   if (!cond) throw new Error(`FAILED: ${label}`);
@@ -59,10 +73,76 @@ async function marked(page) {
     .join(', ');
 }
 
+/** A sharp picture, and nothing under the status bar: the page as it is, with a made-up one of 32 px. */
+async function statusBar() {
+  const BAR = 32;
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Pip');
+  await page.click('button.age:nth-child(5)');
+  await page.click('#create');
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Hub')`);
+  await sleep(900);
+  const sizes = await page.evaluate(() => {
+    const canvas = window.__wallE.game.canvas;
+    const { width, height } = canvas.getBoundingClientRect();
+    return { has: [canvas.width, canvas.height], covers: [width * devicePixelRatio, height * devicePixelRatio] };
+  });
+  check(sizes.has.every((n, i) => n >= sizes.covers[i] - 1), `the canvas has as many pixels as it covers: ${JSON.stringify(sizes)}`);
+
+  const bar = () => page.evaluate((px) => document.documentElement.style.setProperty('--safe-top', px), `${BAR}px`);
+  await bar();
+  await sleep(900);
+  /** Where a place in the game is on the page. */
+  const onPage = (x, y) =>
+    page.evaluate(
+      (x, y) => {
+        const r = window.__wallE.game.canvas.getBoundingClientRect();
+        return [r.left + (x * r.width) / 1024, r.top + (y * r.height) / 768];
+      },
+      x,
+      y,
+    );
+  // The top edges of the badge, the menu and the home button, in the game.
+  check((await onPage(16, 16))[1] >= BAR, 'with a status bar, the badge is below it');
+  check((await onPage(980, 16))[1] >= BAR, 'and so is the menu');
+  await page.screenshot({ path: `${SHOTS}/34-hub-status-bar.png` });
+  await page.mouse.click(...(await onPage(160, 60)));
+  await sleep(600);
+  await page.mouse.click(...(await onPage(344, 296)));
+  await sleep(400);
+  check((await hubTexts(page)).some((t) => t.text.startsWith('Making 10. Get')), 'a finger still lands where the picture is');
+  await page.mouse.click(...(await onPage(40, 400)));
+  await sleep(500);
+  const tile = (await hubTexts(page)).find((t) => t.text === 'Make 10');
+  await page.mouse.click(...(await onPage(tile.x + 20, tile.y)));
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Make10')`);
+  await sleep(600);
+  check((await onPage(48, 16))[1] >= BAR, 'in a game, the home button is below it');
+  await page.mouse.click(...(await onPage(48, 48)));
+  await page.waitForFunction(`window.__wallE.game.scene.isActive('Hub')`);
+  await sleep(900);
+
+  await page.mouse.click(...(await onPage(980, 44)));
+  await page.waitForSelector('#gate');
+  const top = () => page.$eval('#parent h1, #parent h2', (e) => e.getBoundingClientRect().top);
+  check((await top()) >= BAR, 'the parent page begins below it');
+  await page.goto(`${URL}progress.html`, { waitUntil: 'load' });
+  await page.waitForSelector('#code', { visible: true });
+  await bar();
+  check((await top()) >= BAR, 'and so does the progress page');
+  await device.close();
+}
+
 /** The learning paths, on a device of their own: a new child, one halfway and one with every star. */
 async function learningPaths() {
   const device = await browser.createBrowserContext();
   const page = await device.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(URL, { waitUntil: 'load' });
@@ -113,6 +193,7 @@ async function learningPaths() {
 async function pushAndRoll() {
   const device = await browser.createBrowserContext();
   const page = await device.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const S = `window.__wallE.game.scene.getScene('PushRoll')`;
@@ -278,10 +359,11 @@ try {
   browser = await puppeteer.launch({
     executablePath: chrome,
     headless: true,
-    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server', '--window-size=1024,768'],
-    defaultViewport: { width: 1024, height: 768 },
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server', '--window-size=1024,768', '--screen-info={1024x768}'],
+    defaultViewport: { width: 1024, height: 768, deviceScaleFactor: SCALE },
   });
   const page = await browser.newPage();
+  await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   // On localhost the sync service is http://localhost:8797. No Worker runs here, and none should be needed.
@@ -1302,7 +1384,7 @@ try {
   await page.click('#back');
 
   // ---- Progress page, as a parent would open it on a phone
-  await page.setViewport({ width: 390, height: 844 });
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: SCALE });
   await page.goto(`${URL}progress.html`, { waitUntil: 'load' });
   await page.waitForSelector('#code', { visible: true });
   check(true, 'the progress page asks for the family code');
@@ -1317,7 +1399,8 @@ try {
   // ---- The week by game on a phone, from made-up answers: the service of today, then one from before it sent games
   const showFamily = async (withGame) => {
     const phone = await browser.newPage();
-    await phone.setViewport({ width: 390, height: 844 });
+    await pageAtTop(phone);
+    await phone.setViewport({ width: 390, height: 844, deviceScaleFactor: SCALE });
     phone.on('pageerror', (e) => errors.push(String(e)));
     await phone.evaluateOnNewDocument((games) => {
       const ts = Date.now() - 1000;
@@ -1358,6 +1441,7 @@ try {
   await old.evaluate(() => localStorage.clear());
   await old.close();
 
+  await statusBar();
   await learningPaths();
   await pushAndRoll();
 
