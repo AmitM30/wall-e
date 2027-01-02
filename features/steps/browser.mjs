@@ -8,11 +8,9 @@ import { After, AfterAll, Before, Given, setDefaultTimeout, Status, Then, When }
 import { Device, eventually, startChrome } from '../support/device.mjs';
 import { startGame } from '../support/game.mjs';
 import { previousProgress, writePreviousProgress } from '../support/previousVersion.mjs';
-import { askProgress, newCode, sendUntilRefused } from '../support/service.mjs';
+import { askProgress, newCode, sendUntilRefused, SYNC_PORT } from '../support/service.mjs';
 import { startNetwork } from '../support/network.mjs';
 
-/** Where a game on localhost looks for the sync service: DEV_URL in src/core/sync.ts. */
-const SYNC_PORT = 8797;
 const SHOTS = 'scripts/shots';
 
 // A step may hold a whole flight. Each wait inside has a shorter limit and a better message.

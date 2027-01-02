@@ -6,7 +6,7 @@ import type { RatedItem } from '../../core/elo';
  * to see at a glance, and 5 + 5 is easier than its neighbours.
  */
 export interface BondItem extends RatedItem {
-  target: 5 | 10;
+  target: number;
   have: number;
   need: number;
   skillId: string;
@@ -25,17 +25,32 @@ const DIFFICULTY_10: Record<number, number> = {
   9: 1220,
 };
 
-export function bondItems(target: 5 | 10): BondItem[] {
-  const table = target === 5 ? DIFFICULTY_5 : DIFFICULTY_10;
+/**
+ * Making 6 to 9 lies between making 5 and making 10: a bigger gap is harder, and so is a
+ * bigger tank. The steps for a gap are very small, so that `pickItem` brings every gap of a level,
+ * and not mostly its easy end.
+ */
+function difficulty(target: number, need: number): number {
+  if (target === 5) return DIFFICULTY_5[need];
+  if (target === 10) return DIFFICULTY_10[need];
+  return 884 + 20 * (target - 6) + 6 * (need - 1);
+}
+
+function skillFor(target: number): string {
+  if (target === 5) return 'bonds-5';
+  return target === 10 ? 'bonds-10' : 'bonds-6-9';
+}
+
+export function bondItems(target: number): BondItem[] {
   const items: BondItem[] = [];
   for (let need = 1; need < target; need++) {
     items.push({
       key: `make${target}:have${target - need}`,
-      difficulty: table[need],
+      difficulty: difficulty(target, need),
       target,
       have: target - need,
       need,
-      skillId: target === 5 ? 'bonds-5' : 'bonds-10',
+      skillId: skillFor(target),
     });
   }
   return items;

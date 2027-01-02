@@ -51,7 +51,7 @@ describe('mastery', () => {
 
   /** Level 1 played as the game plays it, with the launches in `missed` wrong at the first try. */
   const playLevel1 = (launches: number, missed: number[] = []) => {
-    const pool = levelItems(MAKE10_LEVELS[0]);
+    const pool = levelItems(MAKE10_LEVELS['make10:1']);
     let s = newSkillState('kid', 'bonds-5');
     let recent: string[] = [];
     for (let i = 0; i < launches; i++) {

@@ -2,6 +2,17 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build, preview } from 'vite';
+import { SYNC_PORT } from './service.mjs';
+
+/** Points the built game at the port of this run. Only the tests' own build goes through here. */
+const syncPort = {
+  name: 'sync-port',
+  transform(code, id) {
+    if (!id.replaceAll('\\', '/').endsWith('src/core/sync.ts')) return null;
+    if (!code.includes('localhost:8797')) throw new Error('DEV_URL in src/core/sync.ts has moved');
+    return { code: code.replace('localhost:8797', `localhost:${SYNC_PORT}`), map: null };
+  },
+};
 
 /**
  * Builds the game as it ships and serves it from a folder of its own, so a
@@ -19,7 +30,7 @@ export async function startGame(clips = {}) {
     await cp('public', publicDir, { recursive: true, filter: (from) => resolve(from) !== resolve('public/voice') });
     await mkdir(voice);
     for (const [file, content] of Object.entries(clips)) await writeFile(join(voice, file), content);
-    const buildIt = () => build({ logLevel: 'error', publicDir, build: { outDir, emptyOutDir: true } });
+    const buildIt = () => build({ logLevel: 'error', publicDir, plugins: [syncPort], build: { outDir, emptyOutDir: true } });
     await buildIt();
     // The name matters, not only the address: the game talks to the local Worker only from "localhost".
     const server = await preview({ logLevel: 'error', build: { outDir }, preview: { host: 'localhost', port: 0 } });

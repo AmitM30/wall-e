@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { CATALOG } from '../src/core/catalog';
+import { pathLayout } from '../src/core/pathLayout';
+
+const SCREEN = 1024;
+/** Under the title, and above the ground of Make 10. */
+const TOP = 150;
+const BOTTOM = 690;
+const COUNTS = [3, 4, 5, 6, 7, 8, 9, 10];
+
+interface Box {
+  what: string;
+  stop: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+const LINE = 1.3;
+/** Wider than these letters are in the system's own font. */
+const LETTER = 0.58;
+
+/** The room each stop, its three stars and its name take; a name may have two lines. */
+function boxes(count: number): Box[] {
+  const { stops, r, starR, starsY, nameY, nameW, nameSize } = pathLayout(count, SCREEN);
+  return stops.flatMap(({ x, y }, stop) => {
+    const box = (what: string, w: number, top: number, h: number): Box => ({
+      what,
+      stop,
+      left: x - w / 2,
+      right: x + w / 2,
+      top: y + top,
+      bottom: y + top + h,
+    });
+    return [
+      // The ring is 6 wide, half of it outside.
+      box('stop', 2 * r + 6, -r - 3, 2 * r + 6),
+      box('stars', 6.8 * starR, starsY - starR, 2 * starR),
+      box('name', nameW, nameY, 2 * LINE * nameSize),
+    ];
+  });
+}
+
+const apart = (a: Box, b: Box) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+
+describe('a level path', () => {
+  it.each(COUNTS)('of %i stops has nothing on top of anything else', (count) => {
+    const all = boxes(count);
+    expect(all).toHaveLength(3 * count);
+    all.forEach((a, i) => {
+      for (const b of all.slice(i + 1)) expect(apart(a, b), `${a.what} ${a.stop + 1} and ${b.what} ${b.stop + 1}`).toBe(true);
+    });
+  });
+
+  it.each(COUNTS)('of %i stops is all on the screen, between the title and the ground', (count) => {
+    for (const b of boxes(count)) {
+      const label = `${b.what} ${b.stop + 1}`;
+      expect(b.left, label).toBeGreaterThanOrEqual(0);
+      expect(b.right, label).toBeLessThanOrEqual(SCREEN);
+      expect(b.top, label).toBeGreaterThanOrEqual(TOP);
+      expect(b.bottom, label).toBeLessThanOrEqual(BOTTOM);
+    }
+  });
+
+  it.each(COUNTS)('of %i stops has stops wide enough to tap, in order from left to right', (count) => {
+    const { stops, r } = pathLayout(count, SCREEN);
+    expect(stops).toHaveLength(count);
+    expect(2 * r).toBeGreaterThanOrEqual(84);
+    for (let i = 1; i < count; i++) expect(stops[i].x - stops[i - 1].x).toBeGreaterThanOrEqual(84);
+  });
+
+  it.each(COUNTS)('of %i stops draws its line past the stars and the names', (count) => {
+    const { stops } = pathLayout(count, SCREEN);
+    const words = boxes(count).filter((b) => b.what !== 'stop');
+    stops.slice(1).forEach((to, i) => {
+      for (let part = 0; part <= 1; part += 0.01) {
+        const x = stops[i].x + (to.x - stops[i].x) * part;
+        const y = stops[i].y + (to.y - stops[i].y) * part;
+        for (const b of words) {
+          const clear = x < b.left - 3 || x > b.right + 3 || y < b.top - 3 || y > b.bottom + 3;
+          expect(clear, `the line from ${i + 1} to ${i + 2} and the ${b.what} of ${b.stop + 1}`).toBe(true);
+        }
+      }
+    });
+  });
+
+  it('has room for the names there are, on two lines at most, also when more levels come', () => {
+    const names = CATALOG.flatMap((g) => g.levels.map((l) => l.name));
+    for (const count of COUNTS) {
+      const { nameW, nameSize } = pathLayout(count, SCREEN);
+      const fits = (text: string) => text.length * LETTER * nameSize <= nameW;
+      for (const name of names) {
+        const words = name.split(' ');
+        const two = words.some((_, i) => fits(words.slice(0, i + 1).join(' ')) && fits(words.slice(i + 1).join(' ')));
+        expect(two, `"${name}" on a path of ${count}`).toBe(true);
+      }
+    }
+  });
+});

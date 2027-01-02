@@ -22,6 +22,8 @@ if (!chrome) throw new Error('Chrome not found. Set CHROME=/path/to/chrome');
 
 mkdirSync(SHOTS, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Otherwise this would quietly test whatever is already served there, such as another folder's build.
+if (await fetch(URL).catch(() => null)) throw new Error(`Something else answers on port ${PORT}. Set SMOKE_PORT to a free one.`);
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let browser;
 const errors = [];
@@ -82,10 +84,10 @@ try {
       const map = await st.get('stars.' + p.id, {});
       return Object.values(map).reduce((a, b) => a + b, 0);
     }, tag);
-  /** Every text and badge patch a scene shows, wherever it sits inside other objects. */
+  /** Every text and badge patch a scene shows, wherever it sits inside other objects. What is hidden is left out. */
   const shownIn = (key) =>
     page.evaluate((k) => {
-      const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+      const all = (objects) => objects.filter((o) => o.visible).flatMap((o) => [o, ...all(o.list ?? [])]);
       const objects = all(window.__wallE.game.scene.getScene(k).children.list);
       return {
         texts: objects.filter((o) => o.type === 'Text').map((o) => o.text),
@@ -115,7 +117,20 @@ try {
   await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'the first tile for age 5 is Make 10');
   await sleep(500);
   await page.screenshot({ path: `${SHOTS}/3-make10-levels.png` });
-  await page.mouse.click(150, 400);
+  /** Taps a level on the path. */
+  const tapStop = async (n) => {
+    const at = await page.evaluate(`(({ x, y }) => [x, y])(${scene('Make10')}.children.getByName('path').getByName('stop-${n}'))`);
+    await page.mouse.click(...at);
+  };
+  // The real size of the names, which the unit test of the layout can only guess.
+  const names = await page.evaluate(`${scene('Make10')}.children.getByName('path').list.filter((o) => o.type === 'Text').slice(1).map((o) => {
+    const { left, right, top, bottom } = o.getBounds();
+    return { text: o.text, left, right, top, bottom };
+  })`);
+  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed', 'the path has seven stops, in order');
+  const clash = names.find((a, i) => a.left < 0 || a.right > 1024 || names.some((b, k) => k > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+  check(!clash, `no name on it runs into another${clash ? `: ${clash.text}` : ''}`);
+  await tapStop(1);
   await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 1 starts');
   const readRound = () =>
     page.evaluate(`(() => {
@@ -178,7 +193,7 @@ try {
   const pulsing = () =>
     page.evaluate(`(() => {
       const s = ${scene('Make10')};
-      return s.children.list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.name).join();
+      return s.children.getByName('path').list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.name).join();
     })()`);
   const attempts = () =>
     page.evaluate(
@@ -193,24 +208,32 @@ try {
           };
         }),
     );
-  const stops = () => page.evaluate(`${scene('Make10')}.children.list.filter((o) => o.name.startsWith('stop-')).length`);
+  const paths = () => page.evaluate(`${scene('Make10')}.children.list.filter((o) => o.name === 'path').length`);
   // Two fingers that lift from the tick together: its pointerup fires twice in one frame.
   await page.evaluate(`(() => {
     const tick = ${scene('Make10')}.children.list.find((o) => o.list?.[1]?.text === '\\u2713');
-    tick.emit('pointerup');
-    tick.emit('pointerup');
+    const fingers = [{ id: 1 }, { id: 2 }];
+    for (const event of ['pointerdown', 'pointerup']) fingers.forEach((finger) => tick.emit(event, finger));
   })()`);
-  await waitFor(`${scene('Make10')}.children.getByName('stop-2') !== null`, 'the tick goes to the level path');
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'the tick goes to the level path');
   await sleep(900);
-  check((await stops()) === 5, 'two fingers on the tick draw the path once');
+  check((await paths()) === 1, 'two fingers on the tick draw the path once');
   check((await pulsing()) === 'stop-2', 'level 2 is the one that pulses');
   await page.screenshot({ path: `${SHOTS}/6b-make10-path.png` });
   const before = await attempts();
-  await page.mouse.click(331, 310);
+  const breathing = await page.evaluateHandle(`${scene('Make10')}.children.getByName('path').getByName('stop-2')`);
+  await tapStop(4);
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 4, open beside it, starts from the path');
+  check((await readRound()).target === 10, 'making 10');
+  check(await page.evaluate((stop) => window.__wallE.game.scene.getScene('Make10').tweens.getTweensOf(stop).length === 0, breathing), 'and level 2 no longer breathes behind it');
+  await page.evaluate(`${scene('Make10')}.scene.restart()`);
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'back on the path');
+  await sleep(300);
+  await tapStop(2);
   await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 2 starts from the path');
   round = await readRound();
-  check((await stops()) === 0, 'and no stop of the path is left behind the level');
-  check(round.target === 10 && (await page.evaluate(`${scene('Make10')}.launches`)) === 0, 'with a fresh count, making 10');
+  check((await paths()) === 0, 'and nothing of the path is left behind the level');
+  check([6, 7].includes(round.target) && (await page.evaluate(`${scene('Make10')}.launches`)) === 0, `with a fresh count, making ${round.target}`);
   const listeners = await page.evaluate(`['dragstart', 'drag', 'dragend'].map((e) => ${scene('Make10')}.input.listenerCount(e)).join()`);
   check(listeners === '1,1,1', 'and nothing left listening from level 1');
   await sleep(700);
@@ -218,6 +241,34 @@ try {
   await waitFor(`${scene('Make10')}.launches === 1`, 'one drag launches one rocket', 20000);
   check((await attempts()) === before + 1, 'and is counted once');
   await page.screenshot({ path: `${SHOTS}/6c-make10-level-2.png` });
+  // ---- A rocket that makes 7. Never three of a size in a row, so one is among the next two at the latest.
+  for (let n = 1; ; n++) {
+    await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.launches === ${n}`, `launch ${n + 1} is ready`);
+    round = await readRound();
+    await sleep(700);
+    if (round.target === 7 || n === 3) break;
+    await drag(round.stacks.find((k) => k.n === round.need));
+  }
+  check(round.target === 7 && round.have + round.need === 7, `a rocket makes 7: ${round.have} + ${round.need}`);
+  const tank = await page.evaluate(`${scene('Make10')}.rocket.list.filter((o) => o.type === 'Image').map((o) => o.texture.key)`);
+  check(
+    tank.length === 7 && tank.filter((t) => t === 'block-fuel').length === round.have,
+    `its tank has seven places, ${round.have} of them full`,
+  );
+  check((await spoken()).endsWith(` ${round.have}. How many more to make 7?`), 'and the voice asks for 7');
+  await page.screenshot({ path: `${SHOTS}/6d-make10-make-7.png` });
+  const tooMany = round.stacks.find((k) => k.n > round.need);
+  await drag(tooMany);
+  await sleep(260 + tooMany.n * 110 + 500);
+  await page.screenshot({ path: `${SHOTS}/6e-make10-make-7-wrong.png` });
+  check((await spoken()).endsWith(` ${round.have} and ${tooMany.n} make ${round.have + tooMany.n}. Too many!`), 'a stack that is too big spills');
+  await waitFor(`${scene('Make10')}.busy === false`, 'and bounces back');
+  const launched = await page.evaluate(`${scene('Make10')}.launches`);
+  await drag(round.stacks.find((k) => k.n === round.need));
+  await sleep(260 + round.need * 110 + 600);
+  await page.screenshot({ path: `${SHOTS}/6f-make10-make-7-right.png` });
+  check((await spoken()).endsWith(` ${round.have} and ${round.need} make 7.`), `the right one is said as "${round.have} and ${round.need} make 7."`);
+  await waitFor(`${scene('Make10')}.launches === ${launched + 1}`, 'and the rocket launches', 20000);
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the home button returns to the hub');
   await sleep(1200);
@@ -232,7 +283,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
   await page.mouse.click(410, 296);
   await sleep(400);
-  const howTo = 'Making 10. Get 2 stars on Make 10, level 5.';
+  const howTo = 'Making 10. Get 2 stars on Make 10, level 7.';
   check((await spoken()).endsWith(` ${howTo}`) && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
   await page.screenshot({ path: `${SHOTS}/9-player-card-how-to.png` });
   // An empty part of the card, with the second game's tile under it.
@@ -257,9 +308,16 @@ try {
   await page.mouse.click(282, 300);
   await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the first tile for age 11 is Lunar Lander');
   await sleep(300);
+  /** All a child reads in the Lander now, in one line. */
+  const landerText = async () => (await shownIn('Lander')).texts.filter(Boolean).join(' | ');
+  /** What the first missions have not taught yet. The fuel fraction and a mission's own number are not in it. */
+  const TOO_EARLY = /newton|\bN\b|m\/s|gravity|force|thrust|weight|mass|%/i;
   await page.mouse.click(170, 390);
   await waitFor(`${scene('Lander')}.phase === 'brief'`, 'mission brief opens');
-  await page.mouse.click(512, 520);
+  await sleep(300);
+  await page.screenshot({ path: `${SHOTS}/lander-1-brief.png` });
+  check(!TOO_EARLY.test(await landerText()), 'the first brief has no physics words or units');
+  await page.mouse.click(512, 491);
   await waitFor(`${scene('Lander')}.phase === 'flying'`, 'flight starts');
 
   await sleep(800);
@@ -268,12 +326,15 @@ try {
   await sleep(350);
   check(await page.evaluate(`${scene('Lander')}.s.burning`), 'holding the screen fires the engine');
   await page.screenshot({ path: `${SHOTS}/12-lander-burning.png` });
+  const inFlight = await landerText();
+  check(inFlight === 'Mission 1 | First landing | Hold the screen, or the space bar, to fire the engine | Speed | Fuel', `the first flight has two bars and no other readouts: ${inFlight}`);
   await page.mouse.up();
   await sleep(100);
   check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
 
   // Fly the rest with a "brake late" pilot driving the same flag the input sets.
-  await page.evaluate(`(() => {
+  const pilot = () =>
+    page.evaluate(`(() => {
     const sc = ${scene('Lander')};
     const id = setInterval(() => {
       if (sc.phase !== 'flying') { clearInterval(id); sc.wantBurn = false; return; }
@@ -282,14 +343,39 @@ try {
       sc.wantBurn = fall > 0.7 && (fall * fall - 0.49) / (2 * a) >= st.h - 0.4;
     }, 4);
   })()`);
+  await pilot();
+  // A finger that goes on holding the engine, right where "Next mission" will come up.
+  await page.mouse.move(512, 609);
+  await page.mouse.down();
   await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'flight ends in a debrief', 30000);
-  await sleep(300);
+  await sleep(1300);
+  await page.mouse.up();
+  await sleep(200);
+  check((await page.evaluate(`${scene('Lander')}.phase`)) === 'debrief', 'a finger that lifts from the engine presses nothing on the card');
   await page.screenshot({ path: `${SHOTS}/13-lander-debrief.png` });
   const landerStars = await starsOf('Orbit');
   check(landerStars >= 1, `a soft landing earns stars (${landerStars})`);
   check((await shownIn('Lander')).badges.some((b) => b.id === 'first-landing'), 'the debrief shows the new badge, First landing');
   check((await spoken()).includes('New badge! First landing.'), 'and the voice names it');
-  await page.mouse.click(724, 654);
+  const endCard = await landerText();
+  check(!/\d/.test(endCard) && !endCard.includes('Speed'), `the end card has no numbers, and no readouts behind it: ${endCard}`);
+  await page.mouse.click(512, 518);
+  await sleep(300);
+  await page.screenshot({ path: `${SHOTS}/lander-1-look-closer.png` });
+  const closer = await landerText();
+  check(closer.includes('Your speed') && /of the fuel/.test(closer) && !TOO_EARLY.test(closer), '"Look closer" has the graph and the fuel, and no sums yet');
+  await page.mouse.click(800, 564);
+  await sleep(300);
+  check((await landerText()) === endCard, 'and its Back button returns to the same end card');
+  await page.keyboard.press('r');
+  await waitFor(`${scene('Lander')}.phase === 'flying'`, 'R on the keyboard retries');
+  await sleep(4500);
+  await page.screenshot({ path: `${SHOTS}/lander-1-too-fast.png` });
+  await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'a lander that never brakes ends its flight too');
+  await sleep(300);
+  await page.screenshot({ path: `${SHOTS}/lander-1-crash.png` });
+  check((await landerText()).startsWith('Crash | Too fast. | Start the engine sooner'), 'a crash says what to do about it');
+  await page.mouse.click(624, 564);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'back to the mission list');
   await sleep(300);
   await page.screenshot({ path: `${SHOTS}/14-lander-missions.png` });
@@ -386,6 +472,45 @@ try {
   await page.screenshot({ path: `${SHOTS}/20-hub-gift-open.png` });
   await page.mouse.click(512, 522);
   await sleep(300);
+
+  // ---- The later missions: measured, and then worked out
+  await page.mouse.click(282, 300);
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with four missions open');
+  await sleep(300);
+  await page.mouse.click(683, 390);
+  for (const n of [4, 5]) {
+    await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${n}`, `mission ${n} opens`);
+    await sleep(300);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-brief.png` });
+    await page.mouse.click(512, 536);
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    await pilot();
+    await waitFor(`${scene('Lander')}.s.burning && ${scene('Lander')}.s.h < 12`, 'its engine fires');
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-flight.png` });
+    const flight = await landerText();
+    check(/\d m\/s/.test(flight) && /\d N/.test(flight), `mission ${n} has its speed and its forces as numbers`);
+    check(flight.includes('Net force') === (n === 5), `${n === 5 ? 'and' : 'but not'} the net force`);
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 30000);
+    await sleep(1300);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-end.png` });
+    check(/You landed at \d\.\d m\/s/.test(await landerText()), 'its end card gives the speed as a number');
+    await page.mouse.click(512, 518);
+    await sleep(300);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-look-closer.png` });
+    check((await landerText()).includes('Net force') === (n === 5), `"Look closer" ${n === 5 ? 'has the sums' : 'has no sums yet'}`);
+    if (n === 5) {
+      await page.mouse.click(232, 624);
+      await sleep(300);
+      check((await landerText()).includes('0.88 m/s^2'), 'and the paper question shows its answer when asked');
+      await page.screenshot({ path: `${SHOTS}/lander-5-answer.png` });
+    }
+    await page.mouse.click(800, 664);
+    await sleep(300);
+    await page.mouse.click(512, 610);
+  }
+  await page.mouse.click(48, 48);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+  await sleep(900);
 
   // ---- A second "Comet", as if made on another device: a parent joins the two
   await page.evaluate(async () => {

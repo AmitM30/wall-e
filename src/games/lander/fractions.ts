@@ -15,5 +15,3 @@ export function nearestFraction(x: number, denom = 8): string {
   const n = Math.round(Math.max(0, Math.min(1, x)) * denom);
   return fracText(n, denom);
 }
-
-export const pct = (x: number): string => `${Math.round(x * 100)}%`;

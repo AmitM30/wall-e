@@ -1,3 +1,5 @@
+import type { Stage } from './stages';
+
 /**
  * Lunar Lander physics: one dimension, Newton's second law, fixed time step.
  * Written by hand (no physics engine) so every number on screen can be
@@ -7,6 +9,8 @@
 export interface Mission {
   id: number;
   name: string;
+  /** How far the ideas have come: decides what this mission may show. */
+  stage: Stage;
   body: string;
   /** Surface gravity in m/s^2. */
   g: number;
@@ -27,8 +31,8 @@ export interface Mission {
   par: number;
   goal: string;
   hint: string;
-  /** A paper question for after the landing, and its answer. */
-  paper: { q: string; a: string };
+  /** A paper question for after the landing, and its answer. Only asks what the stage has taught. */
+  paper?: { q: string; a: string };
   skillId: string;
   difficulty: number;
 }
