@@ -1295,7 +1295,7 @@ try {
   await page.waitForSelector('#parent dialog[open]');
   await page.screenshot({ path: `${SHOTS}/22-parent-join-box.png` });
   await page.keyboard.press('Escape');
-  await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box', 5000);
+  await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box');
   check((await starsOf('comet')) === 3, 'and joins nobody');
   await page.click('button.edit[data-id="twin"]');
   await page.click('#create');
@@ -1303,7 +1303,7 @@ try {
   check(true, 'a player can be saved with their own tag, even one that another player has too');
   await page.click('#join-go');
   await page.click('#box-yes');
-  await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one', 5000);
+  await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one');
   check((await starsOf('Comet')) === 5, 'with the stars of both');
   check((await toSend()).includes('comet'), 'and the join waits to be sent too');
   await page.click('#back');
