@@ -391,8 +391,9 @@ export class Device {
         if (game.busy) return null;
         const { have, need, target } = game.round.item;
         const stacks = game.stacks.map((s) => ({ n: s.n, x: s.homeX, y: s.homeY }));
-        const places = game.rocket.list.filter((o) => o.type === 'Image').length;
-        return { have, need, target, places, stacks, launches: game.launches };
+        const images = game.rocket.list.filter((o) => o.type === 'Image');
+        const full = images.filter((o) => o.texture.key === 'block-fuel').length;
+        return { have, need, target, places: images.length, full, stacks, launches: game.launches };
       });
       assert.ok(round, 'The rocket should arrive');
       return round;

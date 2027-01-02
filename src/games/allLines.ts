@@ -25,7 +25,7 @@ export function lineGroups(): LineGroup[] {
         TREAT,
       ],
     },
-    make10.wrong,
+    ...make10.wrong,
     pushRollLines(),
     {
       title: 'The badges of the other games, and how to earn each badge',
