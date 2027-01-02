@@ -1,6 +1,7 @@
 // Steps for Mirror Blocks. Devices and players come from browser.mjs, the touch screen from make10.mjs.
 
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { eventually } from '../support/device.mjs';
 
@@ -153,8 +154,112 @@ When('{string} taps where the ghost finger tapped on the {word}', async function
     if (at && !seen.some((p) => p.x === at.x && p.y === at.y)) seen.push(at);
     assert.equal(seen.length, 2);
   });
+  // A colour in the tray first, then a place.
+  const [colour, spot] = seen;
+  const colourAt = await scene(device, (s) => s.tray.map((c) => ({ x: c.x, y: c.y, letter: c.getData('letter') })));
+  const picked = colourAt.find((c) => c.x === colour.x && c.y === colour.y);
+  assert.ok(picked, 'The finger should show a colour first');
   for (const { x, y } of seen) await device.page.touchscreen.tap(x, y);
   await frames(device);
+  // And what comes of it is a block that belongs there.
+  assert.deepEqual(await scene(device, (s) => [...s.built].map(([i, letter]) => letter === s.turn.target[i])), [true]);
+});
+
+/** Lets the game's own clock run fast for as long as it takes. */
+When('the tablet is left alone for {int} seconds of the game', async function (seconds) {
+  const device = await this.device('tablet');
+  await scene(device, (s) => (s.time.timeScale = 8));
+  await sleep((seconds * 1000) / 8 + 500);
+  await scene(device, (s) => (s.time.timeScale = 1));
+});
+
+Then('the fold button on the {word} has not asked', async function (name) {
+  const device = await this.device(name);
+  assert.equal((await device.spoken()).filter((line) => line === 'Fold it!').length, 0);
+  assert.equal((await button(device)).breathes, false);
+});
+
+Then('the voice on the {word} has said {string} {int} times', async function (name, line, times) {
+  const device = await this.device(name);
+  assert.equal((await device.spoken()).filter((said) => said.endsWith(line)).length, times);
+});
+
+When('{string} builds what is missing on the {word}', async function (_tag, name) {
+  await build(await this.device(name));
+});
+
+/** A place of the child's side where no block belongs. */
+const nowhere = (device) =>
+  scene(device, (s) => {
+    const { left, top, cell, size } = s.board;
+    const i = s.turn.target.findIndex((letter, k) => letter === '.' && k % size >= size / 2 && !s.built.has(k));
+    return { i, x: left + ((i % size) + 0.5) * cell, y: top + (Math.floor(i / size) + 0.5) * cell };
+  });
+
+When('{string} puts one block in the wrong place on the {word}, and folds', async function (_tag, name) {
+  const device = await this.device(name);
+  await build(device, 1);
+  const { x, y } = await nowhere(device);
+  await device.tap({ x, y });
+  await fold(device);
+  await ready(device);
+});
+
+When('{string} places a block where none belongs on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  const spot = await nowhere(device);
+  this.extra = spot.i;
+  await device.tap(spot);
+});
+
+Then('that block shakes on the {word}', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () =>
+    assert.ok(await device.page.evaluate((i) => {
+      const s = window.__wallE.game.scene.getScene('Mirror');
+      return s.tweens.getTweensOf(s.own.get(i)).some((t) => t.data.some((d) => d.key === 'angle'));
+    }, this.extra)),
+  );
+});
+
+When('the ghost finger has come on the {word}', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.ok(await scene(device, (s) => !!s.finger)));
+});
+
+When('{string} taps a given block on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  const at = await scene(device, (s) => {
+    const [b] = s.given.values();
+    return { x: b.x, y: b.y };
+  });
+  await device.tap(at);
+  await frames(device);
+  assert.equal(await scene(device, (s) => !!s.finger), false);
+});
+
+Then('the ghost finger comes on the {word} again', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.ok(await scene(device, (s) => !!s.finger)));
+});
+
+When('{string} taps a place on the {word} while a hand rests on another, and the hand lifts', async function (_tag, name) {
+  const device = await this.device(name);
+  const hand = await device.page.touchscreen.touchStart((await middle(device, 5, 5)).x, (await middle(device, 5, 5)).y);
+  await sleep(800);
+  const finger = await device.page.touchscreen.touchStart((await middle(device, 2, 5)).x, (await middle(device, 2, 5)).y);
+  await finger.end();
+  await lift(device, hand);
+});
+
+When('{string} rests a hand on the {word} that shifts one place, and taps elsewhere', async function (_tag, name) {
+  const device = await this.device(name);
+  const hand = await slide(device, await middle(device, 6, 4), await middle(device, 6, 5));
+  await sleep(800);
+  const spot = await middle(device, 3, 5);
+  const finger = await device.page.touchscreen.touchStart(spot.x, spot.y);
+  await lift(device, finger);
+  await lift(device, hand);
 });
 
 When('{string} slides along row {int} from the given side on the {word}', async function (_tag, row, name) {

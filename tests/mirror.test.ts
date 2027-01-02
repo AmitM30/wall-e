@@ -22,7 +22,7 @@ import {
 } from '../src/games/mirror/levels';
 import { IDEA_LINES, mirrorLines, nameLine } from '../src/games/mirror/lines';
 import { PACKS, PICTURES, wholeRows } from '../src/games/mirror/pictures';
-import { coreAt, crossed, paint, startStroke, type Grid } from '../src/games/mirror/stroke';
+import { coreAt, crossed, paint, startStroke, takeBack, type Grid } from '../src/games/mirror/stroke';
 import { starsForLaunches } from '../src/games/make10/levels';
 
 /** Every picture on every level that asks it, each way round it can come. */
@@ -302,44 +302,57 @@ describe('a finger that slides', () => {
     expect(crossed(grid, { x: 148, y: 140 }, { x: 228, y: 220 })).toEqual([0, 9]);
   });
 
-  it('goes on putting when it starts on the block put in last', () => {
-    const built: Built = new Map([
-      [4, 'e'],
-      [5, 'e'],
-    ]);
-    expect(startStroke(built, 5, 'e', 5).erases).toBe(false);
-    expect(startStroke(built, 4, 'e', 5).erases).toBe(true);
-  });
-
   it('is nowhere beyond the board, and goes on when it comes back', () => {
     expect(coreAt(grid, { x: 90, y: 140 })).toBeNull();
     expect(coreAt(grid, { x: 140, y: 745 })).toBeNull();
     expect(crossed(grid, at(6, 0), { x: 900, y: 140 })).toEqual([6, 7]);
   });
 
-  it('puts blocks in from an empty place, and takes them out from one of the picked colour', () => {
-    const empty = turn.target.findIndex((_, i) => !isGiven(turn, i));
-    const built: Built = new Map([[empty + 1, 'w']]);
-    const put = startStroke(built, empty, 'e');
-    expect([empty, empty + 1].map((i) => paint(turn, built, put, i))).toEqual([true, true]);
-    expect([...built.values()]).toEqual(['e', 'e']);
-    const out = startStroke(built, empty, 'e');
-    expect(out.erases).toBe(true);
-    expect([empty, empty + 1, empty + 2].map((i) => paint(turn, built, out, i))).toEqual([true, true, false]);
+  /** Four places of the child's side, side by side. */
+  const [p0, p1, p2, p3] = turn.target.flatMap((_, i) => (isGiven(turn, i) ? [] : [i]));
+  const strokeOver = (built: Built, places: number[], colour = 'e') => {
+    const stroke = startStroke(colour);
+    places.forEach((i) => paint(turn, built, stroke, i));
+    return stroke;
+  };
+  const blocks = (built: Built) => [...built].sort((a, b) => a[0] - b[0]);
+
+  it('puts blocks in when its second place has none of the picked colour', () => {
+    const built: Built = new Map([[p1, 'w']]);
+    strokeOver(built, [p0, p1]);
+    expect(blocks(built)).toEqual([
+      [p0, 'e'],
+      [p1, 'e'],
+    ]);
+  });
+
+  it('goes on from a block that is there, and takes away when the second place has one too', () => {
+    const built: Built = new Map([[p0, 'e']]);
+    strokeOver(built, [p0, p1, p2]);
+    expect([...built.keys()].sort((a, b) => a - b)).toEqual([p0, p1, p2]);
+    strokeOver(built, [p1, p2]);
+    expect([...built.keys()]).toEqual([p0]);
+    // From an empty place into a block: both go, the one it had just put in too.
+    strokeOver(built, [p3, p0]);
     expect(built.size).toBe(0);
-    // From a block of another colour it paints over.
-    built.set(empty, 'w');
-    expect(startStroke(built, empty, 'e').erases).toBe(false);
+  });
+
+  it('is taken back if a resting hand made it, which is a place or two', () => {
+    const built: Built = new Map([[p1, 'w']]);
+    const short = strokeOver(built, [p0, p1]);
+    takeBack(built, short);
+    expect(blocks(built)).toEqual([[p1, 'w']]);
+    const long = strokeOver(built, [p0, p1, p2]);
+    expect(takeBack(built, long)).toEqual([]);
+    expect(built.size).toBe(3);
   });
 
   it('changes a place once in a stroke, and never the given side', () => {
-    const empty = turn.target.findIndex((_, i) => !isGiven(turn, i));
     const built: Built = new Map();
-    const stroke = startStroke(built, empty, 'e');
-    paint(turn, built, stroke, empty);
-    built.delete(empty);
-    expect(paint(turn, built, stroke, empty)).toBe(false);
-    expect(paint(turn, built, stroke, 0)).toBe(false);
+    const stroke = strokeOver(built, [p0]);
+    built.delete(p0);
+    expect(paint(turn, built, stroke, p0)).toEqual([]);
+    expect(paint(turn, built, stroke, 0)).toEqual([]);
     expect(built.size).toBe(0);
   });
 });

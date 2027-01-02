@@ -98,12 +98,41 @@ Feature: Mirror Blocks: build the other side of a picture, then fold it over
     And "Mia" taps the speaking character on the tablet
     Then the voice on the tablet says "Each block has a twin on the other side. Make the other side the same."
 
-  Scenario: Mirror: The fold button asks to be pressed only when the child has stopped
+  Scenario: Mirror: The fold button asks only when all the blocks are in, and twice at most
     Given "Mia", age 5, plays on the tablet
     When "Mia" starts level 1 of Mirror Blocks with the animals on the tablet
     And "Mia" places one block on the tablet
     Then the fold button on the tablet is lit and still
-    And the fold button on the tablet breathes, and the voice says "Fold it!"
+    When the tablet is left alone for 30 seconds of the game
+    Then the fold button on the tablet has not asked
+    And the voice on the tablet has said "Make the other side the same." 2 times
+    When "Mia" builds what is missing on the tablet
+    Then the fold button on the tablet breathes, and the voice says "Fold it!"
+    When the tablet is left alone for 60 seconds of the game
+    Then the voice on the tablet has said "Fold it!" 2 times
+
+  Scenario: Mirror: Nothing asks for the fold right after a miss
+    Given "Mia", age 5, plays on the tablet
+    When "Mia" starts level 1 of Mirror Blocks with the animals on the tablet
+    And "Mia" puts one block in the wrong place on the tablet, and folds
+    And the tablet is left alone for 30 seconds of the game
+    Then the fold button on the tablet has not asked
+
+  Scenario: Mirror: The ghost finger comes back after a touch that built nothing
+    Given "Mia", age 5, plays on the tablet
+    When "Mia" starts level 1 of Mirror Blocks with the animals on the tablet
+    And the ghost finger has come on the tablet
+    And "Mia" taps a given block on the tablet
+    Then the ghost finger comes on the tablet again
+
+  Scenario: Mirror: A resting hand neither fills places nor blocks the child
+    Given "Mia", age 5, plays on the tablet
+    And the tablet has a touch screen
+    When "Mia" starts level 1 of Mirror Blocks with the animals on the tablet
+    And "Mia" taps a place on the tablet while a hand rests on another, and the hand lifts
+    Then the tablet has 1 block of the child's
+    When "Mia" rests a hand on the tablet that shifts one place, and taps elsewhere
+    Then the tablet has 2 blocks of the child's
 
   Scenario: Mirror: Help leaves a block of the wrong colour in sight, and lights the colour wanted
     Given "Mia", age 6, plays on the tablet
@@ -112,6 +141,8 @@ Feature: Mirror Blocks: build the other side of a picture, then fold it over
     And "Mia" places a block of the wrong colour on the tablet, and folds
     And "Mia" folds again on the tablet
     Then the block of the wrong colour is in sight on the tablet, and the colours wanted glow
+    When "Mia" places a block where none belongs on the tablet
+    Then that block shakes on the tablet
 
   Scenario: Mirror: From level 3 a colour is picked from the tray
     Given "Mia", age 6, plays on the tablet
