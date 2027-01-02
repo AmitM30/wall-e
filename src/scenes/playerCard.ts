@@ -9,7 +9,10 @@ import { say } from '../core/voice';
 
 const CARD = { x: 82, y: 34, w: 860, h: 700 };
 const SASH = { y: 208, h: 402, cloth: 0x211a45, hem: 0x3d3178, thread: 0xa99be8 };
-const COLUMNS = 5;
+/** Two rows of badges, in as many columns as that takes: they stand closer and smaller when there are more. */
+const COLUMNS = Math.ceil(BADGES.length / 2);
+const PITCH = Math.min(168, 846 / COLUMNS);
+const PATCH = Math.min(120, PITCH - 18);
 
 /**
  * The player's own card, over the hub: character, rank, stars and the sash of badges.
@@ -63,12 +66,15 @@ export function openPlayerCard(
   const earned = earnedBadges(stars);
   BADGES.forEach((badge, i) => {
     const has = earned.includes(badge);
-    const x = W / 2 + ((i % COLUMNS) - (COLUMNS - 1) / 2) * 168;
-    const patch = badgePatch(scene, x, 296 + Math.floor(i / COLUMNS) * 190, 120, badge, has);
-    patch.add(txt(scene, 0, 82, badge.name, 20, has ? HEX.ink : HEX.dim, has));
-    patch.setSize(164, 176);
+    const x = W / 2 + ((i % COLUMNS) - (COLUMNS - 1) / 2) * PITCH;
+    const patch = badgePatch(scene, x, 296 + Math.floor(i / COLUMNS) * 190, PATCH, badge, has);
+    const name = txt(scene, 0, 82, badge.name, 20, has ? HEX.ink : HEX.dim, has);
+    // A long name does not run into its neighbour's.
+    name.setScale(Math.min(1, (PITCH - 8) / name.width));
+    patch.add(name);
+    patch.setSize(PITCH - 4, 176);
     // The name under the patch answers to a finger too.
-    patch.setInteractive(new Phaser.Geom.Rectangle(0, 14, 164, 176), Phaser.Geom.Rectangle.Contains);
+    patch.setInteractive(new Phaser.Geom.Rectangle(0, 14, PITCH - 4, 176), Phaser.Geom.Rectangle.Contains);
     patch.on('pointerup', () => {
       const lines = has ? [badgeLine(badge)] : [badgeLine(badge), howLine(badge)];
       words.setText(lines.map((l) => l.text).join(' '));

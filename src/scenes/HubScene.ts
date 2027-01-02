@@ -14,8 +14,11 @@ import { drawBuilding } from './buildings';
 import { openPlayerCard } from './playerCard';
 
 const GROUND_Y = 650;
-const TILE_W = 312;
-const TILE_X = [W / 2 - 330, W / 2, W / 2 + 330];
+/** The games stand side by side, narrower when there are more of them. */
+const TILE_W = Math.min(312, W / CATALOG.length - 14);
+const tileX = (i: number): number => W / 2 + (i - (CATALOG.length - 1) / 2) * (TILE_W + Math.min(18, W / CATALOG.length - TILE_W));
+/** The pictures and titles are drawn for a wide tile, and shrink with a narrow one. */
+const TILE_FIT = Math.min(1, TILE_W / 262);
 
 /** The ground of each place, its craters or deck plates, and the colour of a locked building's name on it. */
 const GROUNDS: Record<string, { top: number; mark: number; dim: string }> = {
@@ -73,7 +76,7 @@ export class HubScene extends Phaser.Scene {
     const stars = await getStars(profile.id);
     this.badge(profile, stars);
 
-    CATALOG.forEach((game, i) => this.tile(TILE_X[i], 300, game, profile, stars));
+    CATALOG.forEach((game, i) => this.tile(tileX(i), 300, game, profile, stars));
 
     const family = await familyStars();
     const treats = await getTreats();
@@ -154,9 +157,12 @@ export class HubScene extends Phaser.Scene {
     if (fit) g.lineStyle(4, C.fresh, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
     const artG = this.add.graphics();
     if (game.id === 'make10') this.drawRocketArt(artG);
+    else if (game.id === 'pattern-path') this.drawPatternArt(artG);
     else if (game.id === 'push-roll') this.drawCartArt(artG);
     else this.drawLanderArt(artG);
+    artG.setScale(TILE_FIT).setY(-50 * (1 - TILE_FIT));
     const t = txt(this, 0, 92, game.title, 34);
+    t.setScale(Math.min(1, (w - 16) / t.width));
     const earned = gameStars(game, stars);
     const sg = this.add.graphics();
     drawStar(sg, -52, 134, 11, true);
@@ -181,7 +187,7 @@ export class HubScene extends Phaser.Scene {
       c.setScale(1);
       this.scene.start(game.scene);
     });
-    this.tweens.add({ targets: artG, y: -6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: artG, y: artG.y - 6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private drawRocketArt(g: Phaser.GameObjects.Graphics): void {
@@ -200,6 +206,20 @@ export class HubScene extends Phaser.Scene {
       g.fillStyle(i < 6 ? C.fuel : C.slot, 1).fillRect(bx, by, 21, 16);
       if (i >= 6) g.lineStyle(2, C.slotEdge, 1).strokeRect(bx + 1, by + 1, 19, 14);
     }
+  }
+
+  private drawPatternArt(g: Phaser.GameObjects.Graphics): void {
+    // A road of two kinds of block taking turns, and one still to come down into its gap.
+    const block = (x: number, y: number, round: boolean) => {
+      g.fillStyle(round ? C.fuel : 0x2f8fd0, 1).fillRoundedRect(x, y, 44, 44, 6);
+      g.fillStyle(0xffffff, 1);
+      if (round) g.fillCircle(x + 22, y + 22, 12);
+      else g.fillTriangle(x + 22, y + 9, x + 9, y + 33, x + 35, y + 33);
+    };
+    for (const i of [0, 1, 2, 4]) block(-119 + i * 48, -30, i % 2 === 0);
+    g.lineStyle(3, C.fuelLight, 1).strokeRect(-23, -28, 40, 40);
+    block(-25, -100, false);
+    g.fillStyle(C.fuelLight, 1).fillTriangle(-13, -50, 7, -50, -3, -36);
   }
 
   private drawCartArt(g: Phaser.GameObjects.Graphics): void {
