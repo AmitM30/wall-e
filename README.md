@@ -18,6 +18,11 @@ Maths and physics learning games for kids, built as one installable web app.
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
+In Make 10 a wrong stack bounces back. After a second miss the empty spaces are counted
+aloud, and then the right stack glows until the child drops a stack in the rocket; it hides while a stack is
+in hand. A launch after a
+miss never counts as right first time.
+
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
 Nothing starts by itself, and the home button is there.
 
@@ -58,6 +63,7 @@ src/
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks and Moon Base thresholds
+    glow.ts               the light on the right answer after a second miss
     badges.ts             the badges, their pictures, and which stars earn them
     treats.ts             family treats tied to Moon Base buildings
     store.ts              IndexedDB (Dexie), local-first, with export
