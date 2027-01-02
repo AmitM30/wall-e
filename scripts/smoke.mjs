@@ -328,6 +328,34 @@ try {
   await page.screenshot({ path: `${SHOTS}/12-lander-burning.png` });
   const inFlight = await landerText();
   check(inFlight === 'Mission 1 | First landing | Hold the screen, or the space bar, to fire the engine | Speed | Fuel', `the first flight has two bars and no other readouts: ${inFlight}`);
+  /** What is drawn of the speed: the colour of the bar or the number, and whether its star is filled. */
+  const speedShown = () =>
+    page.evaluate(`(() => {
+      const s = ${scene('Lander')};
+      const colours = { green: 0x6ee7a8, gold: 0xffd27a, red: 0xff6b6b };
+      const text = { '#6ee7a8': 'green', '#ffd27a': 'gold', '#ff8f8f': 'red' };
+      return {
+        colour: s.shown.numbers ? text[s.tSpeed.style.color] : Object.keys(colours).find((k) => s.speedFill.commandBuffer.includes(colours[k])),
+        star: s.speedStar.commandBuffer.includes(colours.gold),
+        tick: s.shown.numbers ? s.safeTick.visible : null,
+      };
+    })()`);
+  /** After a landing: the speed's colour and star say what the stars then given say. */
+  const speedAgrees = async (n) => {
+    const given = await page.evaluate(async (key) => {
+      const st = window.__wallE.store;
+      const p = (await st.get('profiles', [])).find((k) => k.tag === 'Orbit');
+      return (await st.get('stars.' + p.id, {}))[key] ?? 0;
+    }, `lander:${n}`);
+    const shown = await speedShown();
+    check(
+      given >= 1 && shown.star === given >= 2 && shown.colour === (given >= 2 ? 'gold' : 'green') && shown.tick !== false,
+      `at touchdown on mission ${n} the speed shows what got ${given} stars: ${JSON.stringify(shown)}`,
+    );
+  };
+  /** What the flight shows of the star targets. */
+  const targets = () => page.evaluate(`${scene('Lander')}.targets`);
+  check((await targets()).tank === 'none', 'a first flight has no star on the fuel tank');
   await page.mouse.up();
   await sleep(100);
   check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
@@ -355,6 +383,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/13-lander-debrief.png` });
   const landerStars = await starsOf('Orbit');
   check(landerStars >= 1, `a soft landing earns stars (${landerStars})`);
+  await speedAgrees(1);
   check((await shownIn('Lander')).badges.some((b) => b.id === 'first-landing'), 'the debrief shows the new badge, First landing');
   check((await spoken()).includes('New badge! First landing.'), 'and the voice names it');
   const endCard = await landerText();
@@ -375,6 +404,25 @@ try {
   await sleep(300);
   await page.screenshot({ path: `${SHOTS}/lander-1-crash.png` });
   check((await landerText()).startsWith('Crash | Too fast. | Start the engine sooner'), 'a crash says what to do about it');
+  const crashed = await speedShown();
+  check(crashed.colour === 'red' && !crashed.star, `and its speed was red, with no star: ${JSON.stringify(crashed)}`);
+  // A mission landed before has a star on the tank. It goes out when too much fuel is used.
+  const tankStarShots = async (n) => {
+    await page.keyboard.press('r');
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} flies again`);
+    await sleep(1200);
+    check((await targets()).tank === 'lit', `mission ${n}, flown again, has a lit star on the tank`);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-star-lit.png` });
+    await page.mouse.move(512, 300);
+    await page.mouse.down();
+    await waitFor(`${scene('Lander')}.targets.tank === 'out'`, 'the star goes out as the fuel passes it');
+    await sleep(300);
+    await page.mouse.up();
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-star-out.png` });
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, `and mission ${n} ends`, 30000);
+    await sleep(300);
+  };
+  await tankStarShots(1);
   await page.mouse.click(624, 564);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'back to the mission list');
   await sleep(300);
@@ -481,7 +529,51 @@ try {
   await page.mouse.click(512, 522);
   await sleep(300);
 
+  // ---- A first and a second flight of mission 3, which has a fuel budget
+  await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const p = (await st.get('profiles', [])).find((k) => k.tag === 'Orbit');
+    await st.set('stars.' + p.id, { 'lander:1': 3, 'lander:2': 3 });
+  });
+  await page.mouse.click(282, 300);
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with three missions open');
+  await sleep(300);
+  await page.mouse.click(512, 390);
+  await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === 3`, 'mission 3 opens');
+  await sleep(300);
+  await page.mouse.click(512, 491);
+  await waitFor(`${scene('Lander')}.phase === 'flying'`, 'mission 3 starts');
+  await sleep(1200);
+  check((await targets()).tank === 'none', 'its first flight has the budget line and no star');
+  await page.screenshot({ path: `${SHOTS}/lander-3-first-flight.png` });
+  await pilot();
+  await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'mission 3 is landed', 30000);
+  await sleep(1300);
+  await speedAgrees(3);
+  await tankStarShots(3);
+
+  // A gentle landing over the fuel budget: the speed keeps its colour, but no star is promised.
+  await page.keyboard.press('r');
+  await waitFor(`${scene('Lander')}.phase === 'flying'`, 'mission 3 flies once more');
+  await page.mouse.move(512, 300);
+  await page.mouse.down();
+  await waitFor(`${scene('Lander')}.s.fuel < ${scene('Lander')}.mission.tank * 0.47`, 'more fuel than the budget is used');
+  await page.mouse.up();
+  await pilot();
+  await waitFor(`${scene('Lander')}.phase !== 'flying'`, 'it touches down', 30000);
+  const over = await speedShown();
+  await page.screenshot({ path: `${SHOTS}/lander-3-over-budget.png` });
+  await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'over the budget ends in a card');
+  await sleep(300);
+  check((await landerText()).startsWith('Too much fuel'), 'the card says too much fuel');
+  check(over.colour === 'gold' && !over.star, `a gentle speed over the budget is gold, with an empty star: ${JSON.stringify(over)}`);
+
   // ---- The later missions: measured, and then worked out
+  await page.mouse.click(624, 564);
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
+  await page.mouse.click(48, 48);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
+  await sleep(900);
   await page.mouse.click(282, 300);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with four missions open');
   await sleep(300);
@@ -493,6 +585,10 @@ try {
     await page.mouse.click(512, 536);
     await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
     await pilot();
+    if (n === 4) {
+      await waitFor(`-${scene('Lander')}.s.v >= 10`, 'it falls at 10 m/s');
+      await page.screenshot({ path: `${SHOTS}/lander-4-fast.png` });
+    }
     await waitFor(`${scene('Lander')}.s.burning && ${scene('Lander')}.s.h < 12`, 'its engine fires');
     await page.screenshot({ path: `${SHOTS}/lander-${n}-flight.png` });
     const flight = await landerText();
@@ -502,6 +598,7 @@ try {
     await sleep(1300);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-end.png` });
     check(/You landed at \d\.\d m\/s/.test(await landerText()), 'its end card gives the speed as a number');
+    await speedAgrees(n);
     await page.mouse.click(512, 518);
     await sleep(300);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-look-closer.png` });
