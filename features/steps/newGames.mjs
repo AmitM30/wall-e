@@ -76,8 +76,12 @@ When('the hub has news while the present on the {word} is still on', async funct
   await device.page.evaluate(() => window.__wallE.game.scene.getScene('Hub').redrawSoon());
 });
 
+/** A finger on the bare ground: a browser that has had no tap waits for one before it unwraps. */
+const touch = (device) => device.tap({ x: 512, y: 745 });
+
 Then('{string} has unwrapped on the {word}, and the voice said so once', async function (title, name) {
   const device = await this.device(name);
+  await touch(device);
   await eventually(async () => {
     assert.equal(await present(device, title), null);
     assert.equal(await saidOpen(device), 1);
@@ -100,4 +104,69 @@ When('a parent taps "Open now" for {string} and {string} on the {word}', async f
   await device.page.click(button);
   await device.page.waitForFunction((selector) => !document.querySelector(selector), {}, button);
   await device.closeParentPage();
+});
+
+/** The page's clock goes a day on, and nothing is loaded again: an iPad that slept, or a hub left past midnight. */
+When('the date changes on the {word} while the hub stays on the screen', async function (name) {
+  const { page } = await this.device(name);
+  await page.evaluate(() => {
+    const Real = Date;
+    const day = 24 * 3600 * 1000;
+    window.Date = class extends Real {
+      constructor(...args) {
+        if (args.length) super(...args);
+        else super(Real.now() + day);
+      }
+      static now() {
+        return Real.now() + day;
+      }
+    };
+  });
+});
+
+/** The hub's own look at the clock is stopped, so that only what is tried here can notice the new day. */
+const onlyThis = (page) => page.evaluate(() => window.__wallE.game.scene.getScene('Hub').time.removeAllEvents());
+
+When('the {word} wakes up', async function (name) {
+  const { page } = await this.device(name);
+  await onlyThis(page);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+});
+
+When('{string} taps the wrapped {string} on the {word} with nothing else to notice the new day', async function (_tag, title, name) {
+  const device = await this.device(name);
+  await onlyThis(device.page);
+  await device.tap(await present(device, title));
+});
+
+/** As on an iPad after a cold start: no sound until a finger has been on the screen. */
+When('the next day comes on the {word}, and no sound can play before a finger', async function (name) {
+  const device = await this.device(name);
+  await device.page.evaluateOnNewDocument(() => {
+    let touched = false;
+    addEventListener('pointerdown', () => (touched = true), true);
+    const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state');
+    Object.defineProperty(BaseAudioContext.prototype, 'state', {
+      configurable: true,
+      get() {
+        return touched ? real.get.call(this) : 'suspended';
+      },
+    });
+  });
+  await device.nextDay();
+});
+
+Then('{string} is still wrapped on the {word} some seconds later', async function (title, name) {
+  const device = await this.device(name);
+  await new Promise((done) => setTimeout(done, 7000));
+  assert.ok(await present(device, title));
+  assert.equal(await saidOpen(device), 0);
+});
+
+When('{string} taps {string} on the {word} and comes straight home', async function (_tag, title, name) {
+  const device = await this.device(name);
+  await device.tap(await device.shown('Hub', title));
+  await device.shown('Make10', '1');
+  assert.equal(await saidOpen(device), 0, 'A tap on a game starts it, and the paper stays on');
+  await device.goHome();
 });

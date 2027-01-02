@@ -39,3 +39,35 @@ Feature: A new game opens the next day
     And "Push and Roll" is open on the tablet
     When the next day comes on the tablet
     Then "Lunar Lander" is open on the tablet
+
+  Scenario: The iPad sleeps with the hub on it, and wakes the next morning
+    Given "Comet", age 7, plays on the tablet
+    When "Comet" has 18 stars in "Make 10" on the tablet
+    And "Comet" taps the wrapped "Push and Roll" on the tablet
+    Then the voice on the tablet says "A new game opens tomorrow."
+    When the date changes on the tablet while the hub stays on the screen
+    And the tablet wakes up
+    Then "Push and Roll" has unwrapped on the tablet, and the voice said so once
+
+  Scenario: The hub stays on the screen past midnight
+    Given "Comet", age 7, plays on the tablet
+    When "Comet" has 18 stars in "Make 10" on the tablet
+    Then "Push and Roll" is wrapped on the tablet
+    When the date changes on the tablet while the hub stays on the screen
+    Then "Push and Roll" has unwrapped on the tablet, and the voice said so once
+
+  Scenario: A tap on a present after midnight does not say "tomorrow" again
+    Given "Comet", age 7, plays on the tablet
+    When "Comet" has 18 stars in "Make 10" on the tablet
+    Then "Push and Roll" is wrapped on the tablet
+    When the date changes on the tablet while the hub stays on the screen
+    And "Comet" taps the wrapped "Push and Roll" on the tablet with nothing else to notice the new day
+    Then "Push and Roll" has unwrapped on the tablet, and the voice said so once
+
+  Scenario: With no sound yet, the present waits for a finger
+    Given "Comet", age 7, plays on the tablet
+    When "Comet" has 18 stars in "Make 10" on the tablet
+    And the next day comes on the tablet, and no sound can play before a finger
+    Then "Push and Roll" is still wrapped on the tablet some seconds later
+    When "Comet" taps "Make 10" on the tablet and comes straight home
+    Then "Push and Roll" has unwrapped on the tablet, and the voice said so once

@@ -370,7 +370,13 @@ export class HubScene extends Phaser.Scene {
       // Phaser hears taps anywhere on the page, so without this the tiles under
       // the parent page would answer too. Restarting turns input back on.
       this.input.enabled = false;
-      openParent(() => this.scene.restart());
+      // Nobody can see the hub behind the parent page, so it is not drawn. Drawing it makes every
+      // read of the parent page wait for a frame.
+      this.scene.setVisible(false);
+      openParent(() => {
+        this.scene.setVisible(true);
+        this.scene.restart();
+      });
     });
   }
 }

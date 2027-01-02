@@ -60,7 +60,7 @@ export const UNSENT_PLAYERS = 'unsentPlayers';
 export const PLACE_SEEN = 'placeSeen';
 /** kv key, with a player's id after it, of what is remembered about their games (newGames.ts). Stays on this device. */
 export const GAMES_PREFIX = 'games.';
-const STARS_PREFIX = 'stars.';
+export const STARS_PREFIX = 'stars.';
 const NOTHING: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 
 /** 128 random bits. Not crypto.randomUUID: that is missing when an iPad opens the dev server over plain http. */

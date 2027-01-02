@@ -1,7 +1,7 @@
 import { avatarSvg } from '../core/avatars';
 import { CATALOG } from '../core/catalog';
 import { masteryPct } from '../core/elo';
-import { gamesFor, openNow } from '../core/gameGate';
+import { gamesForEach, openNow } from '../core/gameGate';
 import { escapeHtml, whenText } from '../core/html';
 import { ideasHtml } from '../core/ideasHtml';
 import { newVersionReady } from '../core/newVersion';
@@ -85,7 +85,8 @@ async function render(close: () => void, news = ''): Promise<void> {
   const family = await familyStars();
   const sections: string[] = [];
   const players: Player[] = [];
-  for (const p of profiles) {
+  const gates = await gamesForEach(profiles.map((p) => p.id));
+  for (const [i, p] of profiles.entries()) {
     const stars = await getStars(p.id);
     const total = totalStars(stars);
     players.push({ ...p, stars: total });
@@ -104,8 +105,7 @@ async function render(close: () => void, news = ''): Promise<void> {
       </tr>`;
     }).join('');
     const playedDays = new Set(mine.map((a) => new Date(a.ts).toDateString())).size;
-    const { open } = await gamesFor(p.id);
-    const wrapped = CATALOG.filter((g) => !open.has(g.id))
+    const wrapped = CATALOG.filter((g) => !gates[i].open.has(g.id))
       .map(
         (g) => `<div class="row wrapped-game"><span>${g.title} is still wrapped.</span>
           <button class="open-now" data-child="${escapeHtml(p.id)}" data-game="${g.id}"

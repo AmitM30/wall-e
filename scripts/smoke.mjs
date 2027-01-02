@@ -105,8 +105,9 @@ async function learningPaths() {
   await hub();
 
   await give({ make10: 3, 'push-roll': 3, lander: 3 });
-  // The lander had its paper on until now, and takes a moment to lose it.
-  await sleep(6000);
+  // The lander had its paper on until now: a finger on the bare ground, and a moment for it to come off.
+  await page.mouse.click(512, 745);
+  await sleep(2500);
   check((await marked(page)) === '', 'with every star nothing is marked');
   await page.screenshot({ path: `${SHOTS}/32-hub-everything.png` });
   await device.close();
@@ -198,6 +199,9 @@ async function newGameTomorrow() {
   await page.evaluate(() => localStorage.setItem('smoke.clockShift', String(24 * 3600 * 1000)));
   await page.reload({ waitUntil: 'load' });
   await hub();
+  await sleep(300);
+  // A browser that has had no tap waits for one.
+  await page.mouse.click(512, 745);
   await page.waitForFunction(() => window.spoken.includes('A new game is open!'), { timeout: 20000 });
   await sleep(150);
   await page.screenshot({ path: `${SHOTS}/44-unwrapping.png` });
