@@ -29,6 +29,10 @@ number to make. A level with two numbers plays both, three launches each. With 6
 to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
 same. A level a child has opened stays open, also when new levels are put in before it.
 
+While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
+gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
+the fuel to keep for the third star, and goes out when the fuel falls below it.
+
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
 Nothing starts by itself, and the home button is there.
 
