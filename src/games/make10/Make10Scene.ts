@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { newBadges } from '../../core/badges';
-import { gameById, isLevelOpen } from '../../core/catalog';
+import { gameById, isLevelOpen, nextLevel } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
@@ -27,7 +27,7 @@ import { countLines, endLines, roundLines, sumLines, type LevelEnd } from './lin
 
 const GAME = 'make10';
 const ENTRY = gameById(GAME);
-const SESSION_LAUNCHES = 10;
+const SESSION_LAUNCHES = 6;
 
 const S = BLOCK;
 const GAP = 6;
@@ -61,6 +61,7 @@ interface Round {
 
 export class Make10Scene extends Phaser.Scene {
   private childId = '';
+  private visit = 0;
   private levelIndex = 0;
   private firstTryRight = 0;
   private stars: StarMap = {};
@@ -101,7 +102,10 @@ export class Make10Scene extends Phaser.Scene {
     homeButton(this, () => this.goHome());
     this.input.once('pointerdown', unlockAudio);
 
+    // Two fingers on a button start the scene twice in one frame: only the newest may draw the path.
+    const visit = ++this.visit;
     void getStars(this.childId).then((stars) => {
+      if (visit !== this.visit || !this.scene.isActive()) return;
       this.stars = stars;
       this.showLevels();
     });
@@ -115,6 +119,7 @@ export class Make10Scene extends Phaser.Scene {
     const title = txt(this, W / 2, 110, ENTRY.title, 44);
     const path = this.add.graphics();
     shown.push(title, path);
+    const next = nextLevel(ENTRY, this.stars);
     const spot = (i: number) => ({ x: 150 + i * 181, y: i % 2 === 0 ? 400 : 310 });
     path.lineStyle(6, C.panelEdge, 1);
     for (let i = 0; i < ENTRY.levels.length - 1; i++) {
@@ -130,7 +135,7 @@ export class Make10Scene extends Phaser.Scene {
       g.fillStyle(open ? C.sky : C.panel, 1).fillCircle(0, 0, 62);
       g.lineStyle(6, earned >= ENTRY.unlockStars ? C.good : open ? C.fresh : C.panelEdge, 1).strokeCircle(0, 0, 62);
       const num = txt(this, 0, -2, String(i + 1), 56, open ? HEX.ink : HEX.dim);
-      const node = this.add.container(x, y, [g, num]);
+      const node = this.add.container(x, y, [g, num]).setName(`stop-${i + 1}`);
       node.setSize(132, 132);
       shown.push(node, starRow(this, x, y + 92, earned, 15));
       shown.push(txt(this, x, y + 130, level.name, 20, open ? HEX.ink : HEX.dim, false));
@@ -138,9 +143,14 @@ export class Make10Scene extends Phaser.Scene {
         node.setInteractive({ useHandCursor: true });
         node.on('pointerup', () => {
           sfx.tap();
+          this.tweens.killTweensOf(node);
           shown.forEach((o) => o.destroy());
           this.startLevel(i);
         });
+      }
+      // A slow breath on the level to play next: an invitation, and nothing starts by itself.
+      if (i === next) {
+        this.tweens.add({ targets: node, scale: 1.1, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       }
     });
   }
@@ -490,7 +500,7 @@ export class Make10Scene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- finish
 
-  /** The level ends on purpose: stars, a few spoken lines, then one way out. */
+  /** The level ends on purpose: stars, a few spoken lines, then back to the level path. */
   private finish(): void {
     this.busy = true;
     const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
@@ -527,7 +537,7 @@ export class Make10Scene extends Phaser.Scene {
         if (treat) txt(this, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
       }
       say(...endLines(end));
-      const done = button(this, W / 2, 610, 220, 96, '\u2713', () => this.goHome(), { size: 64 });
+      const done = button(this, W / 2, 610, 220, 96, '\u2713', () => this.toPath(), { size: 64 });
       done.setDepth(62).setAlpha(0);
       this.tweens.add({ targets: done, alpha: 1, duration: 400, delay: 1300 });
     });
@@ -549,6 +559,12 @@ export class Make10Scene extends Phaser.Scene {
       opened,
       treat: Boolean(opened && treats[opened.id]?.text),
     };
+  }
+
+  /** Back to the level path. A fresh scene, so that nothing of the finished level is left behind. */
+  private toPath(): void {
+    hush();
+    this.scene.restart();
   }
 
   private goHome(): void {

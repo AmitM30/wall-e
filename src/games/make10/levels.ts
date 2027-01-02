@@ -1,7 +1,7 @@
 import { bondItems, type BondItem } from './items';
 
 /**
- * Make-10 levels: each is a pool of bonds, played as ten launches.
+ * Make-10 levels: each is a pool of bonds, played as six launches.
  * The order climbs from small gaps (easy to see at a glance) to big ones.
  * Keys and names live in core/catalog.ts; index here matches index there.
  */
@@ -25,12 +25,12 @@ export function levelItems(level: Make10Level): BondItem[] {
 
 /**
  * Stars for a finished level. Finishing always earns one: there is no fail
- * state at this age. Two needs 80% right first time, which is the mastery gate.
+ * state at this age. Two allows one miss, a launch whose first try was wrong.
+ * Three needs every launch right first time.
  */
 export function starsForLaunches(firstTryRight: number, launches: number): number {
   if (launches <= 0) return 0;
-  const share = firstTryRight / launches;
-  if (share >= 1) return 3;
-  if (share >= 0.8) return 2;
-  return 1;
+  const misses = launches - firstTryRight;
+  if (misses <= 0) return 3;
+  return misses === 1 ? 2 : 1;
 }

@@ -31,6 +31,27 @@ Feature: A child's progress follows them between devices
     When the tablet comes back online and the hub reopens
     Then the family's progress has every attempt from the tablet
 
+  Scenario: A long spell offline is not undone by one later try on another device
+    Given "Orbit", age 11, plays on the tablet and the laptop with one family code
+    And the tablet goes offline
+    And "Orbit" has practised 30 tries on the tablet
+    And "Orbit" has practised 1 try on the laptop
+    When the hub reopens on the laptop
+    And the tablet comes back online and the hub reopens
+    And the hub reopens on the laptop
+    Then the tablet, the laptop and the family all have the 30 tries
+
+  Scenario: An erased device that practises again does not undo the family's practice
+    Given "Comet", age 5, plays on the tablet with a family code
+    And "Comet" has practised 30 tries on the tablet
+    And the hub reopens on the tablet
+    And "Comet", age 5, plays on the laptop
+    And "Comet" has practised 1 try on the laptop
+    When a parent enters the family code on the laptop
+    And the parent says they are the same child, and confirms
+    And the hub reopens on the tablet
+    Then the tablet, the laptop and the family all have the 30 tries
+
   Scenario: A treat written on one device waits on the other
     Given "Orbit", age 11, plays on the tablet and the laptop with one family code
     When a parent writes the treat "Pizza night" for the Rocket pad on the tablet
