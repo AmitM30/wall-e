@@ -16,6 +16,7 @@ import { cleanSyncRequest } from './validate';
 
 interface Env {
   DB: D1Database;
+  LIMITER: RateLimit;
 }
 
 const SITE_ORIGIN = 'https://amitm30.github.io';
@@ -27,6 +28,7 @@ class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly headers?: Record<string, string>,
   ) {
     super(message);
   }
@@ -42,7 +44,7 @@ export default {
       response = await route(request, env);
     } catch (e) {
       if (e instanceof HttpError) {
-        response = Response.json({ error: e.message }, { status: e.status });
+        response = Response.json({ error: e.message }, { status: e.status, headers: e.headers });
       } else {
         console.error(e);
         response = Response.json({ error: 'Something went wrong' }, { status: 500 });
@@ -73,6 +75,8 @@ async function route(request: Request, env: Env): Promise<Response> {
       },
     });
   }
+  // Before the code is looked at and before any SQL, so that guessing codes is limited too.
+  if (request.method !== 'OPTIONS' && pathname.startsWith('/v1/')) await limit(request, env);
   if (request.method === 'POST' && isSync) {
     const familyId = await authenticate(request);
     const clean = cleanSyncRequest(await readJsonObject(request));
@@ -91,6 +95,15 @@ async function route(request: Request, env: Env): Promise<Response> {
     return new Response(null, { status: 204 });
   }
   throw new HttpError(404, 'Not found');
+}
+
+/**
+ * Counted by the caller's address, which Cloudflare writes itself, so a caller cannot fake it. A
+ * family shares one address, and its play stays far below the limit (see worker/wrangler.jsonc).
+ */
+async function limit(request: Request, env: Env): Promise<void> {
+  const { success } = await env.LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+  if (!success) throw new HttpError(429, 'Too many requests. Try again in a minute', { 'Retry-After': '60' });
 }
 
 /** The live site, or a dev server on this machine. Parsed, so "localhost.evil.com" fails. */
