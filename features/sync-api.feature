@@ -138,6 +138,22 @@ Feature: The sync service merges what each device knows
     When someone asks for progress with a code nobody has used
     Then the answer is 404
 
+  Scenario: A burst from one address is turned away, and other addresses are not
+    When one address asks for progress until it is refused
+    Then the answer is 429
+    And about 60 requests were let through first
+    And the game at "https://amitm30.github.io" can read that it must wait
+    And another address is still served
+
+  Scenario: Guessing family codes is limited too
+    When one address guesses family codes until it is refused
+    Then the answer is 429
+    And about 60 requests were let through first
+
+  Scenario: The browser's questions before a request are not counted
+    When one address asks permission to sync 130 times
+    Then the same address can still read its progress
+
   Scenario Outline: Requests that are refused
     When a request arrives <problem>
     Then the answer is <status>

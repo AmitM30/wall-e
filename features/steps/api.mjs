@@ -5,13 +5,17 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { AfterAll, Before, Given, Then, When } from '@cucumber/cucumber';
 import { MAX_BODY_BYTES } from '../../src/core/syncContract.ts';
-import { askProgress, bearer, newCode } from '../support/service.mjs';
+import { askProgress, bearer, fromAddress, newCode, randomAddress, sendUntilRefused } from '../support/service.mjs';
 import { startWorker } from '../support/worker.mjs';
 
 // Started by the first @api scenario, so that a run without any does not pay for it.
 let starting = null;
 let worker;
+/** Where this scenario's devices call from. */
+let address;
+const asDevice = (code) => ({ ...bearer(code), ...fromAddress(address) });
 Before({ tags: '@api', timeout: 60_000 }, async () => {
+  address = randomAddress();
   starting ??= startWorker();
   worker = await starting;
 });
@@ -24,7 +28,7 @@ AfterAll({ timeout: 30_000 }, async () => {
 const postSync = (code, changes) =>
   fetch(`${worker.url}/v1/sync`, {
     method: 'POST',
-    headers: { ...bearer(code), 'Content-Type': 'application/json' },
+    headers: { ...asDevice(code), 'Content-Type': 'application/json' },
     body: JSON.stringify({ profiles: [], stars: {}, skills: [], attempts: [], ...changes }),
   });
 
@@ -202,7 +206,7 @@ async function deleteFamily() {
   }
   // A second time too: a parent may try again after losing the connection.
   for (const time of ['first', 'second']) {
-    const response = await fetch(`${worker.url}/v1/family`, { method: 'DELETE', headers: bearer(this.code) });
+    const response = await fetch(`${worker.url}/v1/family`, { method: 'DELETE', headers: asDevice(this.code) });
     assert.equal(response.status, 204, `The ${time} delete`);
   }
 }
@@ -313,6 +317,46 @@ Then('{string} is {int} years old', async function (tag, age) {
 
 Then('the family does not include {string}', async function (tag) {
   assert.ok(!tags(await progress(this.code)).includes(tag));
+});
+
+// ---- Too many requests
+
+When('one address asks for progress until it is refused', async function () {
+  // An address that has sent nothing yet: the scene above was set from this scenario's own.
+  this.burst = await sendUntilRefused(worker.url, randomAddress(), this.code);
+  this.answer = this.burst.answer;
+});
+
+When('one address guesses family codes until it is refused', async function () {
+  this.burst = await sendUntilRefused(worker.url, randomAddress(), newCode());
+  this.answer = this.burst.answer;
+});
+
+When('one address asks permission to sync {int} times', async function (times) {
+  for (let n = 0; n < times; n++) {
+    const response = await fetch(`${worker.url}/v1/sync`, { method: 'OPTIONS', headers: fromAddress(address) });
+    assert.equal(response.status, 204);
+  }
+});
+
+Then('the same address can still read its progress', async function () {
+  const response = await fetch(`${worker.url}/v1/progress`, { headers: asDevice(this.code) });
+  assert.equal(response.status, 200);
+});
+
+Then('about {int} requests were let through first', function (limit) {
+  // Never fewer. Up to twice as many if the minute turned over during the burst.
+  assert.ok(this.burst.served >= limit && this.burst.served <= 2 * limit, `${this.burst.served} were let through`);
+});
+
+Then('the game at {string} can read that it must wait', async function (origin) {
+  const { headers } = this.answer;
+  assert.equal(headers.get('Access-Control-Allow-Origin'), origin);
+  assert.equal(headers.get('Retry-After'), '60');
+});
+
+Then('another address is still served', async function () {
+  assert.equal((await askProgress(worker.url, this.code)).status, 200);
 });
 
 // ---- Single requests, allowed and refused

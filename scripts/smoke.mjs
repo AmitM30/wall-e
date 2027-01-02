@@ -72,8 +72,7 @@ try {
     await page.waitForSelector('#tag');
     await page.type('#tag', tag);
     await page.click(`.swatch[aria-label="${character}"]`);
-    for (let a = 6; a < age; a++) await page.click('#plus');
-    for (let a = 6; a > age; a--) await page.click('#minus');
+    await page.click(`button.age:nth-child(${age - 3})`);
     await page.click('#create');
     await waitFor(`window.__wallE.game.scene.isActive('Hub')`, `player "${tag}" (age ${age}) reaches the hub`);
     await sleep(700);
@@ -104,9 +103,12 @@ try {
   await waitFor(`window.__wallE && window.__wallE.game.scene.isActive('Profile')`, 'first launch opens "Who is playing?"');
   await page.waitForSelector('#tag');
   check(await page.$('#have-code'), 'a new device offers "I have a family code"');
+  check(!(await page.$('button.age[aria-pressed="true"]')), 'no age is chosen for a new player');
+  check(await page.$eval('#create', (b) => b.disabled), 'and "Start playing" is off until one is');
+  await page.screenshot({ path: `${SHOTS}/1-new-player.png` });
+  await page.click('button.age');
   await page.click('#create');
   check((await page.$eval('#err', (e) => e.textContent)).length > 0, 'an empty tag is refused with a message');
-  await page.screenshot({ path: `${SHOTS}/1-new-player.png` });
   await makePlayer('Comet', 5, 'Dragon');
   await page.screenshot({ path: `${SHOTS}/2-hub-age-5.png` });
 
@@ -352,6 +354,35 @@ try {
   const version = await page.$eval('#parent .version', (e) => e.textContent);
   check(VERSION.test(version), `the parent page shows the version: "${version}"`);
   check((await page.$eval('#new-version', (e) => e.textContent)) === '', 'and no news of another one');
+
+  // ---- A parent edits a player
+  const openEdit = async (tag) => {
+    await page.click(`button.edit[aria-label="Edit ${tag}"]`);
+    await page.waitForSelector('#tag');
+  };
+  await openEdit('Comet');
+  const form = await page.evaluate(() => ({
+    title: document.querySelector('#parent h1').textContent,
+    tag: document.querySelector('#tag').value,
+    age: document.querySelector('button.age[aria-pressed="true"]').textContent,
+    character: document.querySelector('.swatch[aria-pressed="true"]').getAttribute('aria-label'),
+  }));
+  check(Object.values(form).join() === 'Edit player,Comet,5,Dragon', `the form opens with what is there: ${Object.values(form).join(', ')}`);
+  await page.screenshot({ path: `${SHOTS}/16a-edit-player.png` });
+  await page.$eval('#tag', (input) => (input.value = 'orbit'));
+  await page.click('#create');
+  await waitFor(`document.querySelector('#err').textContent.includes('already in use')`, "another player's tag is refused");
+  await page.click('#cancel');
+  await page.waitForSelector('#export');
+  check((await page.$eval('#parent', (e) => e.textContent)).includes('Comet age 5'), '"Back" leads to the parent page and changes nothing');
+  await openEdit('Comet');
+  await page.click('button.age:nth-child(3)');
+  await page.click('.swatch[aria-label="Cat"]');
+  await page.click('#create');
+  await page.waitForSelector('#export');
+  check((await page.$eval('#parent', (e) => e.textContent)).includes('Comet age 6'), '"Save" does too, and it shows the new age');
+  check((await starsOf('Comet')) === 2, 'and the stars are still there');
+  await page.screenshot({ path: `${SHOTS}/16b-parent-edited.png` });
   check(await page.$('#family-make'), 'the parent page offers to make a family code');
   await page.type('#family-input', 'abc');
   await page.click('#family-join');
@@ -445,6 +476,10 @@ try {
   await page.keyboard.press('Escape');
   await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box', 5000);
   check((await starsOf('comet')) === 3, 'and joins nobody');
+  await page.click('button.edit[data-id="twin"]');
+  await page.click('#create');
+  await page.waitForSelector('#join-go');
+  check(true, 'a player can be saved with their own tag, even one that another player has too');
   await page.click('#join-go');
   await page.click('#box-yes');
   await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one', 5000);
