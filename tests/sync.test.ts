@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mergeFamily } from '../src/core/merge';
-import { addProfile, editProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
+import { mergeFamily, stillToSend } from '../src/core/merge';
+import { addProfile, changesTo, editProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
 import { awardStars, getStars } from '../src/core/stars';
-import { FAMILY_CODE, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
+import { FAMILY_CODE, UNSENT_PLAYERS, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
 import {
   deleteOnlineCopy,
   familyCode,
@@ -12,7 +12,6 @@ import {
   makeFamilyCode,
   randomCode,
   syncNow,
-  syncSettled,
 } from '../src/core/sync';
 import { getTreats, setTreat } from '../src/core/treats';
 import {
@@ -83,11 +82,18 @@ function fakeService(answer: (call: Call, n: number) => Response | Promise<Respo
 }
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status });
-const echo = ({ body: { attempts, ...state } }: Call) => reply(state);
+/** The players the fake family has been told about: the real service keeps them, and answers with all. */
+const known = new Map<string, WireProfile>();
+const echo = ({ body: { attempts, profiles, ...state } }: Call) => {
+  for (const p of profiles) known.set(p.id, p);
+  return reply({ ...state, profiles: [...known.values()] });
+};
+const waiting = () => store.get<string[]>(UNSENT_PLAYERS, []);
 const unsynced = async () => (await store.allAttempts()).filter((a) => a.synced === 0).length;
 
 beforeEach(async () => {
   await store.resetAll();
+  known.clear();
   vi.stubGlobal('location', { hostname: 'localhost' });
   vi.stubGlobal('navigator', { onLine: true });
 });
@@ -228,8 +234,11 @@ describe('sync', () => {
     expect(await unsynced()).toBe(0);
     expect(await lastSyncAt()).toBeGreaterThan(0);
 
+    // With nothing new, the next one sends no player, and one request is all it takes.
     await syncNow();
-    expect(calls[1].body.attempts).toEqual([]);
+    expect(calls.map((c) => [c.body.profiles, c.body.attempts])[1]).toEqual([[], []]);
+    expect(calls).toHaveLength(2);
+    expect(await waiting()).toEqual([]);
   });
 
   it('talks to the real service only when not on localhost', async () => {
@@ -349,7 +358,7 @@ describe('sync', () => {
     expect(await getStars('p1')).toEqual({ 'make10:1': 3, 'make10:2': 2 });
   });
 
-  it('lets an edit wait for the answer on its way, which would undo it, and then sends it', async () => {
+  it('keeps an edit made while an answer was on its way, and then sends it', async () => {
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
     const calls = fakeService(async (call, n) => {
@@ -357,17 +366,86 @@ describe('sync', () => {
       return echo(call);
     });
     await store.set('profiles', [comet]);
+    await store.sendPlayer('p1');
     await store.set(FAMILY_CODE, CODE);
-    void syncNow();
+    const first = syncNow();
     await vi.waitFor(() => expect(calls).toHaveLength(1));
-    const edit = syncSettled().then(() => editProfile('p1', 'Comet', 10, 2));
+    await editProfile('p1', { tag: 'Comet', age: 10, avatar: 2 });
+    const second = syncNow();
     release();
-    await edit;
-    await syncNow();
+    await Promise.all([first, second]);
     expect(calls.map((c) => c.body.profiles[0].age)).toEqual([5, 10]);
     expect(await listProfiles()).toEqual([{ ...comet, age: 10 }]);
-    // Nothing is on its way now, so nothing holds the next one up.
-    await syncSettled();
+    expect(await waiting()).toEqual([]);
+  });
+
+  it.each([
+    ['nothing', 2, 10, 2],
+    ['only the character', 7, 10, 7],
+  ])('keeps an age that arrived while the form was open, with %s changed', async (_what, picked, age, avatar) => {
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    const [opened] = await listProfiles();
+    const calls = fakeService(({ body: { attempts, ...state } }) => reply({ ...state, profiles: [{ ...comet, age: 10 }] }));
+    // Another device's edit lands, and then the parent taps "Save" on a form that still shows age 5.
+    await syncNow();
+    await editProfile(opened.id, changesTo(opened, opened.tag, opened.age, picked));
+    expect(await listProfiles()).toEqual([{ ...comet, age, avatar }]);
+    expect(await waiting()).toEqual(picked === comet.avatar ? [] : ['p1']);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('sends a player the service does not know at once, and only once if it will not have them', async () => {
+    // Takes no player at all.
+    const calls = fakeService(({ body: { attempts, ...state } }) => reply({ ...state, profiles: [] }));
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    await syncNow();
+    expect(calls.map((c) => c.body.profiles)).toEqual([[], [comet]]);
+    expect(await waiting()).toEqual(['p1']);
+    // Nothing was reached that had not been, until the player is sent and refused again.
+    await syncNow();
+    expect(calls.map((c) => c.body.profiles)).toEqual([[], [comet], [comet]]);
+    expect(await listProfiles()).toEqual([comet]);
+  });
+
+  it('ends even if the service forgets a different player every time', async () => {
+    const calls = fakeService(({ body: { attempts, ...state } }, n) => reply({ ...state, profiles: [n % 2 ? comet : orbit] }));
+    await store.set('profiles', [comet, orbit]);
+    await store.set(FAMILY_CODE, CODE);
+    await syncNow();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not call it synced while a player still has to go', async () => {
+    fakeService(({ body: { attempts, ...state } }, n) => (n === 1 ? reply({ ...state, profiles: [] }) : reply({}, 500)));
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    await syncNow();
+    expect(await lastSyncAt()).toBeNull();
+    expect(await waiting()).toEqual(['p1']);
+  });
+
+  it('writes nothing about players when there is nothing new', async () => {
+    const calls = fakeService(echo);
+    await store.set(FAMILY_CODE, CODE);
+    await addProfile('Comet', 5, 2);
+    await syncNow();
+    const set = vi.spyOn(store, 'set');
+    expect(await syncNow()).toBe(false);
+    expect(calls.at(-1)!.body.profiles).toEqual([]);
+    // Only the time of this sync.
+    expect(set.mock.calls.map(([key]) => key)).toEqual(['lastSync']);
+    set.mockRestore();
+  });
+
+  it('still has an edit to send after an answer that never came', async () => {
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    await editProfile('p1', { tag: 'Comet', age: 10, avatar: 2 });
+    fakeService(() => Promise.reject(new TypeError('Failed to fetch')));
+    await syncNow();
+    expect(await waiting()).toEqual(['p1']);
   });
 
   it('runs one at a time, and once more for calls made during a run', async () => {
@@ -387,6 +465,51 @@ describe('sync', () => {
     expect(calls.map((c) => c.body.attempts.length)).toEqual([0, 1]);
     await syncNow();
     expect(calls).toHaveLength(3);
+  });
+});
+
+describe('which players are still to be sent', () => {
+  const settle = (waiting: string[], sent: WireProfile[], here: WireProfile[], answer: WireProfile[]) =>
+    stillToSend(waiting, sent, here, answer);
+
+  it('drops one that arrived as it still is here', () => {
+    expect(settle(['p1'], [comet], [comet], [comet])).toEqual({ waiting: [], more: false });
+  });
+
+  it('keeps one that changed here since it was sent', () => {
+    const edited = { ...comet, age: 10 };
+    expect(settle(['p1'], [comet], [edited], [comet])).toEqual({ waiting: ['p1'], more: false });
+    expect(settle(['p9'], [comet], [{ ...comet, mergedInto: 'p0' }], [comet]).waiting).toContain('p1');
+  });
+
+  it('keeps one that was not in the request', () => {
+    expect(settle(['p1', 'p2'], [comet], [comet, orbit], [comet, orbit])).toEqual({ waiting: ['p2'], more: false });
+  });
+
+  it('adds one the answer does not have, and asks for one more round if that one was not sent', () => {
+    expect(settle([], [], [comet, orbit], [orbit])).toEqual({ waiting: ['p1'], more: true });
+    expect(settle(['p1'], [comet], [comet], [])).toEqual({ waiting: ['p1'], more: false });
+  });
+
+  it('adds one whose join the answer does not have', () => {
+    const goes = { ...orbit, mergedInto: 'p1' };
+    expect(settle([], [], [comet, goes], [comet, orbit])).toEqual({ waiting: ['p2'], more: true });
+    expect(settle([], [], [comet, goes], [comet, goes])).toEqual({ waiting: [], more: false });
+  });
+
+  it('lets a change that is still to be sent win over the answer, but no other', () => {
+    const local = { ...EMPTY, profiles: [{ ...comet, age: 10 }, orbit] };
+    const server = { ...EMPTY, profiles: [comet, { ...orbit, age: 12 }] };
+    const { merged, changed } = mergeFamily(local, server, new Set(['p1']));
+    expect(merged.profiles.map((p) => p.age)).toEqual([10, 12]);
+    expect(changed).toBe(true);
+    expect(mergeFamily(local, { ...EMPTY, profiles: [comet] }, new Set(['p1'])).changed).toBe(false);
+  });
+
+  it('still takes a join the answer brings for a player with a change to send', () => {
+    const local = { ...EMPTY, profiles: [comet, { ...orbit, age: 12 }] };
+    const server = { ...EMPTY, profiles: [comet, { ...orbit, mergedInto: 'p1' }] };
+    expect(mergeFamily(local, server, new Set(['p2'])).merged.profiles[1]).toEqual({ ...orbit, age: 12, mergedInto: 'p1' });
   });
 });
 
@@ -413,7 +536,10 @@ describe('joined players', () => {
     await joinPlayers('p1', 'p9');
     const calls = fakeService(() => reply({ ...EMPTY, profiles: [comet, twin], stars: { p9: { 'make10:1': 2 } } }));
     await syncNow();
-    expect(calls[0].body.profiles).toEqual([comet, joined]);
+    // Only the one the parent changed, not the one it was joined into.
+    expect(calls[0].body.profiles).toEqual([joined]);
+    expect(calls).toHaveLength(1);
+    expect(await waiting()).toEqual(['p9']);
     expect(await listProfiles()).toEqual([comet]);
     expect((await store.familyState()).stars).toEqual({ p1: { 'make10:1': 2 } });
   });
@@ -424,7 +550,8 @@ describe('joined players', () => {
     await store.set(FAMILY_CODE, CODE);
     const calls = fakeService(echo);
     expect(await syncNow()).toBe(false);
-    expect(calls[0].body.profiles).toEqual([comet]);
+    // The service turns out not to have them, so they follow.
+    expect(calls.map((c) => c.body.profiles)).toEqual([[], [comet]]);
     expect(await store.get('profiles', [])).toEqual([old]);
   });
 });
@@ -482,12 +609,23 @@ describe('joining a family', () => {
   const family = { profiles: [orbit], stars: { p2: { 'lander:1': 2 } }, skills: [], attempts: [] };
 
   it('accepts the code the way people type it, and brings the players over', async () => {
+    known.set(orbit.id, orbit);
     const calls = fakeService((call) => (call.method === 'GET' ? reply(family) : echo(call)));
     expect(await joinFamily(' abcd-efgh ')).toBe('ok');
     expect(await familyCode()).toBe(CODE);
     expect(await listProfiles()).toEqual([orbit]);
     expect(await getStars('p2')).toEqual({ 'lander:1': 2 });
     expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
+  });
+
+  it('keeps a change still to be sent over the first answer, and sends it', async () => {
+    const calls = fakeService((call) => (call.method === 'GET' ? reply(family) : echo(call)));
+    // The same player, as this device has since changed them.
+    await store.set('profiles', [orbit]);
+    await editProfile('p2', { tag: 'Orbit', age: 12, avatar: 1 });
+    await joinFamily(CODE);
+    expect((await listProfiles())[0].age).toBe(12);
+    expect(calls[1].body.profiles).toEqual([{ ...orbit, age: 12 }]);
   });
 
   it('refuses a malformed code without asking the service', async () => {
@@ -643,6 +781,12 @@ describe('reading progress', () => {
 });
 
 describe('backup and erase', () => {
+  it('forgets on erase which players were to be sent', async () => {
+    await addProfile('Comet', 5, 2);
+    await store.resetAll();
+    expect(await waiting()).toEqual([]);
+  });
+
   it('leaves the family code out of the backup file', async () => {
     await store.set('profiles', [comet]);
     await store.set(FAMILY_CODE, CODE);

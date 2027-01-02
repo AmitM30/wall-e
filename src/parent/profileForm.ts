@@ -4,12 +4,13 @@ import {
   MAX_AGE,
   MIN_AGE,
   addProfile,
+  changesTo,
   cleanTag,
   editProfile,
   listProfiles,
   type Profile,
 } from '../core/profiles';
-import { syncNow, syncSettled } from '../core/sync';
+import { syncNow } from '../core/sync';
 import { openParent } from './parent';
 
 const AGES = Array.from({ length: MAX_AGE - MIN_AGE + 1 }, (_, i) => MIN_AGE + i);
@@ -95,25 +96,17 @@ export function openProfileForm(canCancel: boolean, player?: Profile): Promise<P
       saving = true;
       done.disabled = true;
       tagInput.readOnly = true;
-      if (player) {
-        // A sync on its way left with the player as they were, and its answer would put that back.
-        hint.textContent = 'One moment...';
-        await syncSettled();
-        // The parent went back while waiting: another screen owns the overlay now.
-        if (!done.isConnected) return;
-      }
       // Two players may share a tag, as after linking two devices. Each can still be edited.
       const same = (p: Profile) => p.tag.toLowerCase() === tag.toLowerCase();
       if (!(player && same(player)) && (await listProfiles()).some(same)) {
         err.textContent = 'That tag is already in use here. Pick another.';
-        hint.textContent = '';
         saving = false;
         done.disabled = false;
         tagInput.readOnly = false;
         return;
       }
       if (player) {
-        await editProfile(player.id, tag, age, avatar);
+        await editProfile(player.id, changesTo(player, tag, age, avatar));
         void syncNow();
         close(null);
       } else {
