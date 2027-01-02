@@ -59,6 +59,13 @@ jobs:
         part: [family, games]
         # Screen pixels per point: a plain screen, and a sharp one as on an iPad.
         scale: [1, 2]
+        exclude:
+          # Too long for a machine without a graphics card: at four times the pixels a frame can take
+          # over 200 ms, and then the game's own clock falls behind and the waits run out. The games'
+          # part covers the sharp screen here; run this one with SMOKE_SCALE=2 on a PC after a change
+          # to how things are drawn or touched.
+          - part: family
+            scale: 2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
