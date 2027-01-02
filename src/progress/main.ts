@@ -1,5 +1,6 @@
 import { avatarSvg } from '../core/avatars';
 import { escapeHtml, whenText } from '../core/html';
+import { ideasHtml } from '../core/ideasHtml';
 import { minutesPerDay } from '../core/minutes';
 import { stateLabel } from '../core/progress';
 import { forgetCode, saveCode, savedCode } from '../core/savedCode';
@@ -99,6 +100,7 @@ function childHtml(p: WireProfile, family: ProgressResponse, now: number): strin
           .join('')}
       </ol>
       ${lastPlayed ? weekHtml(attempts, now) : ''}
+      ${ideasHtml(family.stars[p.id] ?? {})}
       ${
         skills.length > 0
           ? `<h3>Skills</h3>

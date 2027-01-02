@@ -353,7 +353,7 @@ export class MirrorScene extends Phaser.Scene {
     unlockAudio();
     this.dropFinger();
     if (this.phase !== 'build') return;
-    const i = this.placeUnder(p.x, p.y);
+    const i = this.placeUnder(p.worldX, p.worldY);
     // A place that a finger is already on waits for that one.
     if (i === null || [...this.presses.values()].includes(i)) return;
     this.presses.set(p.id, i);
@@ -366,7 +366,7 @@ export class MirrorScene extends Phaser.Scene {
     const { x, y } = placeAt(this.board, i);
     const reach = this.board.cell * (0.5 + SLIP);
     // Slid well away: the child thought better of it. A near miss at the edge stays a tap.
-    if (this.placeUnder(p.x, p.y) !== i && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) > reach) return;
+    if (this.placeUnder(p.worldX, p.worldY) !== i && Math.max(Math.abs(p.worldX - x), Math.abs(p.worldY - y)) > reach) return;
     this.tap(i);
   }
 

@@ -14,6 +14,15 @@ const syncPort = {
   },
 };
 
+/** Lets a scenario put made-up games into the catalogue of the tests' own build, never into the real one. */
+const openCatalogue = {
+  name: 'open-catalogue',
+  transform(code, id) {
+    if (!id.replaceAll('\\', '/').endsWith('src/core/catalog.ts')) return null;
+    return { code: `${code}\nglobalThis.__catalog = CATALOG;\n`, map: null };
+  },
+};
+
 /**
  * Builds the game as it ships and serves it from a folder of its own, so a
  * build in dist/ is never touched or tested by mistake. Its only recorded voice
@@ -30,7 +39,7 @@ export async function startGame(clips = {}) {
     await cp('public', publicDir, { recursive: true, filter: (from) => resolve(from) !== resolve('public/voice') });
     await mkdir(voice);
     for (const [file, content] of Object.entries(clips)) await writeFile(join(voice, file), content);
-    const buildIt = () => build({ logLevel: 'error', publicDir, plugins: [syncPort], build: { outDir, emptyOutDir: true } });
+    const buildIt = () => build({ logLevel: 'error', publicDir, plugins: [syncPort, openCatalogue], build: { outDir, emptyOutDir: true } });
     await buildIt();
     // The name matters, not only the address: the game talks to the local Worker only from "localhost".
     const server = await preview({ logLevel: 'error', build: { outDir }, preview: { host: 'localhost', port: 0 } });

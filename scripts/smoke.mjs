@@ -33,6 +33,82 @@ function check(cond, label) {
   console.log(`ok  ${label}`);
 }
 
+/** Every text the hub shows, with where it stands on the screen. */
+const hubTexts = (page) =>
+  page.evaluate(() => {
+    const collect = (objects, x0, y0) =>
+      objects.flatMap((o) => (o.visible ? (o.type === 'Text' ? [{ text: o.text, x: x0 + o.x, y: y0 + o.y }] : collect(o.list ?? [], x0 + o.x, y0 + o.y)) : []));
+    return collect(window.__wallE.game.scene.getScene('Hub').children.list, 0, 0);
+  });
+
+/** Taps a game on the hub, by its name. */
+async function tapGame(page, title) {
+  const at = (await hubTexts(page)).find((t) => t.text === title);
+  check(at, `the hub shows ${title}`);
+  await page.mouse.click(at.x + 20, at.y);
+}
+
+/** The games marked "Next for you": the pill stands above and to the right of a tile's name. */
+async function marked(page) {
+  const texts = await hubTexts(page);
+  const pills = texts.filter((t) => t.text === 'Next for you');
+  return texts
+    .filter((t) => ['Make 10', 'Mirror Blocks', 'Push and Roll', 'Lunar Lander'].includes(t.text))
+    .filter((g) => pills.some((p) => Math.abs(p.x - g.x - 71) < 20 && p.y < g.y && g.y - p.y < 80))
+    .map((g) => g.text)
+    .join(', ');
+}
+
+/** The learning paths, on a device of their own: a new child, one halfway and one with every star. */
+async function learningPaths() {
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Pip');
+  await page.click('button.age:nth-child(5)');
+  await page.click('#create');
+  const hub = () => page.waitForFunction(`window.__wallE.game.scene.isActive('Hub')`);
+  await hub();
+  await sleep(900);
+  check((await marked(page)) === 'Make 10, Mirror Blocks, Push and Roll', 'a new child of 8 has one next game on each path');
+  await page.screenshot({ path: `${SHOTS}/30-hub-new-child.png` });
+  /** Gives every level of these games so many stars, and draws the hub again. */
+  const give = async (games) => {
+    await page.evaluate(async (games) => {
+      const levels = { make10: [1, 2, 3, 4, 5, 6, 7, 8, 9], 'mirror-blocks': [1, 2, 3, 4, 5], 'push-roll': [1, 2, 3, 4, 5], lander: [1, 2, 3, 4, 5, 6, 7, 8, 9] };
+      const st = window.__wallE.store;
+      const [p] = await st.get('profiles', []);
+      await st.set('stars.' + p.id, Object.fromEntries(Object.entries(games).flatMap(([g, n]) => levels[g].map((l) => [`${g}:${l}`, n]))));
+      window.__wallE.game.scene.getScene('Hub').scene.restart();
+    }, games);
+    await sleep(900);
+  };
+  await give({ make10: 1, 'push-roll': 2 });
+  check((await marked(page)) === 'Make 10, Mirror Blocks, Lunar Lander', 'two thirds of Push and Roll marks the lander');
+  await page.screenshot({ path: `${SHOTS}/31-hub-halfway.png` });
+
+  await page.mouse.click(980, 44);
+  await page.waitForSelector('#gate');
+  const [a, b] = (await page.$eval('#parent p', (p) => p.textContent)).match(/\d+/g).map(Number);
+  await page.type('#gate', String(a * b));
+  await page.click('#go');
+  await page.waitForSelector('#parent .ideas');
+  const ideas = await page.$$eval('#parent .ideas li', (all) => all.map((li) => `${li.querySelector('span').textContent}: ${li.querySelector('em').textContent}`));
+  check(ideas.length === 17 && ideas[0] === 'Making 5: practising' && ideas[9] === 'Push: learned' && ideas[13] === 'Gravity: not met', 'the parent page lists the ideas in order, each with its state');
+  await page.$eval('#parent .ideas', (e) => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: `${SHOTS}/33-parent-ideas.png` });
+  await page.click('#back');
+  await hub();
+
+  await give({ make10: 3, 'mirror-blocks': 3, 'push-roll': 3, lander: 3 });
+  check((await marked(page)) === '', 'with every star nothing is marked');
+  await page.screenshot({ path: `${SHOTS}/32-hub-everything.png` });
+  await device.close();
+}
+
 /** Push and Roll, with a player of its own on a device of its own, so that nothing above is changed by it. */
 async function pushAndRoll() {
   const device = await browser.createBrowserContext();
@@ -91,7 +167,7 @@ async function pushAndRoll() {
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'a player of 8 reaches the hub');
   await sleep(900);
   await page.screenshot({ path: `${SHOTS}/push-hub-age-8.png` });
-  await page.mouse.click(512, 300);
+  await tapGame(page, 'Push and Roll');
   await path();
   await sleep(300);
   await page.screenshot({ path: `${SHOTS}/push-path.png` });
@@ -240,7 +316,7 @@ async function mirrorBlocks() {
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'a player of 5 reaches the hub');
   await sleep(900);
   await shot('hub-age-5');
-  await page.evaluate(`window.__wallE.game.scene.getScene('Hub').scene.start('Mirror')`);
+  await tapGame(page, 'Mirror Blocks');
   await startLevel(1, 0);
   await shot('1-start');
   await fold();
@@ -387,9 +463,9 @@ try {
   await makePlayer('Comet', 5, 'Dragon');
   await page.screenshot({ path: `${SHOTS}/2-hub-age-5.png` });
 
-  // ---- Make-10: the first tile. One wrong stack, then a whole level.
-  await page.mouse.click(182, 300);
-  await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'the first tile is Make 10');
+  // ---- Make-10. One wrong stack, then a whole level.
+  await tapGame(page, 'Make 10');
+  await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'its tile opens Make 10');
   await sleep(500);
   await page.screenshot({ path: `${SHOTS}/3-make10-levels.png` });
   /** Taps a level on the path. */
@@ -658,7 +734,7 @@ try {
   await page.mouse.click(160, 60);
   await sleep(600);
   const { badges } = await shownIn('Hub');
-  check(badges.length === 10, 'tapping the player opens their card, with all ten badges on the sash');
+  check(badges.length === 12, 'tapping the player opens their card, with all twelve badges on the sash');
   check(badges.filter((b) => b.earned).map((b) => b.id).join() === 'making-5', 'only Making 5 is earned, the rest are outlines');
   await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
   await page.mouse.click(344, 296);
@@ -666,10 +742,10 @@ try {
   const howTo = 'Making 10. Get 2 stars on Make 10, level 7.';
   check((await spoken()).endsWith(` ${howTo}`) && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
   await page.screenshot({ path: `${SHOTS}/9-player-card-how-to.png` });
-  // An empty part of the card, with the second game's tile under it.
-  await page.mouse.click(570, 190);
+  // An empty part of the card, with a game's tile under it.
+  await page.mouse.click(350, 190);
   await sleep(400);
-  check((await shownIn('Hub')).badges.length === 10, 'a tap on the card itself leaves it open, and starts no game under it');
+  check((await shownIn('Hub')).badges.length === 12, 'a tap on the card itself leaves it open, and starts no game under it');
   await page.mouse.click(40, 400);
   await sleep(400);
   check((await shownIn('Hub')).badges.length === 0, 'a tap beside the card closes it');
@@ -678,15 +754,16 @@ try {
   await page.mouse.click(726, 148);
   await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Switch player" opens "Who is playing?"');
 
-  // ---- Second player, age 11: "For you" moves to another tile
+  // ---- Second player, age 11
   await sleep(700);
   await page.screenshot({ path: `${SHOTS}/10-who-is-playing.png` });
   check((await shownIn('Profile')).texts.some((t) => VERSION.test(t)), '"Who is playing?" shows the version');
   await page.mouse.click(612, 360);
   await makePlayer('Orbit', 11, 'Robot');
   await page.screenshot({ path: `${SHOTS}/11-hub-age-11.png` });
-  await page.mouse.click(842, 300);
-  await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the third tile is Lunar Lander');
+  check((await marked(page)) === 'Make 10, Lunar Lander', 'at 11 the physics path starts at the lander');
+  await tapGame(page, 'Lunar Lander');
+  await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'its tile opens Lunar Lander');
   await sleep(300);
   /** All a child reads in the Lander now, in one line. */
   const landerText = async () => (await shownIn('Lander')).texts.filter(Boolean).join(' | ');
@@ -851,7 +928,7 @@ try {
   const byGame = await page.$$eval('#parent .by-game tbody tr', (rows) => rows.map((r) => r.cells[0].textContent));
   check(byGame.join() === 'Make 10,Lunar Lander', `and what each played this week, by game: ${byGame}`);
   const notPlayed = await page.$$eval('#parent .not-played', (lines) => lines.map((l) => l.textContent));
-  check(notPlayed.join(' ') === 'Not played on this device this week: Push and Roll, Lunar Lander. Not played on this device this week: Make 10, Push and Roll.', 'and what they did not');
+  check(notPlayed.join(' ') === 'Not played on this device this week: Mirror Blocks, Push and Roll, Lunar Lander. Not played on this device this week: Make 10, Mirror Blocks, Push and Roll.', 'and what they did not');
   const version = await page.$eval('#parent .version', (e) => e.textContent);
   check(VERSION.test(version), `the parent page shows the version: "${version}"`);
   check((await page.$eval('#new-version', (e) => e.textContent)) === '', 'and no news of another one');
@@ -923,7 +1000,7 @@ try {
     window.__wallE.game.scene.start('Hub');
   });
   await sleep(1500);
-  await page.mouse.click(171, 494);
+  await page.mouse.click(171, 512);
   await sleep(500);
   await page.screenshot({ path: `${SHOTS}/20-hub-gift-open.png` });
   await page.mouse.click(512, 522);
@@ -935,7 +1012,7 @@ try {
     const p = (await st.get('profiles', [])).find((k) => k.tag === 'Orbit');
     await st.set('stars.' + p.id, { 'lander:1': 3, 'lander:2': 3 });
   });
-  await page.mouse.click(842, 300);
+  await tapGame(page, 'Lunar Lander');
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with three missions open');
   await sleep(300);
   await tapMission(3);
@@ -1169,7 +1246,7 @@ try {
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(900);
-  await page.mouse.click(842, 300);
+  await tapGame(page, 'Lunar Lander');
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with the measured mission open, as it was before');
   await sleep(300);
   await tapMission(8);
@@ -1362,7 +1439,7 @@ try {
           { id: 'a', tag: 'Comet', age: 6, avatar: 0, createdAt: 1, mergedInto: null },
           { id: 'b', tag: 'Nova', age: 5, avatar: 1, createdAt: 2, mergedInto: null },
         ],
-        stars: {},
+        stars: { a: { 'make10:1': 3, 'make10:6': 1 } },
         skills: [],
         treats: null,
         attempts: [attempt('make10', 'make10:have7'), attempt('make10', 'make10:have8'), attempt('lander', 'lander:m1')],
@@ -1378,8 +1455,10 @@ try {
   };
   const phone = await showFamily(true);
   check((await phone.$$('.by-game tbody tr')).length === 2, 'the progress page shows a row for each game played');
+  const states = await phone.$$eval('#children article:first-child .ideas li em', (all) => all.map((e) => e.textContent));
+  check(states.length === 17 && states.slice(0, 3).join() === 'learned,practising,not met', 'and each child\'s ideas in order, with their state');
   const unplayed = await phone.$$eval('.not-played', (lines) => lines.map((l) => l.textContent));
-  check(unplayed.join(' ') === 'Not played this week: Push and Roll.', 'with no list of games for the child who has never played');
+  check(unplayed.join(' ') === 'Not played this week: Mirror Blocks, Push and Roll.', 'with no list of games for the child who has never played');
   check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'and it fits a phone');
   await phone.screenshot({ path: `${SHOTS}/24-progress-by-game.png`, fullPage: true });
   // Forget the code, so the next page asks for it again.
@@ -1391,6 +1470,7 @@ try {
   await old.evaluate(() => localStorage.clear());
   await old.close();
 
+  await learningPaths();
   await pushAndRoll();
   await mirrorBlocks();
 

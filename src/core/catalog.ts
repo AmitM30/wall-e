@@ -2,8 +2,9 @@ import type { StarMap } from './stars';
 
 /**
  * The game catalogue. Every game lists its levels here; the hub and the
- * level paths are drawn from this file. To add a level, add a line where it
- * belongs on the path. A key never changes its level, because stars are kept by
+ * level paths are drawn from this file. To add a game, add an entry with its
+ * learning path and its place on that path. To add a level, add a line where it
+ * belongs among its game's levels. A key never changes its level, because stars are kept by
  * key: its number says when the level was added, not where it stands.
  * When a level goes in between two others, give the one after it `wasAfter` with the key it
  * used to follow. Without that, a child who had opened it would find it closed.
@@ -16,10 +17,25 @@ export interface LevelEntry {
   wasAfter?: string;
 }
 
+/**
+ * The learning paths, in the order they are shown. A path with no game yet is not
+ * shown anywhere.
+ */
+export const PATHS = [
+  { id: 'numbers', name: 'Numbers' },
+  { id: 'art', name: 'Art' },
+  { id: 'physics', name: 'Physics' },
+] as const;
+
+export type PathId = (typeof PATHS)[number]['id'];
+
 export interface GameEntry {
   id: string;
   scene: string;
   title: string;
+  path: PathId;
+  /** Its place on the path, in learning order. The numbers have gaps, so that a game can go in between. */
+  order: number;
   minAge: number;
   maxAge: number;
   /** Stars needed on a level before the next one opens. */
@@ -27,11 +43,13 @@ export interface GameEntry {
   levels: LevelEntry[];
 }
 
-export const CATALOG: GameEntry[] = [
+const GAMES: GameEntry[] = [
   {
     id: 'make10',
     scene: 'Make10',
     title: 'Make 10',
+    path: 'numbers',
+    order: 10,
     minAge: 4,
     maxAge: 7,
     unlockStars: 2,
@@ -51,6 +69,8 @@ export const CATALOG: GameEntry[] = [
     id: 'mirror-blocks',
     scene: 'Mirror',
     title: 'Mirror Blocks',
+    path: 'art',
+    order: 10,
     minAge: 4,
     maxAge: 7,
     unlockStars: 2,
@@ -66,6 +86,8 @@ export const CATALOG: GameEntry[] = [
     id: 'push-roll',
     scene: 'PushRoll',
     title: 'Push and Roll',
+    path: 'physics',
+    order: 20,
     minAge: 7,
     maxAge: 10,
     unlockStars: 1,
@@ -81,6 +103,8 @@ export const CATALOG: GameEntry[] = [
     id: 'lander',
     scene: 'Lander',
     title: 'Lunar Lander',
+    path: 'physics',
+    order: 30,
     minAge: 9,
     maxAge: 14,
     unlockStars: 1,
@@ -98,6 +122,13 @@ export const CATALOG: GameEntry[] = [
   },
 ];
 
+const pathIndex = (game: GameEntry): number => PATHS.findIndex((p) => p.id === game.path);
+
+/** Every game, path by path and in learning order. Every list of games goes by this. */
+export const CATALOG: GameEntry[] = [...GAMES].sort((a, b) => pathIndex(a) - pathIndex(b) || a.order - b.order);
+
+export const gamesOn = (path: PathId): GameEntry[] => CATALOG.filter((g) => g.path === path);
+
 export function gameById(id: string): GameEntry {
   const g = CATALOG.find((k) => k.id === id);
   if (!g) throw new Error(`Unknown game: ${id}`);
@@ -110,8 +141,6 @@ export function ageDistance(game: GameEntry, age: number): number {
   if (age > game.maxAge) return age - game.maxAge;
   return 0;
 }
-
-export const fitsAge = (game: GameEntry, age: number): boolean => ageDistance(game, age) === 0;
 
 /**
  * Open after enough stars on the level before it. What a child has once opened stays open:
@@ -131,15 +160,39 @@ export function levelNumber(key: string): number {
   return index + 1;
 }
 
+export function gameStars(game: GameEntry, stars: StarMap): number {
+  return game.levels.reduce((sum, l) => sum + (stars[l.key] ?? 0), 0);
+}
+
+/** The share of a game's stars that is enough to go on to the next game of its path. */
+export const ENOUGH_SHARE = 2 / 3;
+
+export const hasEnoughStars = (game: GameEntry, stars: StarMap): boolean =>
+  gameStars(game, stars) >= Math.round(game.levels.length * 3 * ENOUGH_SHARE * 1000) / 1000;
+
 /**
  * The level to point the child at: the first open one that does not yet have the
- * stars that open the next. Null when every level has them.
+ * stars that open the next. When every level has them but the game does not have
+ * enough stars, the first with fewer than 2, so that a game marked on the hub always
+ * has a level marked too. Null otherwise.
  */
 export function nextLevel(game: GameEntry, stars: StarMap): number | null {
-  const index = game.levels.findIndex((l, i) => isLevelOpen(game, stars, i) && (stars[l.key] ?? 0) < game.unlockStars);
+  let index = game.levels.findIndex((l, i) => isLevelOpen(game, stars, i) && (stars[l.key] ?? 0) < game.unlockStars);
+  if (index < 0 && !hasEnoughStars(game, stars)) index = game.levels.findIndex((l) => (stars[l.key] ?? 0) < 2);
   return index < 0 ? null : index;
 }
 
-export function gameStars(game: GameEntry, stars: StarMap): number {
-  return game.levels.reduce((sum, l) => sum + (stars[l.key] ?? 0), 0);
+/**
+ * The game to point the child at on one path, as its place in `games` (one path, in
+ * learning order): the first without enough stars. Null when every game has them.
+ * A child with no stars at all on the path starts at the game that fits their age
+ * best, the earlier one of two that fit as well. Nothing is locked by this.
+ */
+export function nextGame(games: GameEntry[], stars: StarMap, age: number): number | null {
+  if (games.every((g) => hasEnoughStars(g, stars))) return null;
+  if (games.every((g) => gameStars(g, stars) === 0)) {
+    const distances = games.map((g) => ageDistance(g, age));
+    return distances.indexOf(Math.min(...distances));
+  }
+  return games.findIndex((g) => !hasEnoughStars(g, stars));
 }
