@@ -50,7 +50,8 @@ try {
     window.spoken = [];
     window.speechSynthesis.speak = (words) => {
       window.spoken.push(words.text);
-      setTimeout(() => words.dispatchEvent(new Event('end')));
+      // The counting takes a while to say, as it does on a device: the glow has to wait for it.
+      setTimeout(() => words.dispatchEvent(new Event('end')), words.text.startsWith('Count') ? 2500 : 0);
     };
     // Whatever the family has recorded, the device says every line here, so the words can be checked.
     BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('No recordings in this test'));
@@ -140,6 +141,21 @@ try {
   const sentence = `${round.have} and ${wrong} make ${round.have + wrong}. ${wrong > round.need ? 'Too many!' : 'Not full yet.'}`;
   check((await spoken()) === `${firstWords} ${sentence}`, `and the voice says why: "${sentence}"`);
   await waitFor(`${scene('Make10')}.busy === false`, 'the wrong stack bounces back');
+  const glowing = () => page.evaluate(`${scene('Make10')}.stacks.filter((k) => k.c.getByName('glow')).map((k) => k.n).join()`);
+  check((await glowing()) === '', 'and no stack glows after one miss');
+  // A second miss on the same rocket: the spaces are counted, and then the right stack glows.
+  await drag(round.stacks.find((k) => k.n === wrong));
+  await waitFor(`${scene('Make10')}.rocket.list.some((o) => o.type === 'Text' && o.alpha === 1)`, 'a second miss counts the empty spaces');
+  check((await page.evaluate(`${scene('Make10')}.busy`)) && (await glowing()) === '', 'with no glow while they are counted');
+  await page.screenshot({ path: `${SHOTS}/4b-make10-counting.png` });
+  await waitFor(`${scene('Make10')}.busy === false`, 'the counting ends');
+  check((await glowing()) === '', 'no glow yet: the voice is still counting');
+  await waitFor(
+    `${scene('Make10')}.stacks.filter((k) => k.c.getByName('glow')).map((k) => k.n).join() === '${round.need}'`,
+    `and then the right stack, ${round.need}, glows`,
+  );
+  await sleep(650);
+  await page.screenshot({ path: `${SHOTS}/4c-make10-glow.png` });
   for (let n = 0; n < 6; n++) {
     await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.launches === ${n}`, `launch ${n + 1} is ready`);
     round = await readRound();
