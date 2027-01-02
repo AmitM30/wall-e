@@ -71,8 +71,23 @@ the fuel to keep for the third star, and goes out when the fuel falls below it.
 After a level of Make 10 or Push and Roll the child is back on its level path, where the next
 level to play pulses. Nothing starts by itself, and the home button is there.
 
-Every game is always visible, in learning order; the ones that fit the player's age are marked "For you".
 There are no coins, shops, streaks or leaderboards.
+
+## Learning paths
+
+The games stand on three paths: Numbers, Art and Physics. The hub has one row for each path that
+has a game (Art has none yet), with its games from left to right in the order they teach, joined by
+a trail and told apart by a picture. A row with more than three games slides under the finger, or
+by the arrow at its end, and starts with the next game in view.
+
+On each path one game is marked "Next for you", with a play button: the first in order with under
+two thirds of its stars (`ENOUGH_SHARE` in `core/catalog.ts`). Age counts only for a child with no
+stars at all on that path, who starts at the game that fits their age best. When every game has two
+thirds, nothing is marked. It is a recommendation: every game stays open.
+
+The parent page and the progress page list each child's ideas, path by path in teaching order:
+not met, practising or learned. An idea is learned with two stars on the last of its levels. It is
+worked out from the stars, like a badge, and never stored or sent.
 
 ## Design rules
 
@@ -105,7 +120,9 @@ src/
     elo.ts                mastery model (pure functions)
     progress.ts           mastery gate, spaced review, attempt recording
     skills.ts             skill graph
-    catalog.ts            every game and its levels: add a level here
+    catalog.ts            every game, its path and its levels, and which game comes next
+    ideas.ts              the ideas in teaching order, and the levels that teach each; ideasHtml.ts lists them
+    hubRows.ts            where the hub's rows go, and how a long one slides
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks, and the places with their buildings
@@ -124,8 +141,9 @@ src/
     sfx.ts                synthesised sound effects, and the one audio context
     voice.ts              says lines: a parent's recording of each, or the device's speech
     ui.ts                 colours, text, buttons, badge patches
-  scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built),
-                          the building pictures, and the player's card with the sash of badges
+  scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built):
+                          hubPaths.ts draws its rows and gameArt.ts each game's picture. Also the building
+                          pictures, and the player's card with the sash of badges
   games/
     allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
@@ -148,8 +166,11 @@ the game's folder under the same key. It gets a new key: stars are kept by key, 
 exists never changes its level. The number a child sees is the level's place on the path.
 When the new level goes in between two others, give the one after it `wasAfter` with the key it
 used to follow, or a level a child has opened would close.
-A new game is a folder under `src/games/`, a scene registered in `main.ts`, an
-entry in `core/catalog.ts`, and skill nodes in `core/skills.ts`.
+A new game is a folder under `src/games/`, a scene registered in `main.ts`, and skill nodes in
+`core/skills.ts`. For the hub it needs one entry in `core/catalog.ts`, with its `path` and its
+`order` on it, and its picture in `scenes/gameArt.ts` (a star stands in until there is one). The
+hub, the week table and the next step follow by themselves. Each of its levels also goes into an
+idea in `core/ideas.ts`, or into the list of those left out: a test checks it.
 
 ## Working on it
 

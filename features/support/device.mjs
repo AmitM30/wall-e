@@ -574,9 +574,15 @@ export class Device {
   }
 
   /** Writes this many stars into storage for a child, as if earned here, three to a level. */
-  async keepStars(tag, count) {
-    const { id } = (await this.saved('kv')).find((row) => row.key === 'profiles').value.find((p) => p.tag === tag);
+  keepStars(tag, count) {
     const levels = Array.from({ length: Math.ceil(count / 3) }, (_, i) => [`kept:${i}`, Math.min(3, count - 3 * i)]);
+    return this.keepLevelStars(tag, Object.fromEntries(levels));
+  }
+
+  /** Adds these stars, by level, to what storage holds for a child. */
+  async keepLevelStars(tag, stars) {
+    const { id } = (await this.saved('kv')).find((row) => row.key === 'profiles').value.find((p) => p.tag === tag);
+    const had = (await this.saved('kv')).find((row) => row.key === `stars.${id}`)?.value;
     await this.page.evaluate(
       (row) =>
         new Promise((resolve, reject) => {
@@ -593,7 +599,7 @@ export class Device {
             };
           };
         }),
-      { key: `stars.${id}`, value: Object.fromEntries(levels) },
+      { key: `stars.${id}`, value: { ...had, ...stars } },
     );
   }
 

@@ -1,13 +1,14 @@
 @browser
 Feature: A parent can put a player right
-  The age decides which games are marked "For you", so a wrong one matters. A parent changes a
-  player's tag, age or character on the parent page, and the child keeps all they earned.
+  Until a child has stars on a path, their age decides which game on it is marked "Next for
+  you", so a wrong one matters. A parent changes a player's tag, age or character on the
+  parent page, and the child keeps all they earned.
 
   Scenario: A wrong age is put right, and the mark moves
     Given "Comet", age 6, plays on the tablet
-    Then "Make 10" is marked "For you" on the tablet
-    When a parent changes the age of "Comet" to 10 on the tablet
-    Then "Lunar Lander" is marked "For you" on the tablet
+    Then "Push and Roll" is marked "Next for you" on the tablet
+    When a parent changes the age of "Comet" to 11 on the tablet
+    Then "Lunar Lander" is marked "Next for you" on the tablet
 
   Scenario: An edit keeps all the child has earned
     Given "Orbit", age 11, plays on the tablet
@@ -18,17 +19,17 @@ Feature: A parent can put a player right
 
   Scenario: An edit on one device shows on the other, and stays there
     Given "Comet", age 6, plays on the tablet and the laptop with one family code
-    When a parent changes the age of "Comet" to 10 on the tablet
-    Then the family's online copy says "Comet" is 10
+    When a parent changes the age of "Comet" to 11 on the tablet
+    Then the family's online copy says "Comet" is 11
     When the hub reopens on the laptop
-    Then the laptop keeps "Comet" at age 10
-    And "Lunar Lander" is marked "For you" on the laptop
+    Then the laptop keeps "Comet" at age 11
+    And "Lunar Lander" is marked "Next for you" on the laptop
     When the hub reopens on the laptop
     And the hub reopens on the tablet
     And the hub reopens on the laptop
-    Then the tablet keeps "Comet" at age 10
-    And the laptop keeps "Comet" at age 10
-    And the family's online copy says "Comet" is 10
+    Then the tablet keeps "Comet" at age 11
+    And the laptop keeps "Comet" at age 11
+    And the family's online copy says "Comet" is 11
 
   Scenario: An edit made offline reaches the other device later
     Given "Comet", age 6, plays on the tablet and the laptop with one family code
@@ -54,9 +55,9 @@ Feature: A parent can put a player right
   Scenario: An edit made while a sync is on its way is not undone by its answer
     Given "Comet", age 6, plays on the tablet with a family code
     When the hub reopens on the tablet over a slow connection
-    And a parent changes the age of "Comet" to 10 on the tablet before the answer comes
-    Then "Lunar Lander" is marked "For you" on the tablet
-    And the family's online copy says "Comet" is 10
+    And a parent changes the age of "Comet" to 11 on the tablet before the answer comes
+    Then "Lunar Lander" is marked "Next for you" on the tablet
+    And the family's online copy says "Comet" is 11
 
   Scenario: "Save" with an old age on the screen does not undo another device's edit
     Given "Comet", age 6, plays on the tablet and the laptop with one family code
@@ -69,9 +70,9 @@ Feature: A parent can put a player right
   Scenario: A second edit made before the answer comes is the one that stays
     Given "Comet", age 6, plays on the tablet with a family code
     When the hub reopens on the tablet over a slow connection
-    And a parent changes the age of "Comet" to 5, then to 10, on the tablet before the answer comes
-    Then "Lunar Lander" is marked "For you" on the tablet
-    And the family's online copy says "Comet" is 10
+    And a parent changes the age of "Comet" to 5, then to 11, on the tablet before the answer comes
+    Then "Lunar Lander" is marked "Next for you" on the tablet
+    And the family's online copy says "Comet" is 11
 
   Scenario: Going straight from a treat to "Edit" keeps both
     Given "Comet", age 6, plays on the tablet
@@ -81,5 +82,5 @@ Feature: A parent can put a player right
   Scenario: A new player has to be given an age
     When a parent types the tag "Comet" for the first player on the tablet, and presses Enter
     Then the tablet makes no player, and says "Pick an age first."
-    When the parent picks age 10 and taps "Start playing" on the tablet
-    Then "Lunar Lander" is marked "For you" on the tablet
+    When the parent picks age 11 and taps "Start playing" on the tablet
+    Then "Lunar Lander" is marked "Next for you" on the tablet
