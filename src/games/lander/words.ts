@@ -26,6 +26,8 @@ export interface Flight {
   stars: number;
   /** How many landings of this mission came before, so that its paper questions take turns. */
   turn?: number;
+  /** Whether it hung or rose high up for a while, with a lever. */
+  hung?: boolean;
 }
 
 /** What a flight brought besides its stars. */
@@ -138,12 +140,13 @@ function newsLine({ rankUp, opened, treat }: News): string | null {
 }
 
 /** What the next star takes. */
-function nextLine({ mission: m, outcome, used, stars }: Flight): string {
+function nextLine({ mission: m, outcome, used, stars, hung }: Flight): string {
   const { numbers } = shownAt(m.stage);
   if (outcome === 'overfuel') return `You used more than ${nearestFraction(m.fuelLimit ?? 1)} of the fuel. Burn a little later.`;
   if (outcome === 'crash') {
+    if (used >= 1 && hung && m.lever) return 'You hung still until the fuel ran out. Push less to come down.';
     if (used >= 1) return 'The tank ran dry. Save some fuel for the end.';
-    if (m.lever) return 'Push longer than the pull to slow down. Then match it.';
+    if (m.lever) return 'Push more than the pull to slow down. Then match it.';
     return numbers
       ? `Safe is ${m.safeSpeed} m/s or slower. Start the engine sooner.`
       : 'Start the engine sooner, or keep it on longer.';

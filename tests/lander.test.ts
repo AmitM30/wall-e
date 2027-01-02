@@ -3,11 +3,14 @@ import { fracText, nearestFraction } from '../src/games/lander/fractions';
 import { CATALOG } from '../src/core/catalog';
 import { MISSIONS, missionKey } from '../src/games/lander/missions';
 import {
+  KEY_RATE,
   autopilot,
   fuelUsedFrac,
   gentleSpeed,
   initialState,
+  isStuck,
   judge,
+  leverByKey,
   leverLevel,
   leverToward,
   matchLevel,
@@ -241,12 +244,83 @@ describe('the lever', () => {
     expect(leftAt(m, matchLevel(m)).outcome).toBe('landed');
   });
 
-  it('does not land a lever that is put anywhere and left', () => {
-    for (const m of levers) {
-      for (const at of [0, 0.15, 0.3, 0.8, 0.9, 1]) expect(leftAt(m, at).outcome, `mission ${m.id} at ${at}`).toBe('crash');
+  it('lands a lever that is left alone only in a narrow band round the match', () => {
+    const STEP = 0.002;
+    const band = (m: Mission) =>
+      Array.from({ length: 501 }, (_, i) => i * STEP).filter((at) => leftAt(m, at).outcome === 'landed');
+    const [steady, slow] = levers;
+    const landed = band(steady);
+    const width = landed.length * STEP;
+    expect(landed[landed.length - 1] - landed[0]).toBeCloseTo(width - STEP);
+    expect(landed.some((at) => Math.abs(at - matchLevel(steady)) < STEP)).toBe(true);
+    // From 0.48 to 0.63 of the lever's travel, with the match at 0.6: about a sixth, and no more.
+    expect(width, `${landed[0]} to ${landed[landed.length - 1]}`).toBeLessThan(0.17);
+    // Starting too fast, matching only keeps the speed. One place above it brakes just enough,
+    // and that is a sliver a fiftieth of the travel wide: first more push than pull, then less.
+    expect(leftAt(slow, matchLevel(slow)).outcome).toBe('crash');
+    expect(band(slow).length * STEP).toBeLessThan(0.025);
+  });
+
+  /** "Hold steady", with a finger that takes `seconds` to drag the lever evenly from nothing to the match. */
+  const dragged = (seconds: number) => {
+    const m = levers[0];
+    let s = initialState(m);
+    while (!s.landed) s = step(s, leverLevel(m, Math.min(1, s.t / seconds) * matchLevel(m)), m);
+    const speed = Math.abs(s.v);
+    return { speed, stars: starsForFlight(m, judge(m, speed, fuelUsedFrac(m, s)), speed, fuelUsedFrac(m, s)) };
+  };
+
+  it('lands "Hold steady" after a slow drag, and gently after a quick one', () => {
+    for (const seconds of [0.25, 0.8]) expect(dragged(seconds).stars, `${seconds} s`).toBeGreaterThanOrEqual(2);
+    for (const seconds of [1.5, 2.5]) expect(dragged(seconds).stars, `${seconds} s`).toBeGreaterThanOrEqual(1);
+  });
+
+  it('stops a held key at the match, so that the keyboard lands "Hold steady" every time', () => {
+    const m = levers[0];
+    for (const fps of [20, 30, 60, 120]) {
+      let s = initialState(m);
+      let pos = 0;
+      let stopped = false;
+      for (let frame = 0; !s.landed && s.t < 120; frame++) {
+        // Up is held all the way down to the ground.
+        if (!stopped) ({ at: pos, stop: stopped } = leverByKey(m, pos, KEY_RATE / fps));
+        for (let i = 0; i < 120 / fps; i++) s = step(s, leverLevel(m, pos), m);
+      }
+      expect(pos).toBe(matchLevel(m));
+      expect(judge(m, Math.abs(s.v), fuelUsedFrac(m, s)), `${fps} frames`).toBe('landed');
     }
-    // Starting too fast, matching alone keeps the speed: first more push than pull.
-    expect(leftAt(levers[1], matchLevel(levers[1])).outcome).toBe('crash');
+  });
+
+  it('lets a key that is pressed again move on from the match, both ways', () => {
+    const m = levers[0];
+    const match = matchLevel(m);
+    expect(leverByKey(m, match, 0.1)).toEqual({ at: match + 0.1, stop: false });
+    expect(leverByKey(m, match, -0.1)).toEqual({ at: match - 0.1, stop: false });
+    expect(leverByKey(m, 0.9, -0.5)).toEqual({ at: match, stop: true });
+    expect(leverByKey(m, 0.95, 0.2)).toEqual({ at: 1, stop: false });
+  });
+
+  /** The lever at `level` from a standstill high up, for `seconds`. */
+  const heldStill = (m: Mission, level: number, seconds: number, h = 10) => {
+    let s = { ...initialState(m), v: 0, h };
+    for (let i = 0; i < seconds * 120; i++) s = step(s, level, m);
+    return s;
+  };
+
+  it('knows a lander that hangs or rises high up, after two seconds', () => {
+    for (const m of levers) {
+      const match = matchLevel(m);
+      expect(isStuck(heldStill(m, match, 1.9))).toBe(false);
+      expect(isStuck(heldStill(m, match, 2.1))).toBe(true);
+      expect(isStuck(heldStill(m, 1, 4))).toBe(true);
+      // Near the ground it will do no harm, and with less push than pull it is on its way.
+      expect(isStuck(heldStill(m, match, 4, 0.3))).toBe(false);
+      expect(isStuck(step(heldStill(m, match, 3), match * 0.8, m))).toBe(false);
+      // Coming down steadily is landing.
+      let s = initialState(m);
+      for (let i = 0; i < 360; i++) s = step(s, match, m);
+      expect(isStuck(s)).toBe(false);
+    }
   });
 });
 

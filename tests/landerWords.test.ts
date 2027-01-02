@@ -22,7 +22,7 @@ const flightOf = (mission: Mission, speed: number, used: number): Flight => {
 const mission = (id: number) => MISSIONS.find((m) => m.id === id)!;
 /** Every way a flight can end: gentle, bumpy or too fast, with any amount of fuel used. */
 const flightsOf = (m: Mission) =>
-  [0.4, 1, 1.04, 1.9, 2, 2.04, 9.8].flatMap((speed) => [0, 0.01, 0.3, 0.52, 0.7, 0.76, 0.99, 1].map((used) => flightOf(m, speed, used)));
+  [0.4, 1, 1.04, 1.9, 2, 2.04, 9.8].flatMap((speed) => [0, 0.01, 0.3, 0.52, 0.7, 0.76, 0.99, 1].flatMap((used) => [false, true].map((hung) => ({ ...flightOf(m, speed, used), hung }))));
 
 /** The end card's three lines. */
 const lines = (...of: Parameters<typeof endWords>) => {
@@ -151,8 +151,21 @@ describe('the end card', () => {
   });
 
   it('speaks of the push and the pull after a lever flight', () => {
-    expect(card(8, 6, 0.3)[2]).toBe('Push longer than the pull to slow down. Then match it.');
+    expect(card(8, 6, 0.3)[2]).toBe('Push more than the pull to slow down. Then match it.');
     expect(card(9, 0.8, 0.9)[2]).toBe('Next star: use less fuel. Come down a bit faster.');
+  });
+
+  it('says to push less when the tank ran dry from hanging', () => {
+    const after = (id: number, hung: boolean) => lines({ ...flightOf(mission(id), 9, 1), hung }, noNews, false)[2];
+    for (const id of [8, 9]) {
+      expect(after(id, true)).toBe('You hung still until the fuel ran out. Push less to come down.');
+      expect(after(id, false)).toBe('The tank ran dry. Save some fuel for the end.');
+    }
+    expect(lines({ ...flightOf(mission(8), 9, 0.5), hung: true }, noNews, false)[2]).toContain('Push more than the pull');
+  });
+
+  it('says how to come down with a lever', () => {
+    for (const id of [8, 9]) expect(briefWords(mission(id)).hint).toMatch(/push less/i);
   });
 
   it('says it with the number from stage 4', () => {
@@ -224,7 +237,7 @@ describe('"Look closer"', () => {
     const asked = [0, 1, 2, 3].map((n) => turn(n).paper!.q);
     expect(new Set(asked).size).toBe(4);
     expect(turn(4).paper!.q).toBe(asked[0]);
-    expect(asked.filter((q) => q.includes('acceleration')).every((q) => q.includes('how much faster it gets each second'))).toBe(true);
+    expect(asked.filter((q) => q.includes('acceleration')).every((q) => q.includes('how much its speed changes each second'))).toBe(true);
   });
 
   it('never prints the answer among the sums above its question', () => {

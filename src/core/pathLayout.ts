@@ -29,6 +29,15 @@ const EDGE = 76;
 /** Extra room before a stop that begins a new group. */
 const GROUP_GAP = 20;
 
+/**
+ * The room for the name of stop `i`. A stop that is a group of its own has a board no wider than
+ * itself behind it (the Lander), so its name wraps before it reaches the edges.
+ */
+export function nameRoom({ stops, r, nameW }: PathLayout, i: number, breaks: number[]): number {
+  const alone = (i === 0 || breaks.includes(i)) && (i === stops.length - 1 || breaks.includes(i + 1));
+  return alone ? Math.min(nameW, 2 * r + 4) : nameW;
+}
+
 /** `breaks` are the places of the stops that begin a new group, which stands a little apart. */
 export function pathLayout(count: number, screenW: number, breaks: number[] = []): PathLayout {
   const extra = breaks.length * GROUP_GAP;

@@ -49,15 +49,33 @@ export function arrow(g: Phaser.GameObjects.Graphics, x: number, y: number, leng
   g.fillStyle(color, 1).fillTriangle(x - width * 2, neck, x + width * 2, neck, x, end);
 }
 
+/**
+ * The one scale of the force arrows, in every mission that draws them, so that a longer arrow is
+ * always a stronger force. Short enough that the Moon's two arrows can still be compared.
+ */
+export const NEWTONS_PER_PX = 40;
+
 /** The two force arrows stand side by side on one line: the pull down from it, the push up. */
-export const PAIR = { pull: 62, push: 100, from: 46, to: 116, pullLength: 90 };
+export const PAIR = { pull: 62, push: 100, from: 46, to: 116 };
 
 /**
- * The pull and the push beside a lander at (x, y), `push` pixels long. While the two are the
- * same length, a soft light is behind them, `glow` strong.
+ * The pull and the push beside a lander at (x, y), `pull` and `push` pixels long. While the two
+ * are the same length, a soft light is behind them, `glow` strong. `beat`, from 0 to 1, makes
+ * the pull swell: it is winning too little, and the push should be less.
  */
-export function forcePair(g: Phaser.GameObjects.Graphics, x: number, y: number, push: number, glow: number): void {
-  const length = PAIR.pullLength;
+export function forcePair(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  pull: number,
+  push: number,
+  glow: number,
+  beat: number | null = null,
+): void {
+  const length = pull;
+  if (beat !== null) {
+    g.fillStyle(C.weight, 0.15 + 0.3 * beat).fillRoundedRect(x + PAIR.pull - 20, y, 40, pull + 10 + 6 * beat, 18);
+  }
   if (glow > 0) {
     for (const [grow, strength] of [[16, 0.4], [8, 0.7], [0, 1]]) {
       g.fillStyle(C.fuelLight, glow * strength * 0.5).fillRoundedRect(
@@ -69,7 +87,7 @@ export function forcePair(g: Phaser.GameObjects.Graphics, x: number, y: number, 
       );
     }
   }
-  arrow(g, x + PAIR.pull, y, -length, C.weight, 8);
+  arrow(g, x + PAIR.pull, y, -pull, C.weight, 8 + 3 * (beat ?? 0));
   arrow(g, x + PAIR.push, y, push, C.thrust, 8);
   g.lineStyle(3, C.hull, 0.9).lineBetween(x + PAIR.from, y, x + PAIR.to, y);
 }
@@ -80,12 +98,13 @@ const LIFT_MS = 4200;
 /**
  * The picture for the lever missions: the lever goes up, the push grows beside the pull, and
  * stops where the two are the same, which lights them. With `tooFast` it first goes further.
- * `match` is where on the lever that is.
+ * `match` is where on the lever that is, and `pull` the pull in newtons.
  */
 export function matchPicture(
   scene: Phaser.Scene,
   top: number,
   match: number,
+  pull: number,
   tooFast: boolean,
 ): { art: Phaser.GameObjects.Container; move: (ms: number) => void } {
   const g = scene.add.graphics();
@@ -94,7 +113,8 @@ export function matchPicture(
   const draw = (level: number, glow: number) => {
     g.clear();
     drawLever(g, lever, level, null, 0.7);
-    forcePair(g, W / 2, top + 120, (PAIR.pullLength * level) / match, glow);
+    const length = pull / NEWTONS_PER_PX;
+    forcePair(g, W / 2, top + 120, length, (length * level) / match, glow);
   };
   // Points of one turn: [when, level].
   const more = Math.min(1, match * 1.5);

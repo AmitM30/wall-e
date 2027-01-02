@@ -7,7 +7,7 @@ import { settings } from './settings';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let thrustNode: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let thrustNode: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
 let humNode: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
 let noiseBuf: AudioBuffer | null = null;
 
@@ -121,7 +121,11 @@ export const sfx = {
   },
   /** The engine's noise, softer when it pushes less: `level` is 0 to 1. Call again to change it. */
   thrustOn(level = 1): void {
-    if (thrustNode && ctx) thrustNode.gain.gain.setTargetAtTime(0.35 * level, ctx.currentTime, 0.05);
+    // Called at every frame of a burn: the volume is only touched when it changes.
+    if (thrustNode && ctx && thrustNode.level !== level) {
+      thrustNode.level = level;
+      thrustNode.gain.gain.setTargetAtTime(0.35 * level, ctx.currentTime, 0.05);
+    }
     const c = ac();
     if (!c || !master || thrustNode) return;
     const src = c.createBufferSource();
@@ -135,7 +139,7 @@ export const sfx = {
     gain.gain.exponentialRampToValueAtTime(Math.max(0.35 * level, 0.001), c.currentTime + 0.05);
     src.connect(f).connect(gain).connect(master);
     src.start();
-    thrustNode = { src, gain };
+    thrustNode = { src, gain, level };
   },
   thrustOff(): void {
     const c = ctx;

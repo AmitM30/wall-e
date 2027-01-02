@@ -23,8 +23,16 @@ export const leverAt = (y: number): number => Math.max(0, Math.min(1, (LEVER.bot
 /**
  * Draws the lever at `level`. `scale` is its size beside the one in play, for a picture of it.
  * `hint` is how far the two little arrows that say "move me" have bobbed, or null to leave them out.
+ * With `downOnly` only the lower arrow shows: push less.
  */
-export function drawLever(g: Phaser.GameObjects.Graphics, at: LeverPlace, level: number, hint: number | null, scale = 1): void {
+export function drawLever(
+  g: Phaser.GameObjects.Graphics,
+  at: LeverPlace,
+  level: number,
+  hint: number | null,
+  scale = 1,
+  downOnly = false,
+): void {
   const { x, top, bottom } = at;
   const y = bottom - level * (bottom - top);
   const w = HANDLE.w * scale;
@@ -41,6 +49,6 @@ export function drawLever(g: Phaser.GameObjects.Graphics, at: LeverPlace, level:
   const above = y - h / 2 - 16 * scale - hint;
   const below = y + h / 2 + 22 * scale + hint;
   g.fillStyle(0xffffff, 0.9);
-  if (level < 0.95) g.fillTriangle(x - 20 * scale, above, x + 20 * scale, above, x, above - 20 * scale);
+  if (level < 0.95 && !downOnly) g.fillTriangle(x - 20 * scale, above, x + 20 * scale, above, x, above - 20 * scale);
   if (level > 0.05) g.fillTriangle(x - 20 * scale, below, x + 20 * scale, below, x, below + 20 * scale);
 }

@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
 import { isLevelOpen, nextLevel, type GameEntry } from './catalog';
-import { pathLayout } from './pathLayout';
+import { nameRoom, pathLayout } from './pathLayout';
 import { sfx } from './sfx';
 import type { StarMap } from './stars';
 import { C, HEX, W, starRow, txt } from './ui';
@@ -18,7 +18,8 @@ export function levelPath(
   onPick: (index: number) => void,
   breaks: number[] = [],
 ): Phaser.GameObjects.Container {
-  const { stops, r, starR, starsY, nameY, nameW, nameSize } = pathLayout(game.levels.length, W, breaks);
+  const layout = pathLayout(game.levels.length, W, breaks);
+  const { stops, r, starR, starsY, nameY, nameSize } = layout;
   const line = scene.add.graphics();
   line.lineStyle(6, C.panelEdge, 1);
   stops.slice(1).forEach((to, i) => {
@@ -38,7 +39,7 @@ export function levelPath(
     const stop = scene.add.container(x, y, [g, num]).setName(`stop-${i + 1}`);
     stop.setSize(2 * r + 8, 2 * r + 8);
     const name = txt(scene, x, y + nameY, level.name, nameSize, open ? HEX.ink : HEX.dim, false);
-    name.setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(nameW);
+    name.setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(nameRoom(layout, i, breaks));
     path.add([stop, starRow(scene, x, y + starsY, earned, starR), name]);
     if (open) {
       stop.setInteractive({ useHandCursor: true });

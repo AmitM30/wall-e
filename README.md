@@ -50,7 +50,9 @@ The Lander path has nine missions in five stages, which stand apart on the path:
 
 A mission's key (`lander:1` to `lander:9`) says when it was added. Its number on screen is its place on the path.
 With a lever, the lander waits until the lever is first touched, and a push close to the pull
-clicks into place as the same, with a soft light and a hum.
+clicks into place as the same, with a soft light and a hum. A lander that is matched but hangs or
+rises for two seconds is not landing: the light and the hum go, the pull arrow swells and an arrow
+under the lever points down. The force arrows have one scale in every mission.
 
 While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks

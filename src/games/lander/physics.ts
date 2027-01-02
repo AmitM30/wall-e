@@ -59,12 +59,14 @@ export interface LanderState {
   level: number;
   burning: boolean;
   landed: boolean;
+  /** For how many seconds it has hung or risen high up, without being pushed less than the pull. */
+  hung: number;
 }
 
 export const DT = 1 / 120;
 
 export function initialState(m: Mission): LanderState {
-  return { t: 0, h: m.h0, v: m.v0, fuel: m.tank, level: 0, burning: false, landed: false };
+  return { t: 0, h: m.h0, v: m.v0, fuel: m.tank, level: 0, burning: false, landed: false, hung: 0 };
 }
 
 export const weight = (m: Mission): number => m.mass * m.g;
@@ -83,6 +85,27 @@ export function leverLevel(m: Mission, at: number): number {
   const match = matchLevel(m);
   return Math.abs(level - match) <= DETENT * match ? match : level;
 }
+
+/** How fast the Up and Down keys move the lever, in parts of it a second. */
+export const KEY_RATE = 0.4;
+
+/**
+ * The lever after a key has moved it from `from` by `by`. Where it reaches the match it stops
+ * there, and `stop` asks for the key to be let go before it moves on: nobody can be quick enough.
+ */
+export function leverByKey(m: Mission, from: number, by: number): { at: number; stop: boolean } {
+  const to = Math.max(0, Math.min(1, from + by));
+  const match = matchLevel(m);
+  const reaches = leverLevel(m, from) !== match && (leverLevel(m, to) === match || (from - match) * (to - match) < 0);
+  return reaches ? { at: match, stop: true } : { at: to, stop: false };
+}
+
+/** Falling slower than this, in m/s, and higher than this, in metres, a lander is not coming down. */
+const HANG_SPEED = 0.4;
+const HANG_HEIGHT = 0.5;
+/** After this many seconds of that, the screen shows that the push has to be less. */
+const HANG_SECONDS = 2;
+export const isStuck = (s: LanderState): boolean => s.hung >= HANG_SECONDS;
 
 /** The lever a pilot would set to end up falling at `speed`: more push the further it is from that. */
 export const leverToward = (m: Mission, falling: number, speed: number): number =>
@@ -114,7 +137,8 @@ export function step(s: LanderState, want: number, m: Mission, dt = DT): LanderS
     h = 0;
     landed = true;
   }
-  return { t: s.t + dt, h, v, fuel, level, burning, landed };
+  const hangs = !landed && h > HANG_HEIGHT && v > -HANG_SPEED && netForce(m, level) >= 0;
+  return { t: s.t + dt, h, v, fuel, level, burning, landed, hung: hangs ? s.hung + dt : 0 };
 }
 
 export type Outcome = 'landed' | 'overfuel' | 'crash';

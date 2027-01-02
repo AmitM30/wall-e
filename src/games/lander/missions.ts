@@ -133,10 +133,11 @@ export const MISSIONS: Mission[] = [
     v0: -0.8,
     ceiling: 22,
     tank: 16,
-    safeSpeed: 2,
+    // The fall starts at the first touch: a child may take a few seconds to find the match.
+    safeSpeed: 3,
     par: 5 / 8,
     goal: "A push or a pull is a force. Make the engine's push match the pull.",
-    hint: '',
+    hint: 'Push more to slow down. Push less to come down.',
     skillId: 'forces-thrust',
     difficulty: 1180,
   },
@@ -156,7 +157,7 @@ export const MISSIONS: Mission[] = [
     safeSpeed: 2.5,
     par: 1 / 2,
     goal: "A push or a pull is a force. Make the engine's push match the pull.",
-    hint: 'You are too fast. First push more than the pull, then match it.',
+    hint: 'First push more than the pull. If you stop, push less.',
     skillId: 'forces-thrust',
     difficulty: 1190,
   },
@@ -202,7 +203,7 @@ export const MISSIONS: Mission[] = [
     hint: 'Same engine, more mass: it slows down gently. Start early.',
     paper: [
       {
-        q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration, how much faster it gets each second, while burning?',
+        q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration, how much its speed changes each second, while burning?',
         a: '(4000 - 2592) / 1600 = 0.88 m/s^2, upward.',
       },
       {
@@ -211,7 +212,7 @@ export const MISSIONS: Mission[] = [
         asks: 'net',
       },
       {
-        q: 'Net force is 1408 N on a 1600 kg lander. What is the acceleration, how much faster it gets each second?',
+        q: 'Net force is 1408 N on a 1600 kg lander. What is the acceleration, how much its speed changes each second?',
         a: '1408 / 1600 = 0.88 m/s^2, upward.',
       },
       {
