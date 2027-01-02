@@ -3,12 +3,13 @@
 
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { After, AfterAll, Before, Given, setDefaultTimeout, Status, Then, When } from '@cucumber/cucumber';
 import { Device, eventually, startChrome } from '../support/device.mjs';
 import { startGame } from '../support/game.mjs';
 import { previousProgress, writePreviousProgress } from '../support/previousVersion.mjs';
-import { askProgress, newCode } from '../support/service.mjs';
-import { startWorker } from '../support/worker.mjs';
+import { askProgress, newCode, sendUntilRefused } from '../support/service.mjs';
+import { startNetwork } from '../support/network.mjs';
 
 /** Where a game on localhost looks for the sync service: DEV_URL in src/core/sync.ts. */
 const SYNC_PORT = 8797;
@@ -20,28 +21,31 @@ setDefaultTimeout(60_000);
 // Started by the first @browser scenario, so that a run without any needs no Chrome.
 let starting = null;
 const start = async () => {
-  const parts = await Promise.allSettled([startWorker(SYNC_PORT), startGame(), startChrome()]);
-  const [worker, game, chrome] = parts.map((p) => p.value);
-  const stop = () => Promise.all([chrome?.close(), game?.stop(), worker?.stop()]);
+  const parts = await Promise.allSettled([startNetwork(SYNC_PORT), startGame(), startChrome()]);
+  const [network, game, chrome] = parts.map((p) => p.value);
+  const stop = () => Promise.all([chrome?.close(), game?.stop(), network?.stop()]);
   const failed = parts.find((p) => p.status === 'rejected');
   if (failed) {
     await stop();
     throw failed.reason;
   }
-  return { worker, game, chrome, stop };
+  return { network, game, chrome, stop };
 };
 
 Before('@browser', async function () {
   starting ??= start();
-  const { worker, game, chrome } = await starting;
-  this.service = worker.url;
+  const { network, game, chrome } = await starting;
+  this.network = network;
+  // Each scenario is another family at home, so one cannot use up another's requests.
+  network.move();
+  this.service = network.url;
   /** What the devices open. A feature that needs another build of the game puts its own here. */
   this.game = game;
   this.devices = new Map();
   /** Switches the device on the first time a scenario mentions it. */
   this.device = async (name) => {
     if (!this.devices.has(name)) {
-      this.devices.set(name, await Device.switchOn(chrome, name, this.game.url, worker.url));
+      this.devices.set(name, await Device.switchOn(chrome, name, this.game.url, network.url));
     }
     return this.devices.get(name);
   };
@@ -379,6 +383,25 @@ When('the {word} comes back online and the hub reopens', async function (name) {
   const device = await this.device(name);
   await device.goOnline();
   await device.reopenHub();
+});
+
+// ---- Too many requests
+
+Given("the family's network has used up its requests for this minute", { timeout: 90_000 }, async function () {
+  // The count starts again with each minute. Not so close to the end that the device is let through after all.
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 15_000) await sleep(left);
+  await sendUntilRefused(this.service, this.network.address, this.code);
+});
+
+Then('the sync service turns the {word} away', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.ok(device.answered.includes(429), `Answered ${device.answered}`));
+});
+
+When("the family's network gets a new address and the hub reopens on the {word}", async function (name) {
+  this.network.move();
+  await (await this.device(name)).reopenHub();
 });
 
 // ---- What the child sees

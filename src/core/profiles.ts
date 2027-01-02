@@ -70,18 +70,36 @@ export async function joinPlayers(one: string, other: string): Promise<void> {
   });
 }
 
+/** What a parent or child chooses for a player, within the limits. */
+const chosen = (tag: string, age: number, avatar: number) => ({
+  tag: cleanTag(tag),
+  age: clampAge(age),
+  avatar: avatar % AVATARS.length,
+});
+
 export async function addProfile(tag: string, age: number, avatar: number): Promise<Profile> {
   const profile: Profile = {
     id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
-    tag: cleanTag(tag),
-    age: clampAge(age),
-    avatar: avatar % AVATARS.length,
+    ...chosen(tag, age, avatar),
     createdAt: Date.now(),
     mergedInto: null,
   };
   // In one go, so that players a sync brings at this moment are not written over.
   await store.atomic(async () => store.set('profiles', [...(await allProfiles()), profile]));
   return profile;
+}
+
+/** Changes a player's tag, age and character. Everything else, and all they have earned, stays. */
+export async function editProfile(id: string, tag: string, age: number, avatar: number): Promise<void> {
+  await store.atomic(async () => {
+    // A sync may have joined this player into another since the parent opened the form.
+    const now = await currentId(id);
+    const profiles = await allProfiles();
+    await store.set(
+      'profiles',
+      profiles.map((p) => (p.id === now ? { ...p, ...chosen(tag, age, avatar) } : p)),
+    );
+  });
 }
 
 export function setActive(profile: Profile): void {
