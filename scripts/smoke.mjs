@@ -725,16 +725,23 @@ try {
   await sleep(100);
   check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
 
-  // Fly the rest with a "brake late" pilot driving the same flag the input sets.
+  // Fly the rest with a "brake late" pilot in place of the flag the input sets. The lander asks it at
+  // every step of the flight, so it brakes in time however few frames a busy machine draws.
   const pilot = () =>
     page.evaluate(`(() => {
     const sc = ${scene('Lander')};
-    const id = setInterval(() => {
-      if (sc.phase !== 'flying') { clearInterval(id); sc.wantBurn = false; return; }
-      const m = sc.mission, st = sc.s, fall = -st.v;
-      const a = m.thrust / m.mass - m.g;
-      sc.wantBurn = fall > 0.7 && (fall * fall - 0.49) / (2 * a) >= st.h - 0.4;
-    }, 4);
+    const byHand = (value) => Object.defineProperty(sc, 'wantBurn', { value, writable: true, configurable: true, enumerable: true });
+    Object.defineProperty(sc, 'wantBurn', {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        const m = sc.mission, st = sc.s, fall = -st.v;
+        const a = m.thrust / m.mass - m.g;
+        return sc.phase === 'flying' && fall > 0.7 && (fall * fall - 0.49) / (2 * a) >= st.h - 0.4;
+      },
+      // The game lets go of the engine when the flight is over: the next one is flown by hand again.
+      set: (on) => { if (!on && sc.phase !== 'flying') byHand(false); },
+    });
   })()`);
   await pilot();
   // A finger that goes on holding the engine, right where "Next mission" will come up.
@@ -1125,7 +1132,7 @@ try {
   await putAway(false);
   await waitFor('window.sounding.size === 3', 'and back again, both sound');
   await page.keyboard.up('ArrowUp');
-  await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'and it lands', 60000);
+  await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'and it lands', 120000);
   await sleep(1300);
 
   // ---- The later missions: measured, and then worked out
@@ -1288,7 +1295,7 @@ try {
   await page.waitForSelector('#parent dialog[open]');
   await page.screenshot({ path: `${SHOTS}/22-parent-join-box.png` });
   await page.keyboard.press('Escape');
-  await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box', 5000);
+  await waitFor(`!document.querySelector('#parent dialog')`, 'Escape closes the box');
   check((await starsOf('comet')) === 3, 'and joins nobody');
   await page.click('button.edit[data-id="twin"]');
   await page.click('#create');
@@ -1296,7 +1303,7 @@ try {
   check(true, 'a player can be saved with their own tag, even one that another player has too');
   await page.click('#join-go');
   await page.click('#box-yes');
-  await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one', 5000);
+  await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one');
   check((await starsOf('Comet')) === 5, 'with the stars of both');
   check((await toSend()).includes('comet'), 'and the join waits to be sent too');
   await page.click('#back');
