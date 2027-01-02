@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeFamily } from '../src/core/merge';
-import { addProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
+import { addProfile, editProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
 import { awardStars, getStars } from '../src/core/stars';
 import { FAMILY_CODE, store, withSyncFields, type NewAttempt, type SkillState } from '../src/core/store';
 import {
@@ -12,6 +12,7 @@ import {
   makeFamilyCode,
   randomCode,
   syncNow,
+  syncSettled,
 } from '../src/core/sync';
 import { getTreats, setTreat } from '../src/core/treats';
 import {
@@ -330,6 +331,27 @@ describe('sync', () => {
     });
     await syncNow();
     expect(await getStars('p1')).toEqual({ 'make10:1': 3, 'make10:2': 2 });
+  });
+
+  it('lets an edit wait for the answer on its way, which would undo it, and then sends it', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const calls = fakeService(async (call, n) => {
+      if (n === 1) await gate;
+      return echo(call);
+    });
+    await store.set('profiles', [comet]);
+    await store.set(FAMILY_CODE, CODE);
+    void syncNow();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const edit = syncSettled().then(() => editProfile('p1', 'Comet', 10, 2));
+    release();
+    await edit;
+    await syncNow();
+    expect(calls.map((c) => c.body.profiles[0].age)).toEqual([5, 10]);
+    expect(await listProfiles()).toEqual([{ ...comet, age: 10 }]);
+    // Nothing is on its way now, so nothing holds the next one up.
+    await syncSettled();
   });
 
   it('runs one at a time, and once more for calls made during a run', async () => {
