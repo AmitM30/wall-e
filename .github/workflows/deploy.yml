@@ -52,6 +52,11 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every part named in PARTS in scripts/smoke.mjs.
+        part: [family, games]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,11 +66,13 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run smoke
+        env:
+          SMOKE_PART: ${{ matrix.part }}
       # What the screens looked like, to see what went wrong.
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-shots
+          name: smoke-shots-${{ matrix.part }}
           path: scripts/shots
           retention-days: 7
           overwrite: true
