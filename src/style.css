@@ -82,6 +82,90 @@ body {
   margin: 20px 0 4px;
 }
 
+/* Each path's ideas in teaching order: see core/ideasHtml.ts. Side by side where there is room. */
+#parent .ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+}
+
+#parent .ideas section {
+  flex: 1 1 250px;
+}
+
+#parent .ideas h4 {
+  margin: 8px 0 2px;
+  font-size: 16px;
+}
+
+#parent .ideas ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+}
+
+#parent .ideas li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid #2a3260;
+}
+
+#parent .ideas li span {
+  flex: 1;
+}
+
+#parent .ideas em {
+  font-style: normal;
+  color: #c3c9e6;
+  white-space: nowrap;
+}
+
+/* The mark beside each: an empty ring, a half full one, a full one with a tick. */
+#parent .ideas i {
+  box-sizing: border-box;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #5b66a8;
+  border-radius: 50%;
+}
+
+#parent .ideas .practising i {
+  border-color: #ffd27a;
+  background: linear-gradient(90deg, #ffd27a 50%, transparent 50%);
+}
+
+#parent .ideas .learned i {
+  position: relative;
+  border-color: #6ee7a8;
+  background: #6ee7a8;
+}
+
+#parent .ideas .learned i::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 3px;
+  height: 7px;
+  border: solid #06251b;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+#parent .ideas .learned em {
+  color: #6ee7a8;
+  font-weight: 600;
+}
+
+#parent .ideas .not-met span,
+#parent .ideas .not-met em {
+  color: #9aa3c7;
+}
+
 #parent .bar {
   width: 140px;
   height: 12px;
