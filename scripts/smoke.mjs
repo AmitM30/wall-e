@@ -22,6 +22,8 @@ if (!chrome) throw new Error('Chrome not found. Set CHROME=/path/to/chrome');
 
 mkdirSync(SHOTS, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Otherwise this would quietly test whatever is already served there, such as another folder's build.
+if (await fetch(URL).catch(() => null)) throw new Error(`Something else answers on port ${PORT}. Set SMOKE_PORT to a free one.`);
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let browser;
 const errors = [];
