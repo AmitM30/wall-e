@@ -150,6 +150,7 @@ describe('catalogue', () => {
       'make10:4',
       'make10:5',
       'make10:8',
+      'make10:9',
     ]);
     expect(levelNumber('make10:1')).toBe(1);
     expect(levelNumber('make10:6')).toBe(2);

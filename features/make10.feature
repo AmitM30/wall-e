@@ -58,6 +58,15 @@ Feature: Make 10 goes straight on to the next level
     When "Comet" finishes the level on the tablet with every launch right first time
     Then the level took six launches
 
+  Scenario: Make 20, a full ten and a part in two tanks
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as Make 20 on the tablet
+    When "Comet" starts Make 20 on the tablet
+    And "Comet" finishes the level on the tablet with every launch right first time
+    Then the level took six launches
+    And each rocket on the tablet had a full ten and a different part in 20 places
+    And the tablet said the ten and the part, and then 20, for each of them
+
   Scenario: With one star, the same level pulses again
     Given "Comet", age 5, plays on the tablet
     When "Comet" starts Make 10 on the tablet

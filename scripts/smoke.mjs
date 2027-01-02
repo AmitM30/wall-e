@@ -127,7 +127,7 @@ try {
     const { left, right, top, bottom } = o.getBounds();
     return { text: o.text, left, right, top, bottom };
   })`);
-  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed,Take away', 'the path has eight stops, in order');
+  check(names.map((n) => n.text).join() === 'Make 5,Make 6 and 7,Make 8 and 9,Nearly full,Half way,Nearly empty,All mixed,Take away,Make 20', 'the path has nine stops, in order');
   const clash = names.find((a, i) => a.left < 0 || a.right > 1024 || names.some((b, k) => k > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
   check(!clash, `no name on it runs into another${clash ? `: ${clash.text}` : ''}`);
   await tapStop(1);
@@ -331,6 +331,49 @@ try {
   check((await spoken()).endsWith(` ${take.full} take away ${take.need} leaves ${stay}.`), 'the right crate is said as a number sentence');
   check((await inTank()) === stay, `and ${stay} blocks stay`);
   await waitFor(`${scene('Make10')}.launches === ${gone + 1}`, 'so the rocket launches', 20000);
+
+  // ---- Make 20: two tanks side by side, a full ten and one to fill. One wrong stack, then the right one.
+  // Opened and taken back like the take-away level, so that no count below changes.
+  const starsThen = await setStars({ add: { 'make10:9': 1 } });
+  await page.evaluate(`${scene('Make10')}.scene.restart()`);
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'and back on the path');
+  await sleep(300);
+  await tapStop(9);
+  await setStars({ all: starsThen });
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'the Make 20 level starts');
+  round = await readRound();
+  const ones = round.have - 10;
+  check(round.target === 20 && ones >= 1 && ones <= 9 && round.have + round.need === 20, `it makes 20: ${round.have} + ${round.need}`);
+  const twoTanks = await page.evaluate(`(() => {
+    const { slots, blocks } = ${scene('Make10')}.tank;
+    return { xs: [...new Set(slots.map((p) => p.x))].sort((a, b) => a - b), full: blocks.map((b) => b.texture.key === 'block-fuel' ? 1 : 0).join('') };
+  })()`);
+  check(twoTanks.xs.length === 4 && twoTanks.xs[2] - twoTanks.xs[1] > twoTanks.xs[1] - twoTanks.xs[0] + 20, 'its two tanks stand apart, each two wide');
+  check(twoTanks.full === '1'.repeat(round.have) + '0'.repeat(round.need), `the left tank is full and the right one holds ${ones}`);
+  const standing = () => page.evaluate(`(({ text, alpha }) => alpha === 1 ? text : '')(${scene('Make10')}.eq)`);
+  const ten = `10 + ${ones} = ${round.have}`;
+  check((await standing()) === ten, `the rocket stands as "${ten}"`);
+  check((await spoken()).endsWith(` 10 and ${ones} make ${round.have}. How many more to make 20?`), 'which is said, and 20 asked for');
+  await sleep(700);
+  await page.screenshot({ path: `${SHOTS}/6m-make20.png` });
+  // The biggest wrong stack, which spills the furthest beside the wide rocket.
+  const other20 = [...round.stacks].sort((a, b) => b.n - a.n).find((k) => k.n !== round.need);
+  await drag(other20);
+  await sleep(260 + other20.n * 110 + 500);
+  await page.screenshot({ path: `${SHOTS}/6n-make20-wrong.png` });
+  const why20 = other20.n > round.need ? 'Too many!' : 'Not full yet.';
+  check((await spoken()).endsWith(` ${round.have} and ${other20.n} make ${round.have + other20.n}. ${why20}`), `a wrong stack says its own sum, and "${why20}"`);
+  await waitFor(`${scene('Make10')}.busy === false`, 'and bounces back');
+  await waitFor(`${scene('Make10')}.eq.text === '${ten}' && ${scene('Make10')}.eq.alpha === 1`, 'the sentence of the rocket comes back');
+  const made = await page.evaluate(`${scene('Make10')}.launches`);
+  await drag(round.stacks.find((k) => k.n === round.need));
+  await sleep(260 + round.need * 110 + 600);
+  await page.screenshot({ path: `${SHOTS}/6o-make20-right.png` });
+  const twenty = `${round.have} + ${round.need} = 20`;
+  check((await standing()) === twenty && (await spoken()).endsWith(` ${round.have} and ${round.need} make 20.`), `the right one makes "${twenty}"`);
+  await sleep(900);
+  await page.screenshot({ path: `${SHOTS}/6p-make20-launch.png` });
+  await waitFor(`${scene('Make10')}.launches === ${made + 1}`, 'and the rocket launches', 20000);
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'the home button returns to the hub');
   await sleep(1200);
