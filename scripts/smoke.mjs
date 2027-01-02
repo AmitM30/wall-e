@@ -1,8 +1,8 @@
 // End-to-end smoke test: plays one round of each game in headless Chrome.
 // Usage: npm run build && npm run smoke
 // Set CHROME to your Chrome binary if it is not found automatically.
-// Set SMOKE_PORT to run it in two folders at the same time.
-// Set SMOKE_SCALE=2 to run all of it on a sharp screen, two pixels to one.
+// Set SMOKE_PORT to run it in two folders at the same time, and SMOKE_PART to run one part of it (PARTS, below).
+// Set SMOKE_SCALE=2 to run it on a sharp screen, two pixels to one.
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -476,15 +476,8 @@ async function pushAndRoll() {
   await device.close();
 }
 
-try {
-  // However long the server takes to start, which is longer on a busy machine.
-  for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
-  browser = await puppeteer.launch({
-    executablePath: chrome,
-    headless: true,
-    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server', '--window-size=1024,768', '--screen-info={1024x768}'],
-    defaultViewport: { width: 1024, height: 768, deviceScaleFactor: SCALE },
-  });
+/** From the first launch to the progress page: Make 10, the lander, the card, the parent page. */
+async function familyDay() {
   const page = await browser.newPage();
   await pageAtTop(page);
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -927,8 +920,7 @@ try {
   const targets = () => page.evaluate(`${scene('Lander')}.targets`);
   check((await targets()).tank === 'none', 'a first flight has no star on the fuel tank');
   await page.mouse.up();
-  await sleep(100);
-  check(!(await page.evaluate(`${scene('Lander')}.s.burning`)), 'letting go stops the engine');
+  await waitFor(`!${scene('Lander')}.s.burning`, 'letting go stops the engine', 2000);
 
   // Fly the rest with a "brake late" pilot in place of the flag the input sets. The lander asks it at
   // every step of the flight, so it brakes in time however few frames a busy machine draws.
@@ -1162,11 +1154,12 @@ try {
     check(card.includes('Moon | Mars | Earth') && card.includes(`${world} pulls`) && !/\bN\b|m\/s|push|force|weight|mass/.test(card), `its card is the three worlds and one line: ${card}`);
     await tapButton('Launch');
     await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    // From the start: on a slow machine the look at the screen takes longer than the fall may last.
+    await pilot();
     await sleep(900);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-flight-${world}.png` });
     const flight = await landerText();
     check(flight.includes('| pull') && !/\d m\/s|\d N|push|thrust/.test(flight), `in flight there is the pull and no number: ${flight}`);
-    await pilot();
     await waitFor(`${scene('Lander')}.s.burning && ${scene('Lander')}.s.h < 10`, 'its engine fires near the ground', 30000);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-landing-${world}.png` });
     await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 30000);
@@ -1200,7 +1193,8 @@ try {
       await page.screenshot({ path: `${SHOTS}/lander-${n}-braking.png` });
       await waitFor(`-${scene('Lander')}.s.v < 1.2`, 'a longer push than pull slows the fall', 30000);
     }
-    await page.mouse.move(104, leverY(match * 1.03), { steps: 6 });
+    // In one go: on the way down a slow machine would push too long, and the lander would hang.
+    await page.mouse.move(104, leverY(match * 1.03));
     await waitFor(`${scene('Lander')}.matched && ${scene('Lander')}.s.level === ${match}`, 'close to the pull, the push clicks into place');
     await sleep(500);
     await page.screenshot({ path: `${SHOTS}/lander-${n}-matched.png` });
@@ -1570,11 +1564,23 @@ try {
   check(await old.$('.week'), 'and the minutes each day are still there');
   await old.evaluate(() => localStorage.clear());
   await old.close();
+}
 
-  await statusBar();
-  await learningPaths();
-  await newGameTomorrow();
-  await pushAndRoll();
+/** What SMOKE_PART can be. Every part starts with an empty browser, so they can run side by side. */
+const PARTS = { family: [familyDay], games: [statusBar, learningPaths, newGameTomorrow, pushAndRoll] };
+
+try {
+  // However long the server takes to start, which is longer on a busy machine.
+  for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
+  browser = await puppeteer.launch({
+    executablePath: chrome,
+    headless: true,
+    args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--mute-audio', '--no-proxy-server', '--window-size=1024,768', '--screen-info={1024x768}'],
+    defaultViewport: { width: 1024, height: 768, deviceScaleFactor: SCALE },
+  });
+  const only = process.env.SMOKE_PART;
+  if (only && !PARTS[only]) throw new Error(`SMOKE_PART is one of ${Object.keys(PARTS).join(', ')}`);
+  for (const play of only ? PARTS[only] : Object.values(PARTS).flat()) await play();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');

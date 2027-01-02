@@ -55,6 +55,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Every part named in PARTS in scripts/smoke.mjs.
+        part: [family, games]
         # Screen pixels per point: a plain screen, and a sharp one as on an iPad.
         scale: [1, 2]
     steps:
@@ -67,12 +69,13 @@ jobs:
       - run: npm run build
       - run: npm run smoke
         env:
+          SMOKE_PART: ${{ matrix.part }}
           SMOKE_SCALE: ${{ matrix.scale }}
       # What the screens looked like, to see what went wrong.
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-shots-${{ matrix.scale }}
+          name: smoke-shots-${{ matrix.part }}-${{ matrix.scale }}
           path: scripts/shots
           retention-days: 7
           overwrite: true
