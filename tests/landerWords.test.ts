@@ -45,7 +45,8 @@ const inFlight = (m: Mission) => {
 };
 const atTheEnd = (m: Mission) =>
   flightsOf(m).flatMap((f) => allNews.flatMap((n) => [true, false].flatMap((long) => lines(f, n, long))));
-const closer = (m: Mission) => flightsOf(m).flatMap((f) => texts(closerWords(f, 10, 7.25)));
+const closer = (m: Mission) =>
+  flightsOf(m).flatMap((f) => (m.paper ?? [null]).flatMap((_, turn) => texts(closerWords({ ...f, turn }, 10, 7.25))));
 const everything = (m: Mission) => [...new Set([...texts(briefWords(m)), ...inFlight(m), ...atTheEnd(m), ...closer(m)])];
 
 /** The stage that brings each word and unit. */
@@ -79,8 +80,9 @@ describe('one idea at a time', () => {
     },
   );
 
-  it('measures nothing before stage 4', () => {
-    for (const m of MISSIONS.filter((k) => k.stage < 4)) {
+  it.each(MISSIONS.filter((m) => m.stage < 4).map((m) => [m.id, m] as const))(
+    'measures nothing before stage 4: mission %i',
+    (_id, m) => {
       // Not counted: a mission's place in the list, the advice to stop, and a fuel limit that is the idea of the mission.
       const plain = [...texts(briefWords(m)), ...inFlight(m), ...atTheEnd(m)]
         .filter((t) => !t.startsWith('15 minutes'))
@@ -88,8 +90,8 @@ describe('one idea at a time', () => {
         .map((t) => (m.fuelLimit === undefined ? t : t.replace(/\b\d\/\d\b|^[01]$/, '')));
       for (const text of plain) expect(text).not.toMatch(/\d/);
       for (const text of texts(closerWords(flightOf(m, 0.8, 0.3), 10, 7.25).graph)) expect(text).not.toMatch(/\d/);
-    }
-  });
+    },
+  );
 
   it('never shows a percentage', () => {
     for (const m of MISSIONS) expect(everything(m).filter((t) => t.includes('%'))).toEqual([]);
@@ -214,6 +216,23 @@ describe('"Look closer"', () => {
 
   it('has a paper question only where the mission has taught enough for one', () => {
     expect(MISSIONS.filter((m) => look(m.id).paper).map((m) => m.id)).toEqual([3, 4, 5]);
+  });
+
+  it('takes turns with four questions on the mission with the sums, one for each landing', () => {
+    const turn = (n: number) => closerWords({ ...flightOf(mission(5), 0.8, 0.3), turn: n }, 10, 7.25);
+    const asked = [0, 1, 2, 3].map((n) => turn(n).paper!.q);
+    expect(new Set(asked).size).toBe(4);
+    expect(turn(4).paper!.q).toBe(asked[0]);
+    expect(asked.filter((q) => q.includes('acceleration')).every((q) => q.includes('how much faster it gets each second'))).toBe(true);
+  });
+
+  it('never prints the answer among the sums above its question', () => {
+    const m = mission(5);
+    for (const [n, paper] of m.paper!.entries()) {
+      const { sums } = closerWords({ ...flightOf(m, 0.8, 0.3), turn: n }, 10, 7.25);
+      const result = paper.a.match(/= ([\d.]+)/)![1];
+      expect(sums.join(' | '), paper.q).not.toContain(`= ${result} `);
+    }
   });
 
   it('marks the graph in words, and in numbers from stage 4', () => {

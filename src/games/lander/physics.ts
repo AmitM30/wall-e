@@ -6,6 +6,13 @@ import type { Stage } from './stages';
  * explained: net force = thrust - weight, acceleration = net force / mass.
  */
 
+export interface Paper {
+  q: string;
+  a: string;
+  /** What the question is after, if "Look closer" has it among its sums: the sums that give it away are left out. */
+  asks?: 'weight' | 'net';
+}
+
 export interface Mission {
   /** The number in the mission's key, `lander:1`. Not its place on the path. */
   id: number;
@@ -36,8 +43,8 @@ export interface Mission {
   par: number;
   goal: string;
   hint: string;
-  /** A paper question for after the landing, and its answer. Only asks what the stage has taught. */
-  paper?: { q: string; a: string };
+  /** Paper questions for after a landing, which take turns. They only ask what the stage has taught. */
+  paper?: Paper[];
   skillId: string;
   difficulty: number;
 }

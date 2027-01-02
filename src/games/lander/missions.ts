@@ -71,10 +71,12 @@ export const MISSIONS: Mission[] = [
     fuelLimit: 1 / 2,
     goal: 'Land softly, and keep 1/2 of the fuel.',
     hint: 'One late burn uses less fuel than many early ones.',
-    paper: {
-      q: 'The tank holds 10 seconds of burn. You burned for 4 seconds. What fraction is left?',
-      a: '6/10 = 3/5 left.',
-    },
+    paper: [
+      {
+        q: 'The tank holds 10 seconds of burn. You burned for 4 seconds. What fraction is left?',
+        a: '6/10 = 3/5 left.',
+      },
+    ],
     skillId: 'fractions-fuel',
     difficulty: 1150,
   },
@@ -160,7 +162,7 @@ export const MISSIONS: Mission[] = [
   },
   {
     id: 4,
-    name: 'Mars',
+    name: 'Measure Mars',
     stage: 4,
     body: 'Mars',
     g: 3.71,
@@ -173,10 +175,12 @@ export const MISSIONS: Mission[] = [
     par: 1 / 2,
     goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 metres per second (2 m/s).',
     hint: 'You speed up faster here. Start the engine sooner.',
-    paper: {
-      q: 'Mars pulls this lander with 3710 N. The Moon pulls it with 1620 N. How much harder does Mars pull?',
-      a: '3710 - 1620 = 2090 N harder.',
-    },
+    paper: [
+      {
+        q: 'Mars pulls this lander with 3710 N. The Moon pulls it with 1620 N. How much harder does Mars pull?',
+        a: '3710 - 1620 = 2090 N harder.',
+      },
+    ],
     skillId: 'forces-thrust',
     difficulty: 1200,
   },
@@ -196,10 +200,26 @@ export const MISSIONS: Mission[] = [
     fuelLimit: 3 / 4,
     goal: 'The lander is 600 kg heavier. Land slower than 2 m/s using no more than 3/4 of the fuel.',
     hint: 'Same engine, more mass: it slows down gently. Start early.',
-    paper: {
-      q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration while burning?',
-      a: '(4000 - 2592) / 1600 = 0.88 m/s^2, upward.',
-    },
+    paper: [
+      {
+        q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration, how much faster it gets each second, while burning?',
+        a: '(4000 - 2592) / 1600 = 0.88 m/s^2, upward.',
+      },
+      {
+        q: 'Thrust is 4000 N and weight is 2592 N. What is the net force while burning?',
+        a: '4000 - 2592 = 1408 N, upward.',
+        asks: 'net',
+      },
+      {
+        q: 'Net force is 1408 N on a 1600 kg lander. What is the acceleration, how much faster it gets each second?',
+        a: '1408 / 1600 = 0.88 m/s^2, upward.',
+      },
+      {
+        q: 'Mass is 1600 kg and g on the Moon is 1.62 m/s^2. What is the weight?',
+        a: '1600 x 1.62 = 2592 N.',
+        asks: 'weight',
+      },
+    ],
     skillId: 'fractions-fuel',
     difficulty: 1250,
   },

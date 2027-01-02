@@ -34,7 +34,7 @@ Feature: Lunar Lander brings one idea at a time
     And "Orbit" has the stars of the first five missions as they were on the tablet
     When "Orbit" opens Lunar Lander on the tablet
     Then the missions 1, 2, 3, 4, 8 and 9 on the tablet are open, and 5 to 7 are not
-    And the missions "Mars" and "Heavy cargo" on the tablet keep their stars
+    And the missions "Measure Mars" and "Heavy cargo" on the tablet keep their stars
 
   Scenario: With the lever, the push is made to match the pull
     Given "Orbit", age 11, plays on the tablet

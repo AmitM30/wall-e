@@ -23,6 +23,8 @@ export interface Flight {
   /** The part of the tank that was used, 0 to 1. */
   used: number;
   stars: number;
+  /** How many landings of this mission came before, so that its paper questions take turns. */
+  turn?: number;
 }
 
 /** What a flight brought besides its stars. */
@@ -41,7 +43,7 @@ export function briefWords(m: Mission) {
   let facts: string[] = [];
   if (newtons) {
     facts = [
-      'We measure a push or a pull in newtons, N.',
+      'We measure forces in newtons, N.',
       `The engine pushes ${m.thrust} N up. ${m.body} pulls ${newtonsOf(weight(m))} down.`,
     ];
   }
@@ -156,9 +158,12 @@ function nextLine({ mission: m, outcome, used, stars }: Flight): string {
 }
 
 /** The "Look closer" card. `topSpeed` and `seconds` are the ends of its graph. */
-export function closerWords({ mission: m, used }: Flight, topSpeed: number, seconds: number) {
+export function closerWords({ mission: m, used, turn = 0 }: Flight, topSpeed: number, seconds: number) {
   const { numbers, sums } = shownAt(m.stage);
   const w = Math.round(weight(m));
+  const paper = m.paper?.[turn % m.paper.length];
+  const weightSum = `Weight = mass \u00d7 gravity = ${m.mass} \u00d7 ${m.g} = ${w} N`;
+  const netSum = `Net force with the engine on = thrust \u2212 weight = ${m.thrust} \u2212 ${w} = ${m.thrust - w} N up`;
   return {
     title: 'Look closer',
     graph: {
@@ -171,13 +176,9 @@ export function closerWords({ mission: m, used }: Flight, topSpeed: number, seco
       end: numbers ? `${seconds.toFixed(1)} s` : 'end',
     },
     fuel: `You used ${partOf(used)} of the fuel.`,
-    sums: sums
-      ? [
-          `Weight = mass \u00d7 gravity = ${m.mass} \u00d7 ${m.g} = ${w} N`,
-          `Net force with the engine on = thrust \u2212 weight = ${m.thrust} \u2212 ${w} = ${m.thrust - w} N up`,
-        ]
-      : [],
-    paper: m.paper,
+    // A question about the weight finds it in both sums, one about the net force only in the second.
+    sums: !sums || paper?.asks === 'weight' ? [] : paper?.asks === 'net' ? [weightSum] : [weightSum, netSum],
+    paper,
   };
 }
 

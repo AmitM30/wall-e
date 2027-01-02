@@ -49,6 +49,8 @@ import { worldOf } from './worlds';
  */
 
 const GAME = 'lander';
+/** Landings per mission since the game was opened: its paper questions take turns. */
+const landings = new Map<number, number>();
 const ENTRY = gameById(GAME);
 const GROUND_Y = 660;
 const LX = W / 2;
@@ -436,9 +438,9 @@ export class LanderScene extends Phaser.Scene {
         return;
       }
     }
-    const want = m.lever ? leverLevel(m, this.leverPos) : this.wantBurn ? 1 : 0;
     while (this.acc >= DT && !this.s.landed) {
-      this.s = step(this.s, want, m);
+      // Asked at every step, so that a finger, or a pilot in a test, is heard at once.
+      this.s = step(this.s, m.lever ? leverLevel(m, this.leverPos) : this.wantBurn ? 1 : 0, m);
       this.acc -= DT;
       if (this.s.t >= this.nextSampleAt) {
         this.samples.push({ t: this.s.t, v: this.s.v, burning: this.s.burning });
@@ -585,7 +587,9 @@ export class LanderScene extends Phaser.Scene {
     this.tPull.setVisible(false);
 
     const stars = starsForFlight(m, outcome, speed, used);
-    const flight: Flight = { mission: m, outcome, speed, used, stars };
+    const turn = landings.get(m.id) ?? 0;
+    if (outcome === 'landed') landings.set(m.id, turn + 1);
+    const flight: Flight = { mission: m, outcome, speed, used, stars, turn };
     const news = this.award(m, stars);
     const logged = recordAttempt({
       childId: this.childId,
