@@ -5,7 +5,6 @@ import { pickItem } from '../../core/elo';
 import { glow, glowsAfter } from '../../core/glow';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
-import { settings } from '../../core/settings';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
 import { getTreats } from '../../core/treats';
@@ -80,8 +79,8 @@ export class Make10Scene extends Phaser.Scene {
   private glow!: Phaser.GameObjects.Graphics;
   /** Puts out the light on the right stack, while it shines. */
   private dimRightStack: (() => void) | null = null;
-  /** The light to come, while the voice is still counting. */
-  private glowToCome: Phaser.Time.TimerEvent | null = null;
+  /** Whether the right stack is to glow whenever no stack is in hand. */
+  private helpDue = false;
   private recentKeys: string[] = [];
   private states: Record<string, SkillState> = {};
   private firstEver = false;
@@ -99,7 +98,7 @@ export class Make10Scene extends Phaser.Scene {
     this.stacks = [];
     this.dragging = null;
     this.dimRightStack = null;
-    this.glowToCome = null;
+    this.helpDue = false;
     this.pips = [];
     this.recentKeys = [];
     this.roundObjects = [];
@@ -206,7 +205,7 @@ export class Make10Scene extends Phaser.Scene {
     this.roundObjects.forEach((o) => o.destroy());
     this.roundObjects = [];
     this.stacks = [];
-    this.noGlow();
+    this.noHelp();
     this.eq.setAlpha(0);
     this.round = this.pickRound();
     const { item, options } = this.round;
@@ -289,8 +288,10 @@ export class Make10Scene extends Phaser.Scene {
     const stack = obj.getData('stack') as Stack | undefined;
     if (!stack || this.busy) return;
     this.dragging = stack;
-    // Any stack: from here the child is choosing. Before the drag sets its own size.
-    this.noGlow();
+    // No light while a stack is in hand. Out before the drag sets its own size.
+    this.putOutLight();
+    // It may still be on its way home, which would pull it out of the child's hand.
+    this.tweens.killTweensOf(stack.c);
     stack.c.setDepth(40).setScale(1.06);
     sfx.pick();
   }
@@ -307,8 +308,13 @@ export class Make10Scene extends Phaser.Scene {
     this.dragging = null;
     this.glow.setVisible(false);
     stack.c.setDepth(20).setScale(1);
-    if (stack.c.x < DROP_X) this.evaluate(stack);
-    else this.sendHome(stack);
+    if (stack.c.x < DROP_X) {
+      this.evaluate(stack);
+      return;
+    }
+    // A touch, or a stack let go short of the rocket, costs the child nothing.
+    this.sendHome(stack);
+    if (this.helpDue) this.lightRightStack();
   }
 
   private sendHome(stack: Stack): void {
@@ -319,6 +325,7 @@ export class Make10Scene extends Phaser.Scene {
 
   private evaluate(stack: Stack): void {
     this.busy = true;
+    this.noHelp();
     const round = this.round;
     const { item } = round;
     round.tries += 1;
@@ -416,18 +423,33 @@ export class Make10Scene extends Phaser.Scene {
         onStart: () => sfx.snap(i),
       });
     }
-    say(...countLines(item.need));
-    const pickAgain = item.need * 420 + 200;
-    this.time.delayedCall(pickAgain, () => (this.busy = false));
-    // The light waits for the voice too, which takes longer than the numbers on screen.
-    const spoken = settings.voice ? countSpeechMs(item.need) : 0;
-    this.glowToCome = this.time.delayedCall(Math.max(pickAgain, spoken), () => this.lightRightStack());
+    const spoken = say(...countLines(item.need));
+    const mayPick = new Promise<void>((done) =>
+      this.time.delayedCall(item.need * 420 + 200, () => {
+        this.busy = false;
+        done();
+      }),
+    );
+    // The light follows the voice, but does not wait for ever for one that never says it has finished.
+    const latest = new Promise<void>((done) => this.time.delayedCall(countSpeechMs(item.need) * 1.5, done));
+    const { visit, round } = this;
+    const { tries } = round;
+    void Promise.all([mayPick, Promise.race([spoken, latest])]).then(() => {
+      // Not if the scene was left, or a stack has gone into the rocket since.
+      if (visit !== this.visit || !this.scene.isActive() || this.round !== round || round.tries !== tries) return;
+      this.helpIsDue();
+    });
   }
 
-  /** The child may pick again. With no counting to wait for, a light that is due comes at once. */
+  /** The child may pick again. With no counting to wait for, help that is due comes at once. */
   private handBack(): void {
     this.busy = false;
-    if (glowsAfter(this.round.tries)) this.lightRightStack();
+    if (glowsAfter(this.round.tries)) this.helpIsDue();
+  }
+
+  private helpIsDue(): void {
+    this.helpDue = true;
+    if (!this.dragging) this.lightRightStack();
   }
 
   private lightRightStack(): void {
@@ -435,12 +457,14 @@ export class Make10Scene extends Phaser.Scene {
     this.dimRightStack = glow(this, right.c, S, right.height);
   }
 
-  /** Puts out the light, and calls off one still to come. */
-  private noGlow(): void {
-    this.glowToCome?.remove();
-    this.glowToCome = null;
+  private putOutLight(): void {
     this.dimRightStack?.();
     this.dimRightStack = null;
+  }
+
+  private noHelp(): void {
+    this.helpDue = false;
+    this.putOutLight();
   }
 
   /** First ever round: a ghost finger shows the drag, once nobody has moved. */

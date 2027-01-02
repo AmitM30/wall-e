@@ -9,7 +9,7 @@ describe('the glow on the right answer', () => {
     expect([0, 1, 2, 3, 7].map(glowsAfter)).toEqual([false, false, true, true, true]);
   });
 
-  it('waits for the spoken count, which ends after the child may pick again', () => {
+  it('allows the spoken count longer than the numbers on screen take', () => {
     // With one space the child may pick after 620 ms, while the voice is still on its first sentence.
     expect(countSpeechMs(1)).toBe(2400);
     for (let need = 1; need <= 9; need++) expect(countSpeechMs(need)).toBeGreaterThan(need * 420 + 200);

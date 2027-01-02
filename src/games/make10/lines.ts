@@ -56,8 +56,8 @@ export function countLines(need: number): Line[] {
 }
 
 /**
- * About how long the voice takes over `countLines`: the sentence, then each number.
- * An estimate, because Safari does not reliably say when it has finished speaking.
+ * About how long the voice takes over `countLines`: the sentence, then each number. An estimate,
+ * to limit the wait for the voice: Safari does not reliably say when it has finished speaking.
  */
 export const countSpeechMs = (need: number): number => 1800 + need * 600;
 

@@ -1,7 +1,8 @@
 @browser
 Feature: Make 10 shows the right stack after a second miss
   A first miss leaves the child to think. After a second miss the empty spaces are
-  counted, and when the voice has counted them the right stack glows until the child picks up a stack.
+  counted, and when the voice has counted them the right stack glows. It hides while a stack is
+  in hand, and ends only when a stack is dropped in the rocket.
 
   Scenario: The right stack glows after the counting, and a launch after it is not a first try
     Given "Comet", age 5, plays on the tablet
@@ -9,14 +10,21 @@ Feature: Make 10 shows the right stack after a second miss
     And the rocket on the tablet has one empty space
     And "Comet" drags a wrong stack on the tablet
     Then no stack glows on the tablet
+    Given the voice on the tablet takes 3 seconds to count
     When "Comet" drags a wrong stack on the tablet
     Then no stack glows on the tablet
     And the right stack comes to glow on the tablet
+    And it glowed on the tablet only after the voice had counted
     And no stack on the tablet glowed while the child had to wait
     When "Comet" picks up a wrong stack on the tablet
     Then no stack glows on the tablet
     And the stack in hand on the tablet has its usual size
-    When "Comet" takes it to the rocket on the tablet
+    When "Comet" lets it go short of the rocket on the tablet
+    Then the right stack glows on the tablet
+    When "Comet" taps a stack on the tablet
+    Then the right stack glows on the tablet
+    When "Comet" picks up a wrong stack on the tablet
+    And "Comet" takes it to the rocket on the tablet
     Then the right stack glows on the tablet
     When "Comet" drags the right stack once on the tablet
     Then the tablet has counted one launch, and one more attempt
@@ -24,5 +32,7 @@ Feature: Make 10 shows the right stack after a second miss
     And no stack glows on the tablet
     When "Comet" drags a wrong stack on the tablet
     And "Comet" drags a wrong stack on the tablet
-    And "Comet" picks up a stack and puts it back before the counting ends on the tablet
+    And "Comet" taps a stack on the tablet
     Then no stack glows on the tablet
+    And the right stack comes to glow on the tablet
+    And it glowed on the tablet only after the voice had counted

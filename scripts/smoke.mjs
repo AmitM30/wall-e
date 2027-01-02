@@ -50,7 +50,8 @@ try {
     window.spoken = [];
     window.speechSynthesis.speak = (words) => {
       window.spoken.push(words.text);
-      setTimeout(() => words.dispatchEvent(new Event('end')));
+      // The counting takes a while to say, as it does on a device: the glow has to wait for it.
+      setTimeout(() => words.dispatchEvent(new Event('end')), words.text.startsWith('Count') ? 2500 : 0);
     };
     // Whatever the family has recorded, the device says every line here, so the words can be checked.
     BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('No recordings in this test'));
