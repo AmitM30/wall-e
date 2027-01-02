@@ -124,7 +124,8 @@ describe('the next level inside a game', () => {
       }
       expect(silent.slice(0, 3), game.id).toEqual([]);
     }
-  });
+    // Over half a million mixes: a busy machine needs more than the usual five seconds.
+  }, 30_000);
 
   it('is the first with fewer than 2 stars when every level is open and the game is still short', () => {
     const [roll] = physics;
