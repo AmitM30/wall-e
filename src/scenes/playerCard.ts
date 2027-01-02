@@ -11,7 +11,7 @@ const CARD = { x: 82, y: 34, w: 860, h: 700 };
 const SASH = { y: 208, h: 402, cloth: 0x211a45, hem: 0x3d3178, thread: 0xa99be8 };
 const COLUMNS = 5;
 /** Three rows have room for fifteen badges. */
-const ROW_Y = 262;
+const ROW_Y = 268;
 const ROW = 133;
 
 /**
