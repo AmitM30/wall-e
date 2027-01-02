@@ -212,6 +212,8 @@ export async function deleteOnlineCopy(): Promise<DeleteResult> {
   if (!complete) return 'unreachable';
   try {
     const res = await call('/v1/family', code, { method: 'DELETE' });
+    // Too many requests: the service turned it away before doing anything.
+    if (res.status === 429) return 'unreachable';
     if (!res.ok) return 'unsure';
   } catch {
     return 'unsure';

@@ -31,6 +31,18 @@ Feature: A child's progress follows them between devices
     When the tablet comes back online and the hub reopens
     Then the family's progress has every attempt from the tablet
 
+  Scenario: A device that is turned away for asking too often loses nothing
+    Given "Orbit", age 11, plays on the tablet with a family code
+    And the tablet goes offline
+    And "Orbit" has landed mission 1 on the tablet
+    And the family's network has used up its requests for this minute
+    When the tablet comes back online and the hub reopens
+    Then the sync service turns the tablet away
+    And the family's progress has no attempts yet
+    And "Orbit" still gets stars on the tablet
+    When the family's network gets a new address and the hub reopens on the tablet
+    Then the family's progress has every attempt from the tablet
+
   Scenario: A long spell offline is not undone by one later try on another device
     Given "Orbit", age 11, plays on the tablet and the laptop with one family code
     And the tablet goes offline

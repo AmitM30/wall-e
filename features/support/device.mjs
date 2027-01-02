@@ -47,6 +47,8 @@ const SCREENS = {
 export class Device {
   /** Requests made to the sync service since the device was switched on. */
   sent = [];
+  /** How the sync service answered them. */
+  answered = [];
   /** Errors nobody caught. Any at all is a bug. */
   crashes = [];
 
@@ -56,6 +58,7 @@ export class Device {
     await page.setViewport(SCREENS[name]);
     page.setDefaultTimeout(15_000);
     const device = new Device(name, context, page, gameUrl, syncUrl);
+    page.on('response', (r) => r.url().startsWith(syncUrl) && device.answered.push(r.status()));
     page.on('request', (r) => r.url().startsWith(syncUrl) && device.sent.push(`${r.method()} ${r.url()}`));
     page.on('pageerror', (e) => device.crashes.push(String(e)));
     // Written down instead of said: a test run has nobody to talk to. A recording does play, and is written down too.

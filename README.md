@@ -131,6 +131,8 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
   and is unlinked at its next sync. Cloudflare keeps point-in-time backups of the
   database for 7 days on the free plan (D1 Time Travel, always on), which only the
   owner of the Cloudflare account can restore. After that it is gone there too.
+- The service takes about 60 requests a minute from one address and answers the rest with 429.
+  Play stays far below that, and a device that is turned away sends what it has at its next sync.
 - Anything served from `localhost` uses a local service on port 8797, never real data.
 - `npm run worker:deploy` applies new migrations and deploys. It needs
   `npx wrangler login`. Merging to `main` does not deploy the service.
