@@ -761,7 +761,7 @@ try {
   await page.mouse.click(612, 360);
   await makePlayer('Orbit', 11, 'Robot');
   await page.screenshot({ path: `${SHOTS}/11-hub-age-11.png` });
-  check((await marked(page)) === 'Make 10, Lunar Lander', 'at 11 the physics path starts at the lander');
+  check((await marked(page)) === 'Make 10, Mirror Blocks, Lunar Lander', 'at 11 the physics path starts at the lander');
   await tapGame(page, 'Lunar Lander');
   await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'its tile opens Lunar Lander');
   await sleep(300);
