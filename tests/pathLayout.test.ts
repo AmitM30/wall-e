@@ -86,7 +86,8 @@ describe('a level path', () => {
   });
 
   it('has room for the names there are, on two lines at most, also when more levels come', () => {
-    const names = CATALOG.flatMap((g) => g.levels.map((l) => l.name));
+    // The Lander's path is one of nine in groups, and has a test of its own below.
+    const names = CATALOG.filter((g) => g.id !== 'lander').flatMap((g) => g.levels.map((l) => l.name));
     for (const count of COUNTS) {
       const { nameW, nameSize } = pathLayout(count, SCREEN);
       const fits = (text: string) => text.length * LETTER * nameSize <= nameW;
@@ -95,6 +96,38 @@ describe('a level path', () => {
         const two = words.some((_, i) => fits(words.slice(0, i + 1).join(' ')) && fits(words.slice(i + 1).join(' ')));
         expect(two, `"${name}" on a path of ${count}`).toBe(true);
       }
+    }
+  });
+});
+
+describe('a level path in groups', () => {
+  // The Lander's five stages: 3, 2, 2, 1 and 1 stops.
+  const breaks = [3, 5, 7, 8];
+  const { stops, r } = pathLayout(9, SCREEN, breaks);
+
+  it('is all on the screen, with stops wide enough to tap', () => {
+    expect(2 * r).toBeGreaterThanOrEqual(84);
+    expect(stops[0].x - r).toBeGreaterThanOrEqual(0);
+    expect(stops[8].x + r).toBeLessThanOrEqual(SCREEN);
+    expect(stops[0].x + stops[8].x).toBeCloseTo(SCREEN);
+  });
+
+  it('sets each group apart from the one before', () => {
+    const steps = stops.slice(1).map((s, i) => s.x - stops[i].x);
+    const within = steps.filter((_, i) => !breaks.includes(i + 1));
+    const between = steps.filter((_, i) => breaks.includes(i + 1));
+    expect(Math.min(...within)).toBeGreaterThanOrEqual(2 * r + 8);
+    expect(Math.min(...between)).toBeGreaterThanOrEqual(Math.max(...within) + 16);
+  });
+
+  it("has room for the Lander's names, on two lines at most", () => {
+    const { nameW, nameSize } = pathLayout(9, SCREEN, breaks);
+    // The system font's letters, about: the smoke test measures the real names.
+    const fits = (text: string) => text.length * 0.52 * nameSize <= nameW;
+    for (const { name } of CATALOG.find((g) => g.id === 'lander')!.levels) {
+      const words = name.split(' ');
+      const two = words.some((_, i) => fits(words.slice(0, i + 1).join(' ')) && fits(words.slice(i + 1).join(' ')));
+      expect(two, name).toBe(true);
     }
   });
 });

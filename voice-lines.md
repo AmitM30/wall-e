@@ -296,5 +296,5 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |
 | how-feather-landing | Get 2 stars on any Lunar Lander mission. | `how-feather-landing.m4a` |
 | how-fuel-saver | Get 3 stars on any Lunar Lander mission. | `how-fuel-saver.m4a` |
-| how-mars-pilot | Get 1 star on Lunar Lander, mission 4. | `how-mars-pilot.m4a` |
-| how-heavy-lifter | Get 1 star on Lunar Lander, mission 5. | `how-heavy-lifter.m4a` |
+| how-mars-pilot | Get 1 star on Lunar Lander, mission 8. | `how-mars-pilot.m4a` |
+| how-heavy-lifter | Get 1 star on Lunar Lander, mission 9. | `how-heavy-lifter.m4a` |

@@ -1,12 +1,23 @@
 import type { Mission } from './physics';
 
 /**
- * Five missions. Each one changes exactly one thing, so the player can feel
- * what that one quantity does: start speed, fuel budget, gravity, mass.
+ * The missions, in the order they are played, which is the order in core/catalog.ts. Each one
+ * changes exactly one thing, so the player can feel what that one quantity does: start speed,
+ * fuel budget, gravity, mass. A mission's number `id` is the one in its key, which never changes;
+ * the number a child sees is its place in the catalogue.
  * Goals, hints and paper questions keep to the words of the mission's stage:
  * tests/landerWords.test.ts checks them.
  * tests/lander.test.ts proves each is solvable.
  */
+/** The key a mission's stars are kept by. */
+export const missionKey = (m: Mission): string => `lander:${m.id}`;
+
+export function missionByKey(key: string): Mission {
+  const mission = MISSIONS.find((m) => missionKey(m) === key);
+  if (!mission) throw new Error(`Unknown mission: ${key}`);
+  return mission;
+}
+
 export const MISSIONS: Mission[] = [
   {
     id: 1,
@@ -60,16 +71,99 @@ export const MISSIONS: Mission[] = [
     fuelLimit: 1 / 2,
     goal: 'Land softly, and keep 1/2 of the fuel.',
     hint: 'One late burn uses less fuel than many early ones.',
-    paper: {
-      q: 'The tank holds 10 seconds of burn. You burned for 4 seconds. What fraction is left?',
-      a: '6/10 = 3/5 left.',
-    },
+    paper: [
+      {
+        q: 'The tank holds 10 seconds of burn. You burned for 4 seconds. What fraction is left?',
+        a: '6/10 = 3/5 left.',
+      },
+    ],
     skillId: 'fractions-fuel',
     difficulty: 1150,
   },
+  // Stage 2. The engine is about twice the pull, and the legs take more on a world that pulls
+  // harder, so that a late start is forgiven as it is on the Moon.
+  {
+    id: 6,
+    name: 'Mars pulls harder',
+    stage: 2,
+    body: 'Mars',
+    g: 3.71,
+    mass: 1000,
+    thrust: 7500,
+    h0: 40,
+    v0: 0,
+    tank: 16,
+    safeSpeed: 3,
+    par: 3 / 8,
+    goal: 'Gravity pulls you down. Mars pulls harder than the Moon.',
+    hint: '',
+    skillId: 'gravity',
+    difficulty: 1160,
+  },
+  {
+    id: 7,
+    name: 'Earth pulls hardest',
+    stage: 2,
+    body: 'Earth',
+    g: 9.81,
+    mass: 1000,
+    thrust: 20000,
+    h0: 60,
+    v0: 0,
+    tank: 12,
+    safeSpeed: 7,
+    par: 3 / 8,
+    goal: 'Gravity pulls you down. Earth pulls hardest of the three.',
+    hint: '',
+    skillId: 'gravity',
+    difficulty: 1170,
+  },
+  // Stage 3. A lever, so that comparing the two arrows is the control. The engines are sized so
+  // that the push matches the pull at a different place on each lever.
+  {
+    id: 8,
+    name: 'Hold steady',
+    stage: 3,
+    body: 'Moon',
+    g: 1.62,
+    mass: 1000,
+    thrust: 2700,
+    lever: true,
+    h0: 12,
+    v0: -0.8,
+    ceiling: 22,
+    tank: 16,
+    // The fall starts at the first touch: a child may take a few seconds to find the match.
+    safeSpeed: 3,
+    par: 5 / 8,
+    goal: "A push or a pull is a force. Make the engine's push match the pull.",
+    hint: 'Push more to slow down. Push less to come down.',
+    skillId: 'forces-thrust',
+    difficulty: 1180,
+  },
+  {
+    id: 9,
+    name: 'Slow, then steady',
+    stage: 3,
+    body: 'Mars',
+    g: 3.71,
+    mass: 1000,
+    thrust: 7420,
+    lever: true,
+    h0: 24,
+    v0: -5,
+    ceiling: 34,
+    tank: 22,
+    safeSpeed: 2.5,
+    par: 1 / 2,
+    goal: "A push or a pull is a force. Make the engine's push match the pull.",
+    hint: 'First push more than the pull. If you stop, push less.',
+    skillId: 'forces-thrust',
+    difficulty: 1190,
+  },
   {
     id: 4,
-    name: 'Mars',
+    name: 'Measure Mars',
     stage: 4,
     body: 'Mars',
     g: 3.71,
@@ -82,10 +176,12 @@ export const MISSIONS: Mission[] = [
     par: 1 / 2,
     goal: 'Mars pulls more than twice as hard as the Moon. Land slower than 2 metres per second (2 m/s).',
     hint: 'You speed up faster here. Start the engine sooner.',
-    paper: {
-      q: 'Mars pulls this lander with 3710 N. The Moon pulls it with 1620 N. How much harder does Mars pull?',
-      a: '3710 - 1620 = 2090 N harder.',
-    },
+    paper: [
+      {
+        q: 'Mars pulls this lander with 3710 N. The Moon pulls it with 1620 N. How much harder does Mars pull?',
+        a: '3710 - 1620 = 2090 N harder.',
+      },
+    ],
     skillId: 'forces-thrust',
     difficulty: 1200,
   },
@@ -105,10 +201,26 @@ export const MISSIONS: Mission[] = [
     fuelLimit: 3 / 4,
     goal: 'The lander is 600 kg heavier. Land slower than 2 m/s using no more than 3/4 of the fuel.',
     hint: 'Same engine, more mass: it slows down gently. Start early.',
-    paper: {
-      q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration while burning?',
-      a: '(4000 - 2592) / 1600 = 0.88 m/s^2, upward.',
-    },
+    paper: [
+      {
+        q: 'Weight is 1600 x 1.62 = 2592 N and thrust is 4000 N. What is the acceleration, how much its speed changes each second, while burning?',
+        a: '(4000 - 2592) / 1600 = 0.88 m/s^2, upward.',
+      },
+      {
+        q: 'Thrust is 4000 N and weight is 2592 N. What is the net force while burning?',
+        a: '4000 - 2592 = 1408 N, upward.',
+        asks: 'net',
+      },
+      {
+        q: 'Net force is 1408 N on a 1600 kg lander. What is the acceleration, how much its speed changes each second?',
+        a: '1408 / 1600 = 0.88 m/s^2, upward.',
+      },
+      {
+        q: 'Mass is 1600 kg and g on the Moon is 1.62 m/s^2. What is the weight?',
+        a: '1600 x 1.62 = 2592 N.',
+        asks: 'weight',
+      },
+    ],
     skillId: 'fractions-fuel',
     difficulty: 1250,
   },

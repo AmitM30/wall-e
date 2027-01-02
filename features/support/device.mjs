@@ -456,7 +456,7 @@ export class Device {
   /** From the hub: flies Lunar Lander's first mission to a soft landing. */
   async landMission1() {
     await this.tap(await this.shown('Hub', 'Lunar Lander'));
-    await this.shown('Lander', 'Pick a mission');
+    await this.shown('Lander', 'Lunar Lander');
     await this.tap(await this.shown('Lander', '1'));
     await this.tap(await this.shown('Lander', 'Launch'));
     // A "brake late" pilot on the same switch the child's finger holds. The lander reads

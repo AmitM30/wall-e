@@ -7,7 +7,8 @@ import { settings } from './settings';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let thrustNode: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let thrustNode: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
+let humNode: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
 let noiseBuf: AudioBuffer | null = null;
 
 /** The game's one audio context. The voice plays through it too, so it is there even with the effects off. */
@@ -118,7 +119,13 @@ export const sfx = {
     burst(0.35, 0.25, 900, 200);
     tone(196, 0.18, 'sine', 0.14);
   },
-  thrustOn(): void {
+  /** The engine's noise, softer when it pushes less: `level` is 0 to 1. Call again to change it. */
+  thrustOn(level = 1): void {
+    // Called at every frame of a burn: the volume is only touched when it changes.
+    if (thrustNode && ctx && thrustNode.level !== level) {
+      thrustNode.level = level;
+      thrustNode.gain.gain.setTargetAtTime(0.35 * level, ctx.currentTime, 0.05);
+    }
     const c = ac();
     if (!c || !master || thrustNode) return;
     const src = c.createBufferSource();
@@ -129,10 +136,10 @@ export const sfx = {
     f.frequency.value = 700;
     const gain = c.createGain();
     gain.gain.setValueAtTime(0.0001, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.35, c.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.35 * level, 0.001), c.currentTime + 0.05);
     src.connect(f).connect(gain).connect(master);
     src.start();
-    thrustNode = { src, gain };
+    thrustNode = { src, gain, level };
   },
   thrustOff(): void {
     const c = ctx;
@@ -143,5 +150,33 @@ export const sfx = {
     gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.0001), c.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.08);
     src.stop(c.currentTime + 0.1);
+  },
+  /** A soft hum for as long as two things are in balance. */
+  humOn(): void {
+    const c = ac();
+    if (!c || !master || humNode) return;
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.0001, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.09, c.currentTime + 0.25);
+    gain.connect(master);
+    // Two notes a fifth apart.
+    const oscs = [220, 330].map((freq) => {
+      const osc = c.createOscillator();
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      osc.start();
+      return osc;
+    });
+    humNode = { oscs, gain };
+  },
+  humOff(): void {
+    const c = ctx;
+    if (!c || !humNode) return;
+    const { oscs, gain } = humNode;
+    humNode = null;
+    gain.gain.cancelScheduledValues(c.currentTime);
+    gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.0001), c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.12);
+    oscs.forEach((osc) => osc.stop(c.currentTime + 0.15));
   },
 };
