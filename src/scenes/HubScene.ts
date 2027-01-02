@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { drawAvatar } from '../core/avatars';
+import { gamesFor } from '../core/gameGate';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { PLACES, familyStars, getStars, hubPlace, nextBuildingAt, placeAt, rankFor, totalStars, type StarMap } from '../core/stars';
@@ -36,6 +37,8 @@ export class HubScene extends Phaser.Scene {
    */
   private cardOpen = false;
   private redrawDue = false;
+  /** True while a present is unwrapping: a redraw waits, so that it is neither cut short nor shown twice. */
+  private unwrapping = false;
   /** The place on show, which a redraw keeps, or null on a new visit. */
   private onShow: number | null = null;
   /** How far each row of games has been slid, which a redraw keeps. */
@@ -53,6 +56,7 @@ export class HubScene extends Phaser.Scene {
     hush();
     this.cardOpen = false;
     this.redrawDue = false;
+    this.unwrapping = true;
     this.strip = null;
     // A redraw after a sync leaves the child where they were looking.
     if (!this.redrawing) {
@@ -78,9 +82,17 @@ export class HubScene extends Phaser.Scene {
       return;
     }
     const stars = await getStars(profile.id);
+    const gate = await gamesFor(profile.id);
     this.badge(profile, stars);
 
-    drawPaths(this, stars, profile.age, this.slides, () => this.cardOpen);
+    drawPaths(this, stars, profile.age, this.slides, () => this.cardOpen, {
+      gate,
+      childId: profile.id,
+      unwrapped: () => {
+        this.unwrapping = false;
+        if (this.redrawDue) this.redrawSoon();
+      },
+    });
 
     const family = await familyStars();
     const treats = await getTreats();
@@ -110,7 +122,7 @@ export class HubScene extends Phaser.Scene {
     this.time.delayedCall(0, () => {
       // The parent page is open on top, maybe only since this very frame: closing it redraws the
       // hub anyway. A redraw now would let its taps through to the games underneath.
-      if (!this.redrawDue || !this.input.enabled) return;
+      if (!this.redrawDue || !this.input.enabled || this.unwrapping) return;
       if (!this.cardOpen && !this.input.manager.pointers.some((p) => p.isDown)) this.redraw();
     });
   }

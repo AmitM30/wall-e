@@ -1,5 +1,5 @@
 import { BADGES, badgeLine, badgeNews, howLine } from '../core/badges';
-import { TREAT, buildingLine, rankLine, starsLine, type LineGroup } from '../core/endLines';
+import { GAME_MORE_STARS, GAME_OPEN, GAME_TOMORROW, TREAT, buildingLine, rankLine, starsLine, type LineGroup } from '../core/endLines';
 import { BUILDINGS, RANKS } from '../core/stars';
 import { make10Lines } from './make10/lines';
 import { pushRollLines } from './pushroll/lines';
@@ -25,6 +25,7 @@ export function lineGroups(): LineGroup[] {
         TREAT,
       ],
     },
+    { title: 'When a new game opens', lines: [GAME_TOMORROW, GAME_OPEN, GAME_MORE_STARS] },
     ...make10.wrong,
     pushRollLines(),
     {

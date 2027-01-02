@@ -12,6 +12,8 @@ export interface LevelEnd {
   opened: Building | undefined;
   /** Whether a family treat waits at the building that opened. */
   treat: boolean;
+  /** Whether this level finished a game, so that a new one opens tomorrow. */
+  newGame?: boolean;
 }
 
 /** A group of lines in the list of all there is to record. */
@@ -21,6 +23,11 @@ export interface LineGroup {
 }
 
 export const TREAT: Line = { key: 'treat-waiting', text: 'A family treat is waiting there!' };
+
+/** A new game opens the next day: at the end of a level, on a wrapped tile, and when it unwraps. */
+export const GAME_TOMORROW: Line = { key: 'game-tomorrow', text: 'A new game opens tomorrow.' };
+export const GAME_OPEN: Line = { key: 'game-open', text: 'A new game is open!' };
+export const GAME_MORE_STARS: Line = { key: 'game-more-stars', text: 'Get more stars to open this present.' };
 
 export const starsLine = (n: number): Line => ({ key: `stars-${n}`, text: `You earned ${n} ${n === 1 ? 'star' : 'stars'}!` });
 
@@ -37,12 +44,13 @@ export function buildingLine(b: Building): Line {
   return { key: `building-${b.id}`, text: `And ${place.called} has a new ${name}!` };
 }
 
-export function endLines({ stars, badges, rankUp, opened, treat }: LevelEnd): Line[] {
+export function endLines({ stars, badges, rankUp, opened, treat, newGame }: LevelEnd): Line[] {
   return [
     starsLine(stars),
     ...(badges.length > 0 ? badgeNews(badges) : []),
     ...(rankUp ? [rankLine(rankUp)] : []),
     ...(opened ? [buildingLine(opened)] : []),
     ...(treat ? [TREAT] : []),
+    ...(newGame ? [GAME_TOMORROW] : []),
   ];
 }
