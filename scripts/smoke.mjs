@@ -322,6 +322,19 @@ async function mirrorBlocks() {
   await fold();
   await sleep(200);
   check((await page.evaluate(`${S}.phase + ${S}.folds`)) === 'build0', 'folding with nothing built costs nothing');
+  // A finger that slides paints, and one that starts on its own colour takes away again.
+  const slide = async () => {
+    const [from, to] = await page.evaluate(`[4, 6].map((col) => [${S}.board.left + (col - 0.5) * ${S}.board.cell, ${S}.board.top + ${S}.board.cell / 2])`);
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to);
+    await page.mouse.up();
+  };
+  await slide();
+  check((await page.evaluate(`${S}.built.size`)) === 3, 'a slide along a row places a block in every square');
+  await shot('1-slid');
+  await slide();
+  check((await page.evaluate(`${S}.built.size`)) === 0, 'and from one of its own colour takes them away');
   // One twin short: a miss, then a second, then the help.
   const list = await toDo();
   for (const spot of list.slice(0, -1)) await tap(spot);
@@ -366,6 +379,7 @@ async function mirrorBlocks() {
     await sleep(200);
     await startLevel(level, card);
     await shot(`${level}-start`);
+    check((await page.evaluate(`${S}.pips.length`)) === (level === 5 ? 3 : 6), `level ${level} has its marks along the top`);
     const spots = await toDo();
     for (const spot of spots.slice(0, Math.ceil(spots.length / 2))) await tap(spot);
     await fold();
