@@ -172,15 +172,23 @@ try {
           };
         }),
     );
-  await page.mouse.click(512, 610);
+  const stops = () => page.evaluate(`${scene('Make10')}.children.list.filter((o) => o.name.startsWith('stop-')).length`);
+  // Two fingers that lift from the tick together: its pointerup fires twice in one frame.
+  await page.evaluate(`(() => {
+    const tick = ${scene('Make10')}.children.list.find((o) => o.list?.[1]?.text === '\\u2713');
+    tick.emit('pointerup');
+    tick.emit('pointerup');
+  })()`);
   await waitFor(`${scene('Make10')}.children.getByName('stop-2') !== null`, 'the tick goes to the level path');
   await sleep(900);
+  check((await stops()) === 5, 'two fingers on the tick draw the path once');
   check((await pulsing()) === 'stop-2', 'level 2 is the one that pulses');
   await page.screenshot({ path: `${SHOTS}/6b-make10-path.png` });
   const before = await attempts();
   await page.mouse.click(331, 310);
   await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 2 starts from the path');
   round = await readRound();
+  check((await stops()) === 0, 'and no stop of the path is left behind the level');
   check(round.target === 10 && (await page.evaluate(`${scene('Make10')}.launches`)) === 0, 'with a fresh count, making 10');
   const listeners = await page.evaluate(`['dragstart', 'drag', 'dragend'].map((e) => ${scene('Make10')}.input.listenerCount(e)).join()`);
   check(listeners === '1,1,1', 'and nothing left listening from level 1');

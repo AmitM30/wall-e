@@ -61,6 +61,7 @@ interface Round {
 
 export class Make10Scene extends Phaser.Scene {
   private childId = '';
+  private visit = 0;
   private levelIndex = 0;
   private firstTryRight = 0;
   private stars: StarMap = {};
@@ -101,7 +102,10 @@ export class Make10Scene extends Phaser.Scene {
     homeButton(this, () => this.goHome());
     this.input.once('pointerdown', unlockAudio);
 
+    // Two fingers on a button start the scene twice in one frame: only the newest may draw the path.
+    const visit = ++this.visit;
     void getStars(this.childId).then((stars) => {
+      if (visit !== this.visit || !this.scene.isActive()) return;
       this.stars = stars;
       this.showLevels();
     });
