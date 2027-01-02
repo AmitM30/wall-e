@@ -5,6 +5,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
+| Pixel Plotter | 9-12 | Read a point and put a block there; later drag runs, double a picture and slide one | Coordinates, also below zero, twice the size, sliding |
 | Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
 | Lunar Lander | 10-12 | Fire the engine against gravity: hold it on, or set its push with a lever | Gravity, forces, newtons, net force, fractions |
 
@@ -13,9 +14,9 @@ Maths and physics learning games for kids, built as one installable web app.
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads), gentle and thrifty landings (Lander) |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads), misses over the level (Pixel Plotter: at most one for 3 stars, at most four for 2), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
-| Badges | Ten round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
+| Badges | Twelve round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
 | Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
@@ -48,6 +49,15 @@ pads of a level. Distances in metres show from level 4. For the parent page, a f
 pad does not count against the child: the first try is rated only if it lands, and otherwise the
 second one is. An air pusher does the pushing, because it pushes as hard all the way.
 
+In Pixel Plotter a level is three pictures, each made block by block from about ten to fifteen
+things asked in numbers, such as (3, 4). The squares are numbered, not the lines. A finger on the
+grid lights its column and row, and letting go places the block. A wrong block lands where it was
+put, says its own point beside the one asked for, and goes back; after a second miss the column
+lights and then the row. The five levels are single points from 0 to 10, runs from one point to
+another, all four quarters from -5 to 5, a small picture redrawn twice as wide and tall, and
+"3 right, 2 up" for every block of a picture. The pictures are our own, in
+`games/plotter/pictures.ts`, and what gives one away is asked last.
+
 The Lander path has nine missions in five stages, which stand apart on the path:
 
 | Missions | Stage | What is new |
@@ -68,7 +78,7 @@ While a Lander mission is flown, the speed (a bar, later a number) turns green w
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
 the fuel to keep for the third star, and goes out when the fuel falls below it.
 
-After a level of Make 10 or Push and Roll the child is back on its level path, where the next
+After a level of Make 10, Pixel Plotter or Push and Roll the child is back on its level path, where the next
 level to play pulses. Nothing starts by itself, and the home button is there.
 
 There are no coins, shops, streaks or leaderboards.
@@ -76,7 +86,7 @@ There are no coins, shops, streaks or leaderboards.
 ## Learning paths
 
 The games stand on three paths: Numbers, Art and Physics. The hub has one row for each path that
-has a game (Art has none yet), with its games from left to right in the order they teach, joined by
+has a game, with its games from left to right in the order they teach, joined by
 a trail and told apart by a picture. A row with more than three games slides under one finger (a
 short flick moves one game on), or by the arrow at its end, and starts with the next game in view.
 Sliding a row never starts a game.
@@ -99,7 +109,7 @@ wobbles, and the next one in line says when it opens (`core/newGames.ts` has the
 | A game for younger children than this child | at once |
 | The first game for the child's age, for a child with no stars | at once |
 | Every game before an open one on the same path | at once |
-| The next game for the child's age, Numbers before Physics | the calendar day after two thirds of the stars of the last open one |
+| The next game for the child's age, Numbers, then Art, then Physics | the calendar day after two thirds of the stars of the last open one |
 | Any game a parent opens with "Open now" on the parent page | at once |
 
 A game once open stays open. The one exception: a game open only because of the child's age, and
@@ -177,6 +187,7 @@ src/
   games/
     allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
+    plotter/              levels.ts (what is asked, how it is judged, stars), pictures.ts, lines.ts, art.ts and the scene
     pushroll/             physics.ts, levels.ts (pads and stars), lines.ts, art.ts and the scene
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads;
                           pictures.ts and lever.ts draw the path's stages, the brief cards and the lever
@@ -284,7 +295,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: three games (Make 10 with nine levels, Push and Roll with five, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
+Done: four games (Make 10 with nine levels, Pixel Plotter with five, Push and Roll with five, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.
