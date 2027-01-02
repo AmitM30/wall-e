@@ -17,6 +17,13 @@ Feature: Games are arranged as learning paths
     Then "Lunar Lander" is marked "Next for you" on the tablet
     And "Push and Roll" is not marked on the tablet
 
+  Scenario: An older child is not sent back to the games before their own
+    Given "Orbit", age 11, plays on the tablet
+    And "Orbit" has landed mission 1 on the tablet
+    When "Orbit" goes back to the hub on the tablet
+    Then "Lunar Lander" is marked "Next for you" on the tablet
+    And "Push and Roll" is not marked on the tablet
+
   Scenario: A parent sees the order of ideas, on a phone and on the parent page
     Given "Comet", age 8, plays on the tablet
     And "Comet" has 2 stars in "Make 10" on the tablet

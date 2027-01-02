@@ -1001,6 +1001,7 @@ async function familyDay() {
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(1200);
   await page.screenshot({ path: `${SHOTS}/15-hub-family.png` });
+  check((await marked(page)) === 'Make 10, Lunar Lander', 'after a first landing at 11 the lander is still next, not the game before it');
 
   // ---- Parent page
   const openParentPage = async () => {

@@ -82,9 +82,10 @@ short flick moves one game on), or by the arrow at its end, and starts with the 
 Sliding a row never starts a game.
 
 On each path one game is marked "Next for you", with a play button: the first in order with under
-two thirds of its stars (`ENOUGH_SHARE` in `core/catalog.ts`). Age counts only for a child with no
-stars at all on that path, who starts at the game that fits their age best. Only open games are
-marked, and when every open game of a path has two thirds, nothing is. Inside a marked game a
+two thirds of its stars (`ENOUGH_SHARE` in `core/catalog.ts`). A child starts a path at the game
+that fits their age best, and the games before it are not marked until the child has a star in one
+of them. They are open and can be played. Only open games are marked, and when no open game from
+the start on is short of two thirds, nothing is. Inside a marked game a
 level pulses too: when every level is open but the game is short of two thirds, the first with
 fewer than 2 stars.
 

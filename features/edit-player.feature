@@ -1,7 +1,7 @@
 @browser
 Feature: A parent can put a player right
-  Until a child has stars on a path, their age decides which game on it is marked "Next for
-  you", so a wrong one matters. A parent changes a player's tag, age or character on the
+  A child's age decides which game on a path is marked "Next for you" first, so a wrong one
+  matters. A parent changes a player's tag, age or character on the
   parent page, and the child keeps all they earned.
 
   Scenario: A wrong age is put right, and the mark moves
