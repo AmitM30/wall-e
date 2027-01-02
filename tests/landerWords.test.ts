@@ -144,7 +144,7 @@ describe('the end card', () => {
       'Next star: use no more than 1/2 of the fuel.',
     ]);
     expect(card(4, 1.6, 0.3)[2]).toBe('Next star: land at 1 m/s or slower.');
-    expect(card(4, 6.3, 0.3)).toEqual(['Crash', 'Too fast: 6.3 m/s.', 'Safe is under 2 m/s. Start the engine sooner.']);
+    expect(card(4, 6.3, 0.3)).toEqual(['Crash', 'Too fast: 6.3 m/s.', 'Safe is 2 m/s or slower. Start the engine sooner.']);
   });
 
   it('never rounds a landing down onto a limit it broke', () => {

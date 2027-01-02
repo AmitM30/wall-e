@@ -131,7 +131,7 @@ function nextLine({ mission: m, outcome, used, stars }: Flight): string {
   if (outcome === 'crash') {
     if (used >= 1) return 'The tank ran dry. Save some fuel for the end.';
     return numbers
-      ? `Safe is under ${m.safeSpeed} m/s. Start the engine sooner.`
+      ? `Safe is ${m.safeSpeed} m/s or slower. Start the engine sooner.`
       : 'Start the engine sooner, or keep it on longer.';
   }
   if (stars === 1) return numbers ? `Next star: land at ${GENTLE_SPEED} m/s or slower.` : 'Next star: land more gently.';
