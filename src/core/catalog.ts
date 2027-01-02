@@ -66,6 +66,23 @@ const GAMES: GameEntry[] = [
     ],
   },
   {
+    id: 'pixel-plotter',
+    scene: 'Plotter',
+    title: 'Pixel Plotter',
+    path: 'art',
+    order: 40,
+    minAge: 9,
+    maxAge: 12,
+    unlockStars: 1,
+    levels: [
+      { key: 'pixel-plotter:1', name: 'Across and up' },
+      { key: 'pixel-plotter:2', name: 'Rows and columns' },
+      { key: 'pixel-plotter:3', name: 'Below zero' },
+      { key: 'pixel-plotter:4', name: 'Twice the size' },
+      { key: 'pixel-plotter:5', name: 'Slide it' },
+    ],
+  },
+  {
     id: 'push-roll',
     scene: 'PushRoll',
     title: 'Push and Roll',

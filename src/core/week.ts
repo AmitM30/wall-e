@@ -34,6 +34,7 @@ export interface Week {
  */
 const TRIED = new Map([
   ['make10', { key: /./, one: 'different question', many: 'different questions' }],
+  ['pixel-plotter', { key: /^pixel-plotter:\d+$/, one: 'level', many: 'levels' }],
   ['push-roll', { key: /^push-roll:\d+$/, one: 'level', many: 'levels' }],
   ['lander', { key: /^lander:m\d+$/, one: 'level', many: 'levels' }],
 ]);

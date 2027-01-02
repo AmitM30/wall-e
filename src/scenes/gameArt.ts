@@ -76,10 +76,35 @@ const lander: GameArt = {
   },
 };
 
+/** A grid with its two axes, and a picture half plotted on it. */
+const plot: GameArt = {
+  w: 150,
+  h: 130,
+  draw(g) {
+    g.fillStyle(C.slot, 1).fillRoundedRect(-66, -64, 132, 120, 10);
+    g.lineStyle(2, C.slotEdge, 0.7);
+    for (let x = -44; x <= 44; x += 22) g.lineBetween(x, -64, x, 56);
+    for (let y = -42; y <= 34; y += 22) g.lineBetween(-66, y, 66, y);
+    for (const [x, y, colour] of [
+      [1, 4, C.accent],
+      [2, 3, C.accent],
+      [3, 4, C.accent],
+      [4, 3, C.accent],
+      [2, 2, C.fuelLight],
+      [3, 2, C.fuelLight],
+      [2, 1, C.fresh],
+    ]) {
+      g.fillStyle(colour, 1).fillRoundedRect(-66 + x * 22 + 2, 34 - y * 22 + 2, 18, 18, 5);
+    }
+    g.lineStyle(5, C.hull, 1).lineBetween(-56, -70, -56, 60).lineBetween(-70, 46, 70, 46);
+    g.fillStyle(C.hull, 1).fillTriangle(-64, -66, -48, -66, -56, -78).fillTriangle(66, 38, 66, 54, 78, 46);
+  },
+};
+
 /** For a game that has no drawing of its own yet. */
 const star: GameArt = { w: 100, h: 100, draw: (g) => drawStar(g, 0, 4, 50, true) };
 
 /** By game id. A new game adds its drawing here. */
-const ART: Record<string, GameArt> = { make10: rocket, 'push-roll': cart, lander };
+const ART: Record<string, GameArt> = { make10: rocket, 'pixel-plotter': plot, 'push-roll': cart, lander };
 
 export const gameArt = (id: string): GameArt => ART[id] ?? star;
