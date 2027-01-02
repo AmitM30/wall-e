@@ -6,7 +6,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | --- | --- | --- | --- |
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
 | Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
-| Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
+| Lunar Lander | 10-12 | Fire the engine against gravity: hold it on, or set its push with a lever | Gravity, forces, newtons, net force, fractions |
 
 ## How progress works
 
@@ -47,6 +47,22 @@ state: a cart that misses rolls back, and a ghost marks where it stopped. No one
 pads of a level. Distances in metres show from level 4. For the parent page, a first miss on a
 pad does not count against the child: the first try is rated only if it lands, and otherwise the
 second one is. An air pusher does the pushing, because it pushes as hard all the way.
+
+The Lander path has nine missions in five stages, which stand apart on the path:
+
+| Missions | Stage | What is new |
+| --- | --- | --- |
+| 1 to 3 | Feel it | Speed and fuel, as a colour and a bar |
+| 4 and 5 | Gravity pulls | Mars and Earth pull harder than the Moon: a picture of a falling ball on each, and a pull arrow |
+| 6 and 7 | Push against pull | A lever sets the engine's push, which is to be made as long as the pull |
+| 8 | Measure it | The same arrows in newtons, and height and speed as numbers |
+| 9 | Work it out | Net force and mass, with paper questions that take turns |
+
+A mission's key (`lander:1` to `lander:9`) says when it was added. Its number on screen is its place on the path.
+With a lever, the lander waits until the lever is first touched, and a push close to the pull
+clicks into place as the same, with a soft light and a hum. A lander that is matched but hangs or
+rises for two seconds is not landing: the light and the hum go, the pull arrow swells and an arrow
+under the lever points down. The force arrows have one scale in every mission.
 
 While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks
@@ -114,7 +130,8 @@ src/
     allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
     pushroll/             physics.ts, levels.ts (pads and stars), lines.ts, art.ts and the scene
-    lander/               stages.ts says what each mission may show; words.ts holds all a child reads
+    lander/               stages.ts says what each mission may show; words.ts holds all a child reads;
+                          pictures.ts and lever.ts draw the path's stages, the brief cards and the lever
   parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
   progress/               the progress page (progress.html), for a parent's phone
 worker/                   the sync service: Cloudflare Worker and its D1 migrations
@@ -216,7 +233,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: three games (Make 10 with nine levels, Push and Roll with five, Lunar Lander with five), players, stars, ranks, badges, three shared places to build,
+Done: three games (Make 10 with nine levels, Push and Roll with five, Lunar Lander with nine), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

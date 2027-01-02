@@ -580,7 +580,27 @@ try {
   const landerText = async () => (await shownIn('Lander')).texts.filter(Boolean).join(' | ');
   /** What the first missions have not taught yet. The fuel fraction and a mission's own number are not in it. */
   const TOO_EARLY = /newton|\bN\b|m\/s|gravity|force|thrust|weight|mass|%/i;
-  await page.mouse.click(170, 390);
+  /** Taps a button of a Lander card, by its words: news on a card moves its buttons. */
+  const tapButton = async (label) => {
+    const at = await page.evaluate(`(() => {
+      const find = (objects) => objects.flatMap((o) => (o.list ? (o.list.some((t) => t.text === '${label}') ? [o] : find(o.list)) : []));
+      const { x, y } = find(${scene('Lander')}.overlay).pop();
+      return [x, y];
+    })()`);
+    await page.mouse.click(...at);
+  };
+  /** Taps a mission on the path, by the number written on it. */
+  const tapMission = async (n) => {
+    await sleep(200);
+    const at = await page.evaluate(`(() => {
+      const path = ${scene('Lander')}.overlay.find((o) => o.name === 'path');
+      const { x, y } = path.getByName('stop-${n}');
+      return [x, y];
+    })()`);
+    await page.mouse.click(...at);
+  };
+  await page.screenshot({ path: `${SHOTS}/14-lander-missions-new.png` });
+  await tapMission(1);
   await waitFor(`${scene('Lander')}.phase === 'brief'`, 'mission brief opens');
   await sleep(300);
   await page.screenshot({ path: `${SHOTS}/lander-1-brief.png` });
@@ -806,7 +826,7 @@ try {
   await page.mouse.click(842, 300);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with three missions open');
   await sleep(300);
-  await page.mouse.click(512, 390);
+  await tapMission(3);
   await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === 3`, 'mission 3 opens');
   await sleep(300);
   await page.mouse.click(512, 491);
@@ -836,16 +856,211 @@ try {
   check((await landerText()).startsWith('Too much fuel'), 'the card says too much fuel');
   check(over.colour === 'gold' && !over.star, `a gentle speed over the budget is gold, with an empty star: ${JSON.stringify(over)}`);
 
-  // ---- The later missions: measured, and then worked out
+  // ---- Stage 2: some worlds pull harder. A picture on the card, a pull arrow in flight.
   await page.mouse.click(624, 564);
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
+  await tapMission(4);
+  for (const [n, id, world] of [[4, 6, 'Mars'], [5, 7, 'Earth']]) {
+    await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${id}`, `mission ${n}, ${world}, opens`);
+    /** How far down each world's ball is. */
+    const balls = () => page.evaluate(`['Moon', 'Mars', 'Earth'].map((w) => ${scene('Lander')}.overlay.map((o) => o.getByName?.('ball-' + w)).find(Boolean).y)`);
+    // The Earth's ball has landed after a second, the Moon's after two and a half.
+    await page.waitForFunction(`${scene('Lander')}.cardMs % 3400 > 700 && ${scene('Lander')}.cardMs % 3400 < 900`, { polling: 'raf' });
+    const [moon, mars, earth] = await balls();
+    check(moon < mars && mars < earth, `the same ball falls fastest on Earth and slowest on the Moon: ${[moon, mars, earth].map(Math.round)}`);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-brief-${world}.png` });
+    const card = await landerText();
+    check(card.includes('Moon | Mars | Earth') && card.includes(`${world} pulls`) && !/\bN\b|m\/s|push|force|weight|mass/.test(card), `its card is the three worlds and one line: ${card}`);
+    await tapButton('Launch');
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    await sleep(900);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-flight-${world}.png` });
+    const flight = await landerText();
+    check(flight.includes('| pull') && !/\d m\/s|\d N|push|thrust/.test(flight), `in flight there is the pull and no number: ${flight}`);
+    await pilot();
+    await waitFor(`${scene('Lander')}.s.burning && ${scene('Lander')}.s.h < 10`, 'its engine fires near the ground', 30000);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-landing-${world}.png` });
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 30000);
+    await sleep(1300);
+    check((await landerText()).startsWith('Soft landing'), 'softly');
+    await speedAgrees(id);
+    await tapButton('Next mission');
+  }
+
+  // ---- Stage 3: push against pull, with a lever. A real mouse drags it.
+  /** Where the mouse has to be for the lever to stand at `level`. */
+  const leverY = (level) => 610 - level * 360;
+  for (const [n, id] of [[6, 8], [7, 9]]) {
+    await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${id}`, `mission ${n}, with a lever, opens`);
+    await page.waitForFunction(`${scene('Lander')}.cardMs % 4200 > 3000`);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-brief-lever.png` });
+    const card = await landerText();
+    check(/a force\. Make the engine's push match the pull/.test(card) && !/newton|\d N|m\/s|weight|mass|thrust/i.test(card), `its card says what a force is, and no number: ${card}`);
+    await tapButton('Launch');
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts`);
+    await sleep(900);
+    check((await page.evaluate(`${scene('Lander')}.s.t`)) === 0, 'the lander waits for the lever');
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-waiting.png` });
+    const match = await page.evaluate(`(({ mass, g, thrust }) => (mass * g) / thrust)(${scene('Lander')}.mission)`);
+    await page.mouse.move(104, leverY(0));
+    await page.mouse.down();
+    if (n === 7) {
+      // Too fast at the start: more push than pull, until the speed is safe.
+      await page.mouse.move(104, leverY(0.85), { steps: 6 });
+      await sleep(400);
+      await page.screenshot({ path: `${SHOTS}/lander-${n}-braking.png` });
+      await waitFor(`-${scene('Lander')}.s.v < 1.2`, 'a longer push than pull slows the fall', 30000);
+    }
+    await page.mouse.move(104, leverY(match * 1.03), { steps: 6 });
+    await waitFor(`${scene('Lander')}.matched && ${scene('Lander')}.s.level === ${match}`, 'close to the pull, the push clicks into place');
+    await sleep(500);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-matched.png` });
+    const flight = await landerText();
+    check(flight.includes('push') && flight.includes('pull') && !/\d m\/s|\d N|thrust|weight/.test(flight), `two arrows to compare, and no numbers: ${flight}`);
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 60000);
+    await sleep(1300);
+    await page.mouse.up();
+    await sleep(200);
+    check((await page.evaluate(`${scene('Lander')}.phase`)) === 'debrief', 'a finger that lifts from the lever presses nothing on the card');
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-end.png` });
+    check(/^(Soft|Safe) landing/.test(await landerText()), 'matching the pull lands it');
+    await speedAgrees(id);
+    if (n === 6) await tapButton('Next mission');
+  }
+
+  // ---- A child who pushes a little too long: the lander hangs, and the screen shows what to do
+  for (const [n, id] of [[6, 8], [7, 9]]) {
+    await tapButton('Missions');
+    await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
+    await sleep(300);
+    // The path names stay inside the boards of the stages that have one stop.
+    if (n === 6) {
+      const names = await page.evaluate(`[8, 9].map((i) => {
+        const path = ${scene('Lander')}.overlay.find((o) => o.name === 'path');
+        const at = path.list.findIndex((o) => o.name === 'stop-' + i);
+        return { name: path.list[at + 2].text, width: path.list[at + 2].getBounds().width, board: 2 * (path.list[at].width / 2 + 3) };
+      })`);
+      for (const { name, width, board } of names) check(width <= board - 6, `"${name.replace('\n', ' ')}" is inside its board: ${Math.round(width)} of ${Math.round(board)}`);
+    }
+    await tapMission(n);
+    await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${id}`, `mission ${n} opens again`);
+    // A button that has just come up is heard from the next frame on.
+    await sleep(300);
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-brief-again.png` });
+    check(/push less/i.test(await landerText()), 'its card says how to come down');
+    await tapButton('Launch');
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `mission ${n} starts again`);
+    const match = await page.evaluate(`(({ mass, g, thrust }) => (mass * g) / thrust)(${scene('Lander')}.mission)`);
+    await page.mouse.move(104, leverY(0));
+    await page.mouse.down();
+    await page.mouse.move(104, leverY(0.9), { steps: 6 });
+    await waitFor(`${scene('Lander')}.s.v > 0`, 'too long a push stops the fall', 30000);
+    await page.mouse.move(104, leverY(match), { steps: 3 });
+    await waitFor(`${scene('Lander')}.matched`, 'matched, and for a moment that looks right');
+    await waitFor(`!${scene('Lander')}.matched && ${scene('Lander')}.s.hung >= 2`, 'hanging for two seconds, the light and the hum go', 30000);
+    await sleep(700);
+    check(!(await page.evaluate(`${scene('Lander')}.speedStar.commandBuffer.includes(0xffd27a)`)), 'and so does the star');
+    await page.screenshot({ path: `${SHOTS}/lander-${n}-hanging.png` });
+    await page.mouse.move(104, leverY(match * 0.7), { steps: 3 });
+    await waitFor(`${scene('Lander')}.s.hung === 0`, 'pushing less ends the sign');
+    await sleep(900);
+    await page.mouse.move(104, leverY(match), { steps: 3 });
+    await waitFor(`${scene('Lander')}.matched`, 'and matched on the way down, the light is back');
+    if (n === 6) {
+      // Push too long once more, and stay: the tank runs dry.
+      await page.mouse.move(104, leverY(0.9), { steps: 3 });
+      await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'a lander left hanging runs dry', 60000);
+      await page.mouse.up();
+      await sleep(1300);
+      await page.screenshot({ path: `${SHOTS}/lander-${n}-hung-end.png` });
+      check((await landerText()).includes('You hung still until the fuel ran out. Push less to come down.'), 'and the card says so');
+    } else {
+      await waitFor(`${scene('Lander')}.phase === 'debrief'`, `mission ${n} ends`, 60000);
+      await page.mouse.up();
+      await sleep(1300);
+    }
+  }
+
+  // ---- A hasty and a slow child, and one with the keys, on "Hold steady"
+  await tapButton('Missions');
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
+  await tapMission(6);
+  await waitFor(`${scene('Lander')}.phase === 'brief'`, 'mission 6 opens');
+  await sleep(300);
+  await tapButton('Launch');
+  for (const how of ['drag 0.5', 'drag 1.5', 'keys']) {
+    await waitFor(`${scene('Lander')}.phase === 'flying'`, `"Hold steady", ${how}`);
+    await sleep(300);
+    if (how === 'keys') {
+      // Up is held all the way down.
+      await page.keyboard.down('ArrowUp');
+    } else {
+      const seconds = Number(how.split(' ')[1]);
+      await page.mouse.move(104, leverY(0));
+      await page.mouse.down();
+      const from = Date.now();
+      for (let part = 0; part < 1; ) {
+        part = Math.min(1, (Date.now() - from) / (seconds * 1000));
+        await page.mouse.move(104, leverY(0.6 * part));
+        await sleep(30);
+      }
+    }
+    await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'it comes down', 60000);
+    if (how === 'keys') await page.keyboard.up('ArrowUp');
+    else await page.mouse.up();
+    await sleep(1300);
+    check(/^(Soft|Safe) landing/.test(await landerText()), `and lands: ${how}`);
+    await page.keyboard.press('r');
+  }
+
+  // ---- Put away in mid-flight, the engine and the hum are silent, and they come back with the game
+  await waitFor(`${scene('Lander')}.phase === 'flying'`, '"Hold steady" once more');
+  await page.evaluate(() => {
+    // Every sound that goes on until it is stopped: the engine's noise and the two notes of the hum.
+    window.sounding = new Set();
+    for (const proto of [AudioBufferSourceNode.prototype, OscillatorNode.prototype]) {
+      const { start, stop } = proto;
+      proto.start = function (...args) {
+        if (this.loop || this.constructor === OscillatorNode) window.sounding.add(this);
+        return start.apply(this, args);
+      };
+      proto.stop = function (...args) {
+        window.sounding.delete(this);
+        return stop.apply(this, args);
+      };
+    }
+  });
+  const putAway = (hidden) =>
+    page.evaluate((away) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => away });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (away ? 'hidden' : 'visible') });
+      // A hidden page gets no frames, which the browser here goes on giving.
+      const { loop } = window.__wallE.game;
+      if (away) loop.sleep();
+      document.dispatchEvent(new Event('visibilitychange'));
+      if (!away) loop.wake();
+    }, hidden);
+  await page.keyboard.down('ArrowUp');
+  await waitFor(`${scene('Lander')}.matched && window.sounding.size === 3`, 'the engine and the hum sound');
+  await putAway(true);
+  await sleep(300);
+  check((await page.evaluate('window.sounding.size')) === 0, 'put away, both are silent');
+  await putAway(false);
+  await waitFor('window.sounding.size === 3', 'and back again, both sound');
+  await page.keyboard.up('ArrowUp');
+  await waitFor(`${scene('Lander')}.phase === 'debrief'`, 'and it lands', 60000);
+  await sleep(1300);
+
+  // ---- The later missions: measured, and then worked out
+  await tapButton('Missions');
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'the mission list');
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'back at the hub');
   await sleep(900);
   await page.mouse.click(842, 300);
-  await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with four missions open');
+  await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with the measured mission open, as it was before');
   await sleep(300);
-  await page.mouse.click(683, 390);
+  await tapMission(8);
   for (const n of [4, 5]) {
     await waitFor(`${scene('Lander')}.phase === 'brief' && ${scene('Lander')}.mission.id === ${n}`, `mission ${n} opens`);
     await sleep(300);
