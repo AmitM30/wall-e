@@ -3,6 +3,7 @@ import { CATALOG, PATHS, gamesOn, hasEnoughStars, nextGame, nextLevel, type Game
 import { FIRST_X, TILE_W, maxSlide, nearestStop, nextStop, restingStop, rowBoxes, slideStops, slideTo, tileX } from '../src/core/hubRows';
 import { IDEAS, NOT_AN_IDEA, ideaPaths, ideaState, type Idea } from '../src/core/ideas';
 import { ideasHtml } from '../src/core/ideasHtml';
+import { gameGate, type Kept } from '../src/core/newGames';
 import type { StarMap } from '../src/core/stars';
 
 const physics = gamesOn('physics');
@@ -43,14 +44,72 @@ describe('learning paths', () => {
     expect(next(stars('push-roll', 9), 8)).toBe('push-roll');
     expect(hasEnoughStars(physics[0], stars('push-roll', 10))).toBe(true);
     expect(next(stars('push-roll', 10), 8)).toBe('lander');
-    // Stars only on the second game: the first is still to do.
-    expect(next(stars('lander', 27), 11)).toBe('push-roll');
-    expect(next(stars('lander', 1), 11)).toBe('push-roll');
+    // Stars only on the second game, at an age that starts at the first: the first is still to do.
+    expect(next(stars('lander', 27), 8)).toBe('push-roll');
+    expect(next(stars('lander', 1), 8)).toBe('push-roll');
+  });
+
+  it('does not send an older child back to the games before the one they started at', () => {
+    expect(next(stars('lander', 1), 11)).toBe('lander');
+    expect(next(stars('lander', 17), 11)).toBe('lander');
+    // The start has enough: the games before it are still left alone.
+    expect(next(stars('lander', 18), 11)).toBeNull();
+    expect(next(stars('lander', 27), 11)).toBeNull();
+  });
+
+  it('goes by the order of the path once a child has played a game before the start', () => {
+    expect(next({ ...stars('lander', 1), ...stars('push-roll', 1) }, 11)).toBe('push-roll');
+    expect(next({ ...stars('lander', 18), ...stars('push-roll', 1) }, 11)).toBe('push-roll');
+    expect(next({ ...stars('lander', 1), ...stars('push-roll', 10) }, 11)).toBe('lander');
+  });
+
+  it('moves the start on a birthday, unless the child has played what comes before', () => {
+    // Both games fit at 10, so the first is the start. At 11 only the lander fits.
+    expect(next(stars('lander', 1), 10)).toBe('push-roll');
+    expect(next(stars('lander', 1), 11)).toBe('lander');
+    expect(next(stars('push-roll', 1), 10)).toBe('push-roll');
+    expect(next(stars('push-roll', 1), 11)).toBe('push-roll');
+  });
+
+  it('has nothing to skip on a path that starts at its first game', () => {
+    for (const age of [5, 7, 11, 13]) {
+      expect(next({}, age, gamesOn('numbers'))).toBe('make10');
+      expect(next(stars('make10', 5), age, gamesOn('numbers'))).toBe('make10');
+    }
+    // A path with no open game has nothing to point at.
+    expect(next({}, 8, [])).toBeNull();
   });
 
   it('marks nothing once every game has enough', () => {
     expect(next({ ...stars('push-roll', 10), ...stars('lander', 18) }, 8)).toBeNull();
     expect(next({ ...stars('push-roll', 10), ...stars('lander', 17) }, 8)).toBe('lander');
+  });
+});
+
+describe('what the hub marks, among the games that are open', () => {
+  /** As the hub does it: the gate says which games are open, and the mark is chosen among those. */
+  const hub = (age: number, got: StarMap, kept: Kept = {}) => {
+    const gate = gameGate({ games: CATALOG, age, stars: got, practised: {}, kept, today: '2027-01-02' });
+    const open = physics.filter((g) => gate.open.has(g.id));
+    return { open: open.map((g) => g.id), marked: next(got, age, open), kept: gate.kept };
+  };
+
+  it('stays on the lander for a child of 11 after a first landing', () => {
+    const first = hub(11, {});
+    expect(first).toMatchObject({ open: ['push-roll', 'lander'], marked: 'lander' });
+    expect(hub(11, stars('lander', 1), first.kept)).toMatchObject({ marked: 'lander' });
+  });
+
+  it('marks Push and Roll for a child of 8, whose lander is wrapped', () => {
+    expect(hub(8, {})).toMatchObject({ open: ['push-roll'], marked: 'push-roll' });
+    expect(hub(8, stars('push-roll', 10))).toMatchObject({ open: ['push-roll'], marked: null });
+  });
+
+  it('moves to the lander on a birthday only for a child who has not played what comes before', () => {
+    const ten = hub(10, {});
+    expect(ten).toMatchObject({ open: ['push-roll'], marked: 'push-roll' });
+    expect(hub(11, {}, ten.kept)).toMatchObject({ open: ['push-roll', 'lander'], marked: 'lander' });
+    expect(hub(11, stars('push-roll', 3), ten.kept)).toMatchObject({ marked: 'push-roll' });
   });
 });
 
