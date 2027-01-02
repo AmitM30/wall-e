@@ -179,7 +179,7 @@ idea in `core/ideas.ts`, or into the list of those left out: a test checks it.
 ## Working on it
 
 `main` is protected. Every change goes on a branch and a pull request, and is
-squash-merged once the `build` check (tests and build) is green.
+squash-merged once the `build` check is green: it waits for the tests, the browser scenarios and the smoke test, which GitHub runs side by side.
 
 The version sets itself. "Version 0.8 · 2 Jan 2027" is the eighth commit on `main` and the
 day it was merged, so every merged pull request is one step: 0.8, 0.9, 0.10. Only the deploy
