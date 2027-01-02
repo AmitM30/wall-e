@@ -41,6 +41,6 @@ export function pathLayout(count: number, screenW: number): PathLayout {
     nameY: starsY + 2 * starR,
     // The name of a high stop hangs between its two low neighbours.
     nameW: 2 * Math.min(gap - r - 6, x(0) - 6),
-    nameSize: gap > 140 ? 20 : 18,
+    nameSize: gap > 140 ? 20 : 17,
   };
 }

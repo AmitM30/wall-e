@@ -25,11 +25,14 @@ const DIFFICULTY_10: Record<number, number> = {
   9: 1220,
 };
 
-/** Making 6 to 9 lies between making 5 and making 10: a bigger gap is harder, and so is a bigger tank. */
+/**
+ * Making 6 to 9 lies between making 5 and making 10: a bigger gap is harder, and so is a
+ * bigger tank. The steps are small, so that `pickItem` brings bigger gaps too, and not only 1, 2 and 3.
+ */
 function difficulty(target: number, need: number): number {
   if (target === 5) return DIFFICULTY_5[need];
   if (target === 10) return DIFFICULTY_10[need];
-  return 820 + 26 * (target - 5) + 28 * (need - 1);
+  return 862 + 20 * (target - 6) + 14 * (need - 1);
 }
 
 function skillFor(target: number): string {

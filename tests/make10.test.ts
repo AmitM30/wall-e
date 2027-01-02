@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { expected } from '../src/core/elo';
+import { expected, pickItem } from '../src/core/elo';
 import { applyAttempt, newSkillState } from '../src/core/progress';
+import { skillById } from '../src/core/skills';
 import { bondItems, makeOptions, possibleOptions } from '../src/games/make10/items';
 import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets } from '../src/games/make10/levels';
 import { tankPlaces } from '../src/games/make10/tank';
@@ -35,12 +36,26 @@ describe('make-10 items', () => {
     }
   });
 
-  it('can be mastered by two clean levels of making 6 to 9', () => {
+  it('lets a child master making 6 to 9 in two clean levels, and not in one', () => {
     let s = newSkillState('kid', 'bonds-6-9');
-    for (let launch = 0; launch < 2 * SESSION_LAUNCHES; launch++) s = applyAttempt(s, 900, true, 1_000_000).next;
+    // Likely to go well from the start.
+    expect(expected(s.theta, bondItems(6)[0].difficulty)).toBeGreaterThan(0.5);
+    for (const target of [6, 8]) {
+      expect(s.state).not.toBe('mastered');
+      // Only the easiest, which move the rating least.
+      for (let n = 0; n < SESSION_LAUNCHES; n++) s = applyAttempt(s, bondItems(target)[0].difficulty, true, 1_000_000).next;
+    }
     expect(s.state).toBe('mastered');
-    // And it starts where the first ones are more likely to go right than wrong.
-    expect(expected(newSkillState('kid', 'bonds-6-9').theta, bondItems(6)[0].difficulty)).toBeGreaterThan(0.5);
+  });
+
+  it('brings a new child gaps bigger than 3 too, once the two smallest have been', () => {
+    const rng = steady();
+    const { startTheta } = skillById('bonds-6-9');
+    for (const target of [6, 7, 8, 9]) {
+      const played = bondItems(target).slice(0, 2).map((i) => i.key);
+      const gaps = Array.from({ length: 300 }, () => pickItem(startTheta, bondItems(target), played, rng).need);
+      expect(gaps.filter((need) => need > 3).length, `making ${target}`).toBeGreaterThan(60);
+    }
   });
 
   it('always offers three different stacks, one of them right', () => {
