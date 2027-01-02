@@ -151,13 +151,14 @@ export class Device {
 
   // ---- The canvas. Phaser draws it, so its text is read from the running scene.
 
-  /** The text a scene shows now, each with its place. Empty if that scene is not on screen. */
+  /** The text a scene shows now, each with its place; what is hidden is left out. Empty if that scene is not on screen. */
   texts(scene) {
     return this.page.evaluate((key) => {
       const scenes = window.__wallE?.game.scene;
       if (!scenes?.isActive(key)) return [];
       const collect = (objects, x0, y0) =>
         objects.flatMap((o) => {
+          if (!o.visible) return [];
           if (o.type === 'Text') return [{ text: o.text, x: x0 + o.x, y: y0 + o.y }];
           return o.list ? collect(o.list, x0 + o.x, y0 + o.y) : [];
         });
@@ -388,9 +389,10 @@ export class Device {
       const round = await this.page.evaluate(() => {
         const game = window.__wallE.game.scene.getScene('Make10');
         if (game.busy) return null;
-        const { have, need } = game.round.item;
+        const { have, need, target } = game.round.item;
         const stacks = game.stacks.map((s) => ({ n: s.n, x: s.homeX, y: s.homeY }));
-        return { have, need, stacks, launches: game.launches };
+        const places = game.rocket.list.filter((o) => o.type === 'Image').length;
+        return { have, need, target, places, stacks, launches: game.launches };
       });
       assert.ok(round, 'The rocket should arrive');
       return round;
@@ -409,10 +411,14 @@ export class Device {
     await this.page.mouse.up();
   }
 
-  /** In a Make 10 level: plays it to its stars. The first try of the first `misses` launches is wrong. */
+  /**
+   * In a Make 10 level: plays it to its stars, and returns the rockets that came. The first
+   * try of the first `misses` launches is wrong.
+   */
   async finishMake10Level(misses = 0) {
-    let launches = 0;
+    const rockets = [];
     for (;;) {
+      const launches = rockets.length;
       const round = await this.make10Round();
       assert.equal(round.launches, launches, 'Each drag should count once');
       if (launches < misses) {
@@ -420,24 +426,26 @@ export class Device {
         await this.make10Round();
       }
       await this.dragStack();
-      launches += 1;
+      rockets.push(round);
       const done = await eventually(async () => {
         const game = await this.page.evaluate(() => {
           const s = window.__wallE.game.scene.getScene('Make10');
           return { launches: s.launches, busy: s.busy, tick: s.children.list.some((o) => o.list?.[1]?.text === '\u2713') };
         });
-        assert.ok(game.tick || (game.launches === launches && !game.busy), 'The rocket should launch');
+        assert.ok(game.tick || (game.launches === launches + 1 && !game.busy), 'The rocket should launch');
         return game.tick;
       });
-      if (done) return launches;
+      if (done) return rockets;
     }
   }
 
-  /** The stops of the Make 10 level path that pulse, by the number written on them. */
-  pulsingStops() {
+  /** The stops of the Make 10 level path, by the number written on them: whether each pulses, and can be tapped. */
+  pathStops() {
     return this.page.evaluate(() => {
       const s = window.__wallE.game.scene.getScene('Make10');
-      return s.children.list.filter((o) => o.name.startsWith('stop-') && s.tweens.getTweensOf(o).length).map((o) => o.list[1].text);
+      const path = s.children.getByName('path');
+      const stops = path?.list.filter((o) => o.name.startsWith('stop-')) ?? [];
+      return stops.map((o) => ({ level: o.list[1].text, pulses: s.tweens.getTweensOf(o).length > 0, open: Boolean(o.input?.enabled) }));
     });
   }
 

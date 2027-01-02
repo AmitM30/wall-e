@@ -152,6 +152,14 @@ describe('which copy of a skill is kept, on a device and at the sync service', (
   });
 });
 
+describe('what the progress page is told', () => {
+  it('has the game and the question of each attempt, and nothing of its answer', async () => {
+    await sync({ attempts: [attempt('a', 'u1')] });
+    const { attempts } = await readProgress(db, FAMILY);
+    expect(attempts[0]).toEqual({ childId: 'a', ts: expect.any(Number), responseMs: 2000, gameId: 'make10', itemKey: '7+3' });
+  });
+});
+
 describe('deleting a family at the sync service', () => {
   it('knows a code no family ever had from one that was deleted', async () => {
     expect(await deleteFamily(db, 'never-used')).toBe(false);

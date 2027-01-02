@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_GRID, PALETTE } from '../src/core/avatars';
 import { BADGES, badgeNews, earnedBadges, newBadges } from '../src/core/badges';
-import { CATALOG, gameById } from '../src/core/catalog';
+import { CATALOG, gameById, levelNumber } from '../src/core/catalog';
 import type { StarMap } from '../src/core/stars';
 
 const earned = (stars: StarMap) => earnedBadges(stars).map((b) => b.id);
@@ -35,6 +35,15 @@ describe('badges', () => {
     for (const b of BADGES) {
       expect(b.how, b.id).toMatch(/^Get .+\.$/);
       expect(b.how, b.id).toContain(`${b.stars} star`);
+    }
+  });
+
+  it('name the stop on the path that gives them', () => {
+    const how = (id: string) => BADGES.find((b) => b.id === id)?.how;
+    expect(how('making-5')).toBe('Get 2 stars on Make 10, level 1.');
+    expect(how('making-10')).toBe('Get 2 stars on Make 10, level 7.');
+    for (const b of BADGES.filter((k) => k.levels.length === 1)) {
+      expect(b.how, b.id).toMatch(new RegExp(`(level|mission) ${levelNumber(b.levels[0])}\\.$`));
     }
   });
 

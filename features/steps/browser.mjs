@@ -448,7 +448,13 @@ Then("the family's progress has no attempts yet", async function () {
 
 Then("the family's progress has every attempt from the {word}", async function (name) {
   const device = await this.device(name);
-  const played = (await device.saved('attempts')).map(({ childId, ts, responseMs }) => ({ childId, ts, responseMs }));
+  const played = (await device.saved('attempts')).map(({ childId, ts, responseMs, gameId, itemKey }) => ({
+    childId,
+    ts,
+    responseMs,
+    gameId,
+    itemKey,
+  }));
   assert.ok(played.length > 0, `The ${name} should have attempts`);
   await eventually(async () => assert.deepEqual(await familyAttempts(this), played));
 });
@@ -520,6 +526,8 @@ When('a parent opens the progress page on a {word} and enters the family code', 
       tag: a.querySelector('h2').textContent,
       summary: a.querySelector('header p').textContent,
       today: a.querySelector('.week li:last-child').innerText.split(/\s+/),
+      games: [...a.querySelectorAll('.by-game tbody tr')].map((row) => [...row.cells].map((cell) => cell.textContent)),
+      notPlayed: a.querySelector('.not-played')?.textContent,
     })),
   );
 });
@@ -538,4 +546,10 @@ Then('it shows the stars, rank and minutes {string} played today', async functio
   assert.ok(child.summary.includes(`${rank}, ${stars} star`), child.summary);
   // One flight lasts seconds, and any play at all counts as a minute.
   assert.deepEqual(child.today, ['1', 'Today']);
+});
+
+Then('it shows what {string} played this week, by game', function (tag) {
+  const child = this.children.find((c) => c.tag === tag);
+  assert.deepEqual(child.games, [['Lunar Lander', '1', '1', '1 level']]);
+  assert.equal(child.notPlayed, 'Not played this week: Make 10.');
 });
