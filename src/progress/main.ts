@@ -8,6 +8,7 @@ import { rankFor, totalStars } from '../core/stars';
 import { fetchProgress } from '../core/sync';
 import { formatCode, isFamilyCode, normaliseCode, type ProgressResponse, type WireProfile } from '../core/syncContract';
 import { VERSION_HTML } from '../core/version';
+import { weekHtml } from '../core/weekHtml';
 
 /**
  * Progress page: how every child in the family is doing, on any device with a
@@ -97,6 +98,7 @@ function childHtml(p: WireProfile, family: ProgressResponse, now: number): strin
           )
           .join('')}
       </ol>
+      ${lastPlayed ? weekHtml(attempts, now) : ''}
       ${
         skills.length > 0
           ? `<h3>Skills</h3>
