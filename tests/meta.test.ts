@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/avatars';
 import { CATALOG, ageDistance, fitsAge, gameById, gameStars, gamesFor, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
-import { BUILDINGS, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
+import { BUILDINGS, PLACES, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
 import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
 import { MISSIONS } from '../src/games/lander/missions';
@@ -93,9 +93,10 @@ describe('stars and rank', () => {
     expect(BUILDINGS[0].stars).toBeGreaterThan(3);
   });
 
-  it('two children can reach every building with the levels that exist', () => {
+  it('two children can complete the Moon Base with the levels that exist', () => {
     const maxPerChild = CATALOG.reduce((sum, g) => sum + g.levels.length * 3, 0);
-    expect(BUILDINGS[BUILDINGS.length - 1].stars).toBeLessThanOrEqual(maxPerChild * 2);
+    // The later places wait for games still to come.
+    expect(PLACES[0].buildings.at(-1)!.stars).toBeLessThanOrEqual(maxPerChild * 2);
   });
 });
 
