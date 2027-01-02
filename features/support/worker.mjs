@@ -82,7 +82,7 @@ function readDatabase(dir) {
  * Asked first, because wrangler does not say: on a taken port it restarts for
  * ever, or on Windows quietly takes localhost over from the other program.
  */
-function isTaken(port) {
+export function isTaken(port) {
   return new Promise((resolve) => {
     const socket = connect(port, 'localhost');
     socket.once('error', () => resolve(false));
