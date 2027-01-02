@@ -3,8 +3,9 @@ import { AVATARS, AVATAR_GRID, PALETTE, avatarAt, avatarSvg } from '../src/core/
 import { CATALOG, ageDistance, fitsAge, gameById, gameStars, isLevelOpen, levelNumber, nextLevel } from '../src/core/catalog';
 import { clampAge, cleanTag } from '../src/core/profiles';
 import { BUILDINGS, PLACES, RANKS, buildingsOpened, mergeStars, nextBuildingAt, rankFor, totalStars } from '../src/core/stars';
+import { starsForTurns } from '../src/core/levelEnd';
 import { TREAT_MAX, cleanTreat, treatState } from '../src/core/treats';
-import { MAKE10_LEVELS, TAKE_LEVELS, levelItems, starsForLaunches } from '../src/games/make10/levels';
+import { MAKE10_LEVELS, TAKE_LEVELS, levelItems } from '../src/games/make10/levels';
 import { MISSIONS } from '../src/games/lander/missions';
 import { autopilot, gentleSpeed, starsForFlight } from '../src/games/lander/physics';
 
@@ -120,7 +121,7 @@ describe('family treats', () => {
 
 describe('catalogue', () => {
   it('lists the games in learning order, and knows which fit an age', () => {
-    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'push-roll', 'lander']);
+    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'moon-hopper', 'push-roll', 'lander']);
     expect(fitsAge(gameById('push-roll'), 8)).toBe(true);
     expect(fitsAge(gameById('make10'), 6)).toBe(true);
     expect(fitsAge(gameById('make10'), 11)).toBe(false);
@@ -234,11 +235,11 @@ describe('make-10 levels', () => {
   });
 
   it('gives one star for finishing, two with at most one miss, three with none', () => {
-    expect(starsForLaunches(0, 6)).toBe(1);
-    expect(starsForLaunches(4, 6)).toBe(1);
-    expect(starsForLaunches(5, 6)).toBe(2);
-    expect(starsForLaunches(6, 6)).toBe(3);
-    expect(starsForLaunches(0, 0)).toBe(0);
+    expect(starsForTurns(0, 6)).toBe(1);
+    expect(starsForTurns(4, 6)).toBe(1);
+    expect(starsForTurns(5, 6)).toBe(2);
+    expect(starsForTurns(6, 6)).toBe(3);
+    expect(starsForTurns(0, 0)).toBe(0);
   });
 });
 

@@ -111,6 +111,15 @@ export const sfx = {
   boing(): void {
     tone(320, 0.28, 'sine', 0.16, 0, 110);
   },
+  /** A soft hop, a step higher with each tile. */
+  hop(i = 0): void {
+    tone(294 * 2 ** (SCALE[i % SCALE.length] / 12) * (i >= SCALE.length ? 2 : 1), 0.22, 'sine', 0.13, 0, 330 * 2 ** (SCALE[i % SCALE.length] / 12) * (i >= SCALE.length ? 2 : 1));
+    burst(0.12, 0.08, 700, 150);
+  },
+  /** A glide, high and slow. */
+  float(): void {
+    tone(260, 0.8, 'sine', 0.07, 0, 620);
+  },
   tap(): void {
     tone(660, 0.05, 'triangle', 0.08);
   },

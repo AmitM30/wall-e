@@ -15,7 +15,10 @@ import { openPlayerCard } from './playerCard';
 
 const GROUND_Y = 650;
 const TILE_W = 312;
-const TILE_X = [W / 2 - 330, W / 2, W / 2 + 330];
+/** One tile for each game, in a row: drawn smaller once they no longer fit at full size. */
+const TILE_GAP = 18;
+const TILE_SCALE = Math.min(1, (W - 24 - (CATALOG.length - 1) * TILE_GAP) / (CATALOG.length * TILE_W));
+const tileX = (i: number) => W / 2 + (i - (CATALOG.length - 1) / 2) * (TILE_W * TILE_SCALE + TILE_GAP);
 
 /** The ground of each place, its craters or deck plates, and the colour of a locked building's name on it. */
 const GROUNDS: Record<string, { top: number; mark: number; dim: string }> = {
@@ -73,7 +76,7 @@ export class HubScene extends Phaser.Scene {
     const stars = await getStars(profile.id);
     this.badge(profile, stars);
 
-    CATALOG.forEach((game, i) => this.tile(TILE_X[i], 300, game, profile, stars));
+    CATALOG.forEach((game, i) => this.tile(tileX(i), 300, game, profile, stars));
 
     const family = await familyStars();
     const treats = await getTreats();
@@ -154,6 +157,7 @@ export class HubScene extends Phaser.Scene {
     if (fit) g.lineStyle(4, C.fresh, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
     const artG = this.add.graphics();
     if (game.id === 'make10') this.drawRocketArt(artG);
+    else if (game.id === 'moon-hopper') this.drawHopArt(artG);
     else if (game.id === 'push-roll') this.drawCartArt(artG);
     else this.drawLanderArt(artG);
     const t = txt(this, 0, 92, game.title, 34);
@@ -169,16 +173,16 @@ export class HubScene extends Phaser.Scene {
       parts.push(pill, txt(this, -w / 2 + 70, -h / 2 + 30, 'For you', 18, HEX.dark));
     }
     const c = this.add.container(x, y, parts);
-    c.setSize(w, h);
+    c.setSize(w, h).setScale(TILE_SCALE).setName(`game-${game.id}`);
     c.setInteractive({ useHandCursor: true });
     c.on('pointerdown', () => {
-      c.setScale(0.97);
+      c.setScale(0.97 * TILE_SCALE);
       unlockAudio();
       sfx.tap();
     });
-    c.on('pointerout', () => c.setScale(1));
+    c.on('pointerout', () => c.setScale(TILE_SCALE));
     c.on('pointerup', () => {
-      c.setScale(1);
+      c.setScale(TILE_SCALE);
       this.scene.start(game.scene);
     });
     this.tweens.add({ targets: artG, y: -6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -200,6 +204,26 @@ export class HubScene extends Phaser.Scene {
       g.fillStyle(i < 6 ? C.fuel : C.slot, 1).fillRect(bx, by, 21, 16);
       if (i >= 6) g.lineStyle(2, C.slotEdge, 1).strokeRect(bx + 1, by + 1, 19, 14);
     }
+  }
+
+  private drawHopArt(g: Phaser.GameObjects.Graphics): void {
+    // A road of numbered tiles, and an astronaut at the top of a hop.
+    g.fillStyle(C.ground, 1).fillRect(-122, 22, 244, 10);
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle(i === 3 ? C.fuelLight : C.hull, 1).fillRoundedRect(-120 + i * 49, -8, 44, 34, 7);
+      // Dots for the number of each tile: one to five.
+      g.fillStyle(C.slot, 1);
+      for (let d = 0; d <= i; d++) g.fillCircle(-98 + i * 49 + (d - i / 2) * 8, 9, 3);
+    }
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10;
+      g.fillStyle(0xffffff, 0.8).fillCircle(-98 + 98 * t, -14 - 200 * t * (1 - t), 3);
+    }
+    g.fillStyle(C.accentDark, 1).fillRect(-12, -26, 10, 8).fillRect(4, -26, 10, 8);
+    g.fillStyle(C.hull, 1).fillRoundedRect(-14, -52, 30, 28, 9);
+    g.fillStyle(C.accent, 1).fillRect(-14, -34, 30, 5);
+    g.fillStyle(C.hull, 1).fillCircle(1, -66, 19);
+    g.fillStyle(C.slot, 1).fillRoundedRect(-9, -74, 24, 15, 7);
   }
 
   private drawCartArt(g: Phaser.GameObjects.Graphics): void {

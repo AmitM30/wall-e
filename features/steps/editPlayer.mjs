@@ -109,11 +109,11 @@ Then('{string} is marked "For you" on the {word}', async function (game, name) {
   await eventually(async () => {
     await device.hub();
     const texts = await device.texts('Hub');
-    const games = texts.filter((t) => ['Make 10', 'Push and Roll', 'Lunar Lander'].includes(t.text)).sort((a, b) => a.x - b.x);
+    const games = texts.filter((t) => ['Make 10', 'Moon Hopper', 'Push and Roll', 'Lunar Lander'].includes(t.text)).sort((a, b) => a.x - b.x);
     const marks = texts.filter((t) => t.text === 'For you');
-    assert.deepEqual(games.map((g) => g.text), ['Make 10', 'Push and Roll', 'Lunar Lander']);
+    assert.deepEqual(games.map((g) => g.text), ['Make 10', 'Moon Hopper', 'Push and Roll', 'Lunar Lander']);
     const { x } = games.find((g) => g.text === game);
-    assert.ok(marks.some((m) => Math.abs(m.x - x) < 150), `The mark should be on ${game}`);
+    assert.ok(marks.some((m) => Math.abs(m.x - x) < 120), `The mark should be on ${game}`);
   });
 });
 

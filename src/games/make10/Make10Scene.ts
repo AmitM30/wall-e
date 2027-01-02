@@ -3,7 +3,7 @@ import { gameById } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
 import type { LevelEnd } from '../../core/endLines';
 import { glow, glowsAfter } from '../../core/glow';
-import { bankStars } from '../../core/levelEnd';
+import { bankStars, starsForTurns } from '../../core/levelEnd';
 import { levelPath } from '../../core/levelPath';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
@@ -18,7 +18,7 @@ import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { fillPlay } from './fillPlay';
 import { makeOptions, type BondItem, type RoundItem } from './items';
-import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst, starsForLaunches } from './levels';
+import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst } from './levels';
 import { countSpeechMs } from './lines';
 import type { Drop, Play, Stack } from './play';
 import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
@@ -489,7 +489,7 @@ export class Make10Scene extends Phaser.Scene {
   }
 
   private async award(): Promise<LevelEnd> {
-    const stars = starsForLaunches(this.firstTryRight, SESSION_LAUNCHES);
+    const stars = starsForTurns(this.firstTryRight, SESSION_LAUNCHES);
     const end = await bankStars(this.childId, this.levelKey, stars);
     void syncNow();
     return end;

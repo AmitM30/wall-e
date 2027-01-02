@@ -552,5 +552,5 @@ Then('it shows the stars, rank and minutes {string} played today', async functio
 Then('it shows what {string} played this week, by game', function (tag) {
   const child = this.children.find((c) => c.tag === tag);
   assert.deepEqual(child.games, [['Lunar Lander', '1', '1', '1 level']]);
-  assert.equal(child.notPlayed, 'Not played this week: Make 10, Push and Roll.');
+  assert.equal(child.notPlayed, 'Not played this week: Make 10, Moon Hopper, Push and Roll.');
 });

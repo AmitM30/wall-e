@@ -10,6 +10,9 @@ import { say } from '../core/voice';
 const CARD = { x: 82, y: 34, w: 860, h: 700 };
 const SASH = { y: 208, h: 402, cloth: 0x211a45, hem: 0x3d3178, thread: 0xa99be8 };
 const COLUMNS = 5;
+/** Three rows have room for fifteen badges. */
+const ROW_Y = 262;
+const ROW = 133;
 
 /**
  * The player's own card, over the hub: character, rank, stars and the sash of badges.
@@ -63,12 +66,15 @@ export function openPlayerCard(
   const earned = earnedBadges(stars);
   BADGES.forEach((badge, i) => {
     const has = earned.includes(badge);
-    const x = W / 2 + ((i % COLUMNS) - (COLUMNS - 1) / 2) * 168;
-    const patch = badgePatch(scene, x, 296 + Math.floor(i / COLUMNS) * 190, 120, badge, has);
-    patch.add(txt(scene, 0, 82, badge.name, 20, has ? HEX.ink : HEX.dim, has));
-    patch.setSize(164, 176);
+    // A last row that is not full is centred.
+    const row = Math.floor(i / COLUMNS);
+    const inRow = Math.min(COLUMNS, BADGES.length - row * COLUMNS);
+    const x = W / 2 + ((i % COLUMNS) - (inRow - 1) / 2) * 168;
+    const patch = badgePatch(scene, x, ROW_Y + row * ROW, 84, badge, has);
+    patch.add(txt(scene, 0, 57, badge.name, 19, has ? HEX.ink : HEX.dim, has));
+    patch.setSize(164, 128);
     // The name under the patch answers to a finger too.
-    patch.setInteractive(new Phaser.Geom.Rectangle(0, 14, 164, 176), Phaser.Geom.Rectangle.Contains);
+    patch.setInteractive(new Phaser.Geom.Rectangle(0, 20, 164, 130), Phaser.Geom.Rectangle.Contains);
     patch.on('pointerup', () => {
       const lines = has ? [badgeLine(badge)] : [badgeLine(badge), howLine(badge)];
       words.setText(lines.map((l) => l.text).join(' '));
