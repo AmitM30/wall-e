@@ -120,7 +120,7 @@ describe('family treats', () => {
 
 describe('catalogue', () => {
   it('lists the games path by path and in learning order, and knows how far an age is from each', () => {
-    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'push-roll', 'lander']);
+    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'mirror-blocks', 'push-roll', 'lander']);
     expect(ageDistance(gameById('push-roll'), 8)).toBe(0);
     expect(ageDistance(gameById('make10'), 11)).toBe(4);
     expect(ageDistance(gameById('lander'), 6)).toBe(3);

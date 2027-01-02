@@ -1,5 +1,6 @@
 /** Each game's small drawing for its tile on the hub. */
 import * as Phaser from 'phaser';
+import { PALETTE } from '../core/avatars';
 import { C, drawStar } from '../core/ui';
 
 export interface GameArt {
@@ -76,10 +77,30 @@ const lander: GameArt = {
   },
 };
 
+/** Half a butterfly in blocks, its twin in outline, and the mirror between them. */
+const mirror: GameArt = {
+  w: 150,
+  h: 124,
+  draw(g) {
+    const half = ['mm.', 'mmm', '.mm', '..m', '.mm', '.m.'];
+    const cell = 20;
+    half.forEach((row, r) => {
+      [...row].forEach((letter, c) => {
+        if (letter === '.') return;
+        const y = -60 + r * cell;
+        g.fillStyle(PALETTE[letter], 1).fillRect(-66 + c * cell, y, cell - 2, cell - 2);
+        g.lineStyle(2, C.slotEdge, 1).strokeRect(66 - (c + 1) * cell + 1, y + 1, cell - 4, cell - 4);
+      });
+    });
+    g.fillStyle(0x7fdcff, 0.4).fillRect(-6, -66, 12, 132);
+    g.fillStyle(0xffffff, 1).fillRect(-2, -66, 4, 132);
+  },
+};
+
 /** For a game that has no drawing of its own yet. */
 const star: GameArt = { w: 100, h: 100, draw: (g) => drawStar(g, 0, 4, 50, true) };
 
 /** By game id. A new game adds its drawing here. */
-const ART: Record<string, GameArt> = { make10: rocket, 'push-roll': cart, lander };
+const ART: Record<string, GameArt> = { make10: rocket, 'mirror-blocks': mirror, 'push-roll': cart, lander };
 
 export const gameArt = (id: string): GameArt => ART[id] ?? star;

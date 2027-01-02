@@ -52,6 +52,7 @@ const ideasOn = (page) =>
 
 const IDEAS = {
   Numbers: ['Making 5', 'Making 6 to 9', 'Making 10', 'Take away', 'Making 20'],
+  Art: ['Both sides match', 'Colour matters too', 'The mirror can lie flat', 'Two mirrors'],
   Physics: ['Push', 'Friction', 'Heavy and light', 'Slope and speed', 'Gravity', 'Force', 'Newtons', 'Net force and mass'],
 };
 
@@ -128,6 +129,8 @@ Given('{string}, age {int}, has six made-up games on the Art path of the {word}'
       ...{ id: `art-${n}`, scene: 'Make10', title: `Art game ${n}`, path: 'art', order: n * 10 },
       ...{ minAge: 4, maxAge: 7, unlockStars: 1, levels: [{ key: `art-${n}:1`, name: 'x' }] },
     }));
+    // The made-up games are all there is on the Art path, so the real one makes way for them.
+    catalog.splice(0, catalog.length, ...catalog.filter((g) => g.path !== 'art'));
     // Between Numbers and Physics, as the hub draws it.
     catalog.splice(catalog.findIndex((g) => g.path === 'physics'), 0, ...games);
     window.__wallE.game.scene.getScene('Hub').scene.restart();

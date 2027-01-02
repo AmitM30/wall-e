@@ -13,6 +13,8 @@ describe('badges', () => {
       'Making 5',
       'Making 10',
       'Perfect ten',
+      'Mirror maker',
+      'Two mirrors',
       'First roll',
       'Perfect stop',
       'First landing',

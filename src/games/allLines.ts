@@ -2,6 +2,7 @@ import { BADGES, badgeLine, badgeNews, howLine } from '../core/badges';
 import { TREAT, buildingLine, rankLine, starsLine, type LineGroup } from '../core/endLines';
 import { BUILDINGS, RANKS } from '../core/stars';
 import { make10Lines } from './make10/lines';
+import { mirrorLines } from './mirror/lines';
 import { pushRollLines } from './pushroll/lines';
 
 /**
@@ -26,10 +27,11 @@ export function lineGroups(): LineGroup[] {
       ],
     },
     ...make10.wrong,
+    mirrorLines(),
     pushRollLines(),
     {
       title: 'The badges of the other games, and how to earn each badge',
-      lines: [...badgesOf('push-roll'), ...badgesOf('lander')].map(badgeLine).concat(BADGES.map(howLine)),
+      lines: [...badgesOf('mirror-blocks'), ...badgesOf('push-roll'), ...badgesOf('lander')].map(badgeLine).concat(BADGES.map(howLine)),
     },
   ];
 }

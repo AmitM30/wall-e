@@ -8,6 +8,7 @@ import { ProfileScene } from './scenes/ProfileScene';
 import { Make10Scene } from './games/make10/Make10Scene';
 import { LanderScene } from './games/lander/LanderScene';
 import { PushRollScene } from './games/pushroll/PushRollScene';
+import { MirrorScene } from './games/mirror/MirrorScene';
 
 registerSW({
   immediate: true,
@@ -33,7 +34,7 @@ const game = new Phaser.Game({
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   input: { activePointers: 2 },
-  scene: [BootScene, HubScene, ProfileScene, Make10Scene, PushRollScene, LanderScene],
+  scene: [BootScene, HubScene, ProfileScene, Make10Scene, MirrorScene, PushRollScene, LanderScene],
 });
 
 // Handle for the smoke test and for poking around in the console.
