@@ -161,36 +161,44 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-cargo-bay | And the Moon Base has a new Cargo bay! | `building-cargo-bay.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
-## 8. When the stack is wrong (26)
+## 8. When the stack is wrong (34)
 
 | Key | Say this | File name |
 | --- | --- | --- |
 | too-many | Too many! | `too-many.m4a` |
 | not-full | Not full yet. | `not-full.m4a` |
 | count-spaces | Count the empty spaces. | `count-spaces.m4a` |
+| make-1-2-3 | 1 and 2 make 3. | `make-1-2-3.m4a` |
 | make-1-3-4 | 1 and 3 make 4. | `make-1-3-4.m4a` |
 | make-1-5-6 | 1 and 5 make 6. | `make-1-5-6.m4a` |
+| make-2-1-3 | 2 and 1 make 3. | `make-2-1-3.m4a` |
 | make-2-2-4 | 2 and 2 make 4. | `make-2-2-4.m4a` |
-| make-3-1-4 | 3 and 1 make 4. | `make-3-1-4.m4a` |
 | make-2-5-7 | 2 and 5 make 7. | `make-2-5-7.m4a` |
+| make-3-1-4 | 3 and 1 make 4. | `make-3-1-4.m4a` |
 | make-5-1-6 | 5 and 1 make 6. | `make-5-1-6.m4a` |
 | make-2-7-9 | 2 and 7 make 9. | `make-2-7-9.m4a` |
-| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
-| make-1-6-7 | 1 and 6 make 7. | `make-1-6-7.m4a` |
-| make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
-| make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
-| make-2-9-11 | 2 and 9 make 11. | `make-2-9-11.m4a` |
 | make-3-8-11 | 3 and 8 make 11. | `make-3-8-11.m4a` |
 | make-4-7-11 | 4 and 7 make 11. | `make-4-7-11.m4a` |
 | make-5-6-11 | 5 and 6 make 11. | `make-5-6-11.m4a` |
+| make-6-1-7 | 6 and 1 make 7. | `make-6-1-7.m4a` |
+| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
 | make-6-5-11 | 6 and 5 make 11. | `make-6-5-11.m4a` |
+| make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
+| make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
+| make-2-9-11 | 2 and 9 make 11. | `make-2-9-11.m4a` |
+| make-3-9-12 | 3 and 9 make 12. | `make-3-9-12.m4a` |
+| make-4-8-12 | 4 and 8 make 12. | `make-4-8-12.m4a` |
+| make-5-7-12 | 5 and 7 make 12. | `make-5-7-12.m4a` |
+| make-6-6-12 | 6 and 6 make 12. | `make-6-6-12.m4a` |
+| make-7-1-8 | 7 and 1 make 8. | `make-7-1-8.m4a` |
 | make-7-2-9 | 7 and 2 make 9. | `make-7-2-9.m4a` |
 | make-7-4-11 | 7 and 4 make 11. | `make-7-4-11.m4a` |
+| make-7-5-12 | 7 and 5 make 12. | `make-7-5-12.m4a` |
 | make-8-1-9 | 8 and 1 make 9. | `make-8-1-9.m4a` |
 | make-8-3-11 | 8 and 3 make 11. | `make-8-3-11.m4a` |
+| make-8-4-12 | 8 and 4 make 12. | `make-8-4-12.m4a` |
 | make-9-2-11 | 9 and 2 make 11. | `make-9-2-11.m4a` |
 | make-9-3-12 | 9 and 3 make 12. | `make-9-3-12.m4a` |
-| make-9-4-13 | 9 and 4 make 13. | `make-9-4-13.m4a` |
 
 ## 9. Take away, when the crate is wrong (3)
 

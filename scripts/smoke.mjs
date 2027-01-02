@@ -257,11 +257,13 @@ try {
   );
   check((await spoken()).endsWith(` ${round.have}. How many more to make 7?`), 'and the voice asks for 7');
   await page.screenshot({ path: `${SHOTS}/6d-make10-make-7.png` });
-  const tooMany = round.stacks.find((k) => k.n > round.need);
-  await drag(tooMany);
-  await sleep(260 + tooMany.n * 110 + 500);
+  // A bigger stack if one is offered, which spills. Both wrong ones may be smaller.
+  const other7 = [...round.stacks].sort((a, b) => b.n - a.n).find((k) => k.n !== round.need);
+  await drag(other7);
+  await sleep(260 + other7.n * 110 + 500);
   await page.screenshot({ path: `${SHOTS}/6e-make10-make-7-wrong.png` });
-  check((await spoken()).endsWith(` ${round.have} and ${tooMany.n} make ${round.have + tooMany.n}. Too many!`), 'a stack that is too big spills');
+  const why = other7.n > round.need ? 'Too many!' : 'Not full yet.';
+  check((await spoken()).endsWith(` ${round.have} and ${other7.n} make ${round.have + other7.n}. ${why}`), `a wrong stack says "${why}"`);
   await waitFor(`${scene('Make10')}.busy === false`, 'and bounces back');
   const launched = await page.evaluate(`${scene('Make10')}.launches`);
   await drag(round.stacks.find((k) => k.n === round.need));
