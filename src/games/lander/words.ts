@@ -83,7 +83,7 @@ export function flightWords(m: Mission) {
 /** The readouts at one moment of a flight. */
 export function readings(m: Mission, s: LanderState) {
   const { numbers, sums } = shownAt(m.stage);
-  const net = netForce(m, s.burning);
+  const net = netForce(m, s.level);
   return {
     height: numbers ? `${s.h.toFixed(1)} m` : '',
     speed: numbers ? metresPerSecond(Math.abs(s.v)) : '',

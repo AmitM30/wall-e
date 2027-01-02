@@ -8,7 +8,7 @@ describe('lander physics', () => {
 
   it('free fall matches v = g t and h = h0 - g t^2 / 2', () => {
     let s = initialState(m1);
-    for (let i = 0; i < 240; i++) s = step(s, false, m1); // 2 seconds
+    for (let i = 0; i < 240; i++) s = step(s, 0, m1); // 2 seconds
     expect(s.v).toBeCloseTo(-m1.g * 2, 1);
     expect(s.h).toBeCloseTo(m1.h0 - 0.5 * m1.g * 4, 0);
     expect(s.fuel).toBe(m1.tank);
@@ -16,20 +16,34 @@ describe('lander physics', () => {
 
   it('net force is thrust minus weight', () => {
     expect(weight(m1)).toBeCloseTo(1620);
-    expect(netForce(m1, true)).toBeCloseTo(2380);
-    expect(netForce(m1, false)).toBeCloseTo(-1620);
+    expect(netForce(m1, 1)).toBeCloseTo(2380);
+    expect(netForce(m1, 0.5)).toBeCloseTo(380);
+    expect(netForce(m1, 0)).toBeCloseTo(-1620);
   });
 
   it('burning uses fuel and an empty tank gives no thrust', () => {
     let s = initialState({ ...m1, tank: 0.5 });
-    for (let i = 0; i < 120; i++) s = step(s, true, { ...m1, tank: 0.5 });
+    for (let i = 0; i < 120; i++) s = step(s, 1, { ...m1, tank: 0.5 });
     expect(s.fuel).toBe(0);
     expect(s.burning).toBe(false);
   });
 
+  it('pushes and burns fuel in proportion to the engine level', () => {
+    let s = initialState(m1);
+    for (let i = 0; i < 240; i++) s = step(s, 0.5, m1); // 2 seconds
+    expect(s.v).toBeCloseTo((0.5 * m1.thrust / m1.mass - m1.g) * 2, 6);
+    expect(s.fuel).toBeCloseTo(m1.tank - 1, 6);
+  });
+
+  it('holds its speed when the push is as long as the pull', () => {
+    let s = { ...initialState(m1), v: -1 };
+    for (let i = 0; i < 240; i++) s = step(s, weight(m1) / m1.thrust, m1);
+    expect(s.v).toBeCloseTo(-1, 9);
+  });
+
   it('a lander that never burns crashes', () => {
     let s = initialState(m1);
-    while (!s.landed) s = step(s, false, m1);
+    while (!s.landed) s = step(s, 0, m1);
     expect(judge(m1, Math.abs(s.v), 0)).toBe('crash');
   });
 
@@ -44,7 +58,39 @@ describe('lander physics', () => {
   });
 
   it('the engine can lift the lander on every mission', () => {
-    for (const m of MISSIONS) expect(netForce(m, true)).toBeGreaterThan(0);
+    for (const m of MISSIONS) expect(netForce(m, 1)).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Flights of the five first missions, recorded when the engine was only on or off: after 2 and 6
+ * seconds and at the end, [height, speed, fuel]. "autopilot" is [speed, fuel used, time].
+ */
+const RECORDED: Record<number, Record<string, unknown>> = {"1":{"never":[730,[[26.74649999999999,-3.24000000000001,12],[0.7995000000001553,-9.719999999999967,12],[0,-9.854999999999972,12]]],"always":[2214,[[33.6,0,10.000000000000114],[33.6,0,6.000000000000128],[0,-10.435499999999994,0]]],"pulses":[2561,[[27.254833333333327,-1.2400000000000084,11.500000000000028],[22.83283333333328,-1.7200000000000175,10.000000000000114],[0,-2.573500000000083,4.000000000000028]]],"late":[794,[[26.74649999999999,-3.24000000000001,12],[2.95227777777798,-5.58666666666654,10.966666666666725],[0,-4.118999999999854,10.350000000000094]]],"autopilot":[0.9904999999998823,0.23333333333332007,7.525000000000164]},"2":{"never":[680,[[44.74650000000008,-9.239999999999991,12],[0,-15.180000000000216,12]]],"always":[2534,[[52.77983333333336,-1.2399999999999916,10.000000000000114],[66.89950000000009,8.280000000000037,6.000000000000128],[0,-14.755500000000158,0]]],"pulses":[996,[[45.254833333333416,-7.239999999999964,11.500000000000028],[16.832833333333763,-7.719999999999857,10.000000000000114],[0,-7.445999999999826,9.00000000000017]]],"late":[735,[[44.74650000000008,-9.239999999999991,12],[1.0122777777773664,-8.686666666666929,10.241666666666767],[0,-8.389166666666938,10.116666666666774]]],"autopilot":[0.9950000000001681,0.37708333333331656,8.083333333333515]},"3":{"never":[843,[[36.74649999999999,-3.24000000000001,10],[10.799500000000126,-9.719999999999967,10],[0,-11.38050000000003,10]]],"always":[2092,[[44.77983333333333,4.759999999999994,8.000000000000114],[44.800000000000004,0,3.999999999999915],[0,-12.042000000000055,0]]],"pulses":[3224,[[37.25483333333331,-1.2400000000000084,9.500000000000028],[32.832833333333234,-1.7200000000000175,8.000000000000114],[0,-3.5240000000001133,0]]],"late":[915,[[36.74649999999999,-3.24000000000001,10],[10.937277777777906,-8.686666666666637,9.741666666666681],[0,-4.819166666666617,8.116666666666774]]],"autopilot":[0.9813333333332552,0.3291666666666617,8.733333333333478]},"4":{"never":[557,[[32.54908333333334,-7.419999999999959,10],[0,-17.220583333333163,10]]],"always":[1790,[[44.599083333333326,4.579999999999985,8.000000000000114],[44.800000000000004,0,3.999999999999915],[0,-18.24083333333315,0]]],"pulses":[786,[[33.311583333333346,-4.41999999999997,9.500000000000028],[6.177250000000289,-10.259999999999874,8.000000000000114],[0,-12.000499999999853,7.950000000000111]]],"late":[579,[[32.54908333333334,-7.419999999999959,10],[0,-11.700749999999953,8.966666666666725]]],"autopilot":[0.9955833333333151,0.4249999999999998,7.141666666666811]},"5":{"never":[843,[[36.74649999999999,-3.24000000000001,14],[10.799500000000126,-9.719999999999967,14],[0,-11.38050000000003,14]]],"always":[2573,[[41.767333333333326,1.7600000000000071,12.000000000000114],[44.800000000000004,0,8.000000000000341],[0,-12.042000000000055,0]]],"pulses":[1228,[[37.06420833333331,-1.990000000000001,13.500000000000028],[24.570333333333323,-4.719999999999983,12.000000000000114],[0,-6.577999999999863,10.000000000000227]]],"late":[874,[[36.74649999999999,-3.24000000000001,14],[10.88561111111124,-9.074166666666615,13.741666666666681],[0,-7.9448333333332695,12.458333333333421]]],"autopilot":[1.017999999999872,0.4696428571428348,10.775000000000029]}};
+
+describe('an engine that is only on or off', () => {
+  const pilots: Record<string, (i: number, h: number, h0: number) => boolean> = {
+    never: () => false,
+    always: () => true,
+    pulses: (i) => i % 300 >= 180,
+    late: (_i, h, h0) => h < h0 / 3,
+  };
+
+  it.each([1, 2, 3, 4, 5])('flies mission %i exactly as before', (id) => {
+    const m = MISSIONS.find((k) => k.id === id)!;
+    for (const [name, burn] of Object.entries(pilots)) {
+      let s = initialState(m);
+      let i = 0;
+      const at: number[][] = [];
+      for (; i < 120 * 40 && !s.landed; i++) {
+        s = step(s, burn(i, s.h, m.h0) ? 1 : 0, m);
+        if (i === 239 || i === 719) at.push([s.h, s.v, s.fuel]);
+      }
+      at.push([s.h, s.v, s.fuel]);
+      expect([i, at], name).toEqual(RECORDED[id][name]);
+    }
+    const run = autopilot(m);
+    expect([run.speed, run.usedFrac, run.time]).toEqual(RECORDED[id].autopilot);
   });
 });
 

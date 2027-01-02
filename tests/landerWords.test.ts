@@ -36,7 +36,7 @@ const inFlight = (m: Mission) => {
   let s = initialState(m);
   for (let i = 0; !s.landed; i++) {
     all.push(...texts(readings(m, s)));
-    s = step(s, i % 300 < 100, m);
+    s = step(s, i % 300 < 100 ? 1 : 0, m);
   }
   return all;
 };

@@ -360,7 +360,7 @@ export class LanderScene extends Phaser.Scene {
     this.acc += Math.min(delta, 100) / 1000;
     const wasBurning = this.s.burning;
     while (this.acc >= DT && !this.s.landed) {
-      this.s = step(this.s, this.wantBurn, this.mission);
+      this.s = step(this.s, this.wantBurn ? 1 : 0, this.mission);
       this.acc -= DT;
       if (this.s.t >= this.nextSampleAt) {
         this.samples.push({ t: this.s.t, v: this.s.v, burning: this.s.burning });

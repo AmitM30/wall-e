@@ -44,6 +44,8 @@ export interface LanderState {
   v: number;
   /** Seconds of burn left. */
   fuel: number;
+  /** How hard the engine pushes now, 0 to 1. */
+  level: number;
   burning: boolean;
   landed: boolean;
 }
@@ -51,23 +53,26 @@ export interface LanderState {
 export const DT = 1 / 120;
 
 export function initialState(m: Mission): LanderState {
-  return { t: 0, h: m.h0, v: m.v0, fuel: m.tank, burning: false, landed: false };
+  return { t: 0, h: m.h0, v: m.v0, fuel: m.tank, level: 0, burning: false, landed: false };
 }
 
 export const weight = (m: Mission): number => m.mass * m.g;
 
-/** Net upward force in newtons (negative means net force is downward). */
-export const netForce = (m: Mission, burning: boolean): number =>
-  (burning ? m.thrust : 0) - weight(m);
+/** Net upward force in newtons (negative means net force is downward), with the engine at `level`. */
+export const netForce = (m: Mission, level: number): number => level * m.thrust - weight(m);
 
-/** Advance one fixed step with semi-implicit Euler. Returns a new state. */
-export function step(s: LanderState, wantBurn: boolean, m: Mission, dt = DT): LanderState {
+/**
+ * Advance one fixed step with semi-implicit Euler. Returns a new state.
+ * `want` is how hard the engine is asked to push, 0 to 1. Fuel burns in proportion to it.
+ */
+export function step(s: LanderState, want: number, m: Mission, dt = DT): LanderState {
   if (s.landed) return s;
-  const burning = wantBurn && s.fuel > 0;
-  const a = netForce(m, burning) / m.mass;
+  const level = s.fuel > 0 ? want : 0;
+  const burning = level > 0;
+  const a = netForce(m, level) / m.mass;
   let v = s.v + a * dt;
   let h = s.h + v * dt;
-  const fuel = burning ? Math.max(0, s.fuel - dt) : s.fuel;
+  const fuel = burning ? Math.max(0, s.fuel - level * dt) : s.fuel;
   // A soft ceiling keeps the lander on screen if someone burns upward.
   const ceiling = m.h0 * 1.12;
   if (h > ceiling) {
@@ -79,7 +84,7 @@ export function step(s: LanderState, wantBurn: boolean, m: Mission, dt = DT): La
     h = 0;
     landed = true;
   }
-  return { t: s.t + dt, h, v, fuel, burning, landed };
+  return { t: s.t + dt, h, v, fuel, level, burning, landed };
 }
 
 export type Outcome = 'landed' | 'overfuel' | 'crash';
@@ -143,12 +148,12 @@ export function tankStar(m: Mission, starsHeld: number, usedFrac: number): TankS
  */
 export function autopilot(m: Mission, targetSpeed = 1): { speed: number; usedFrac: number; time: number } {
   let s = initialState(m);
-  const aNet = netForce(m, true) / m.mass;
+  const aNet = netForce(m, 1) / m.mass;
   for (let i = 0; i < 120 * 600 && !s.landed; i++) {
     const falling = -s.v;
     const stopDistance = (falling * falling - targetSpeed * targetSpeed) / (2 * aNet);
     const burn = falling > targetSpeed && stopDistance >= s.h - 0.05;
-    s = step(s, burn, m);
+    s = step(s, burn ? 1 : 0, m);
   }
   return { speed: Math.abs(s.v), usedFrac: fuelUsedFrac(m, s), time: s.t };
 }
