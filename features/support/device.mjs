@@ -241,7 +241,7 @@ export class Device {
     await this.switchPlayer();
     // The last card drawn.
     await this.shown('Profile', 'New player');
-    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|.*★.*)$/.test(t));
+    const tags = (await this.texts('Profile')).map((t) => t.text).filter((t) => !/^(Who is playing\?|New player|Version .*|.*★.*)$/.test(t));
     await this.tapCard(tag);
     await this.hub();
     return tags;

@@ -7,6 +7,7 @@ import { SKILLS } from '../core/skills';
 import { rankFor, totalStars } from '../core/stars';
 import { fetchProgress } from '../core/sync';
 import { formatCode, isFamilyCode, normaliseCode, type ProgressResponse, type WireProfile } from '../core/syncContract';
+import { VERSION_HTML } from '../core/version';
 
 /**
  * Progress page: how every child in the family is doing, on any device with a
@@ -124,6 +125,8 @@ byId('change').addEventListener('click', () => {
   ask();
   input.focus();
 });
+
+byId('version').innerHTML = VERSION_HTML;
 
 const saved = savedCode();
 if (saved) {

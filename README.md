@@ -61,6 +61,8 @@ src/
     syncContract.ts       what travels between the game and the sync service
     sync.ts  merge.ts     talks to the sync service and folds in its answer
     join.ts               two players who turned out to be the same child
+    version.ts            the version line, which sets itself
+    newVersion.ts         knows when a newer version is ready
     sfx.ts                synthesised sound effects, and the one audio context
     voice.ts              says lines: a parent's recording of each, or the device's speech
     ui.ts                 colours, text, buttons, badge patches
@@ -88,6 +90,10 @@ entry in `core/catalog.ts`, and skill nodes in `core/skills.ts`.
 
 `main` is protected. Every change goes on a branch and a pull request, and is
 squash-merged once the `build` check (tests and build) is green.
+
+The version sets itself. "Version 0.8 · 2 Jan 2027" is the eighth commit on `main` and the
+day it was merged, so every merged pull request is one step: 0.8, 0.9, 0.10. Only the deploy
+workflow fills it in (`RELEASE` in `vite.config.ts`); a build made anywhere else says "Version dev".
 
 ## Progress sync
 
@@ -121,6 +127,12 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 Always install to the Home Screen. Safari can clear a site's storage after seven
 days without use; Home Screen apps are exempt. The parent page (top-right menu on
 the hub) has a one-tap progress export as a backup.
+
+To see which version is loaded, look at the bottom of "Who is playing?", of the parent page
+or of the progress page. The game looks for a new version each time it opens, and never changes
+while it is open. Once a new version is on the device, the parent page says "A new version is
+ready. Close the app and open it again." On an iPad, close it by swiping it away in the app
+switcher: going to the Home Screen only hides it.
 
 ## Recorded voice
 
