@@ -11,23 +11,24 @@ export const SESSION_LAUNCHES = 6;
 export interface Make10Level {
   /** The tank sizes it fills: one, or two that come in a mixed order. */
   targets: number[];
-  /** Which "already in the tank" counts this level draws from; every one if left out. */
-  haves?: number[];
+  /** How many blocks may be missing from a tank; any number of them if left out. */
+  needs?: number[];
 }
 
 /** By the key a level has in the catalogue. */
 export const MAKE10_LEVELS: Record<string, Make10Level> = {
   'make10:1': { targets: [5] },
-  'make10:6': { targets: [6, 7] },
-  'make10:7': { targets: [8, 9] },
-  'make10:2': { targets: [10], haves: [7, 8, 9] },
-  'make10:3': { targets: [10], haves: [4, 5, 6] },
-  'make10:4': { targets: [10], haves: [1, 2, 3] },
+  // Each of these two asks for bigger stacks than the level before, so that they do not feel the same.
+  'make10:6': { targets: [6, 7], needs: [2, 3, 4] },
+  'make10:7': { targets: [8, 9], needs: [3, 4, 5, 6] },
+  'make10:2': { targets: [10], needs: [1, 2, 3] },
+  'make10:3': { targets: [10], needs: [4, 5, 6] },
+  'make10:4': { targets: [10], needs: [7, 8, 9] },
   'make10:5': { targets: [10] },
 };
 
-export function levelItems({ targets, haves }: Make10Level): BondItem[] {
-  return targets.flatMap(bondItems).filter((i) => !haves || haves.includes(i.have));
+export function levelItems({ targets, needs }: Make10Level): BondItem[] {
+  return targets.flatMap(bondItems).filter((i) => !needs || needs.includes(i.need));
 }
 
 /**

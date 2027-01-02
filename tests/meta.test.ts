@@ -153,6 +153,7 @@ describe('catalogue', () => {
     expect(levelNumber('make10:6')).toBe(2);
     expect(levelNumber('make10:5')).toBe(7);
     expect(levelNumber('lander:5')).toBe(5);
+    expect(() => levelNumber('make10:99')).toThrow('Unknown level');
   });
 
   it('keeps every level open that a child had opened before the ladder grew', () => {
@@ -218,7 +219,16 @@ describe('make-10 levels', () => {
       }
       for (const item of levelItems(level)) expect(level.targets).toContain(item.target);
     }
-    expect(levelItems(MAKE10_LEVELS['make10:2']).map((i) => i.have)).toEqual([9, 8, 7]);
+    const needs = (key: string) => [...new Set(levelItems(MAKE10_LEVELS[key]).map((i) => i.need))].sort();
+    expect(['make10:1', 'make10:6', 'make10:7', 'make10:2', 'make10:3', 'make10:4', 'make10:5'].map(needs)).toEqual([
+      [1, 2, 3, 4],
+      [2, 3, 4],
+      [3, 4, 5, 6],
+      [1, 2, 3],
+      [4, 5, 6],
+      [7, 8, 9],
+      [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    ]);
   });
 
   it('gives one star for finishing, two with at most one miss, three with none', () => {

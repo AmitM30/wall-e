@@ -5,6 +5,8 @@ import type { StarMap } from './stars';
  * level paths are drawn from this file. To add a level, add a line where it
  * belongs on the path. A key never changes its level, because stars are kept by
  * key: its number says when the level was added, not where it stands.
+ * When a level goes in between two others, give the one after it `wasAfter` with the key it
+ * used to follow. Without that, a child who had opened it would find it closed.
  */
 
 export interface LevelEntry {
@@ -93,7 +95,9 @@ export function isLevelOpen(game: GameEntry, stars: StarMap, index: number): boo
 
 /** The number a level has on its game's path. It moves when a level is added before it; the key never does. */
 export function levelNumber(key: string): number {
-  return gameById(key.split(':')[0]).levels.findIndex((l) => l.key === key) + 1;
+  const index = gameById(key.split(':')[0]).levels.findIndex((l) => l.key === key);
+  if (index < 0) throw new Error(`Unknown level: ${key}`);
+  return index + 1;
 }
 
 /**

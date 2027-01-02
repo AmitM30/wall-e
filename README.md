@@ -25,8 +25,9 @@ miss never counts as right first time.
 
 The Make 10 path goes from making 5 over 6 and 7, then 8 and 9, to ten nearly full, half way,
 nearly empty and mixed. A rocket is as big as its tank, and its tank has as many places as the
-number to make. A level with two numbers plays both, three launches each. A level a child has
-opened stays open, also when new levels are put in before it.
+number to make. A level with two numbers plays both, three launches each. With 6 and 7 there are 2
+to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
+same. A level a child has opened stays open, also when new levels are put in before it.
 
 After a Make 10 level the child is back on its level path, where the next level to play pulses.
 Nothing starts by itself, and the home button is there.
@@ -100,6 +101,8 @@ voice-lines.md            every line to record: its key, its words and its file 
 A new level is a line in `core/catalog.ts`, where it belongs on the path, plus its definition in
 the game's folder under the same key. It gets a new key: stars are kept by key, so a key that
 exists never changes its level. The number a child sees is the level's place on the path.
+When the new level goes in between two others, give the one after it `wasAfter` with the key it
+used to follow, or a level a child has opened would close.
 A new game is a folder under `src/games/`, a scene registered in `main.ts`, an
 entry in `core/catalog.ts`, and skill nodes in `core/skills.ts`.
 

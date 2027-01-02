@@ -46,36 +46,24 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-3-2-5 | 3 and 2 make 5. | `make-3-2-5.m4a` |
 | make-4-1-5 | 4 and 1 make 5. | `make-4-1-5.m4a` |
 
-## 3. When the stack is right, making 6 to 9 (26)
+## 3. When the stack is right, making 6 to 9 (14)
 
 | Key | Say this | File name |
 | --- | --- | --- |
-| make-1-5-6 | 1 and 5 make 6. | `make-1-5-6.m4a` |
 | make-2-4-6 | 2 and 4 make 6. | `make-2-4-6.m4a` |
 | make-3-3-6 | 3 and 3 make 6. | `make-3-3-6.m4a` |
 | make-4-2-6 | 4 and 2 make 6. | `make-4-2-6.m4a` |
-| make-5-1-6 | 5 and 1 make 6. | `make-5-1-6.m4a` |
-| make-1-6-7 | 1 and 6 make 7. | `make-1-6-7.m4a` |
-| make-2-5-7 | 2 and 5 make 7. | `make-2-5-7.m4a` |
 | make-3-4-7 | 3 and 4 make 7. | `make-3-4-7.m4a` |
 | make-4-3-7 | 4 and 3 make 7. | `make-4-3-7.m4a` |
 | make-5-2-7 | 5 and 2 make 7. | `make-5-2-7.m4a` |
-| make-6-1-7 | 6 and 1 make 7. | `make-6-1-7.m4a` |
-| make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
 | make-2-6-8 | 2 and 6 make 8. | `make-2-6-8.m4a` |
 | make-3-5-8 | 3 and 5 make 8. | `make-3-5-8.m4a` |
 | make-4-4-8 | 4 and 4 make 8. | `make-4-4-8.m4a` |
 | make-5-3-8 | 5 and 3 make 8. | `make-5-3-8.m4a` |
-| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
-| make-7-1-8 | 7 and 1 make 8. | `make-7-1-8.m4a` |
-| make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
-| make-2-7-9 | 2 and 7 make 9. | `make-2-7-9.m4a` |
 | make-3-6-9 | 3 and 6 make 9. | `make-3-6-9.m4a` |
 | make-4-5-9 | 4 and 5 make 9. | `make-4-5-9.m4a` |
 | make-5-4-9 | 5 and 4 make 9. | `make-5-4-9.m4a` |
 | make-6-3-9 | 6 and 3 make 9. | `make-6-3-9.m4a` |
-| make-7-2-9 | 7 and 2 make 9. | `make-7-2-9.m4a` |
-| make-8-1-9 | 8 and 1 make 9. | `make-8-1-9.m4a` |
 
 ## 4. When the stack is right, making 10 (9)
 
@@ -114,7 +102,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-cargo-bay | And the Moon Base has a new Cargo bay! | `building-cargo-bay.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
-## 6. When the stack is wrong (17)
+## 6. When the stack is wrong (26)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -122,16 +110,25 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | not-full | Not full yet. | `not-full.m4a` |
 | count-spaces | Count the empty spaces. | `count-spaces.m4a` |
 | make-1-3-4 | 1 and 3 make 4. | `make-1-3-4.m4a` |
+| make-1-5-6 | 1 and 5 make 6. | `make-1-5-6.m4a` |
 | make-2-2-4 | 2 and 2 make 4. | `make-2-2-4.m4a` |
 | make-3-1-4 | 3 and 1 make 4. | `make-3-1-4.m4a` |
-| make-7-4-11 | 7 and 4 make 11. | `make-7-4-11.m4a` |
-| make-8-3-11 | 8 and 3 make 11. | `make-8-3-11.m4a` |
-| make-8-4-12 | 8 and 4 make 12. | `make-8-4-12.m4a` |
+| make-2-5-7 | 2 and 5 make 7. | `make-2-5-7.m4a` |
+| make-5-1-6 | 5 and 1 make 6. | `make-5-1-6.m4a` |
+| make-2-7-9 | 2 and 7 make 9. | `make-2-7-9.m4a` |
+| make-6-2-8 | 6 and 2 make 8. | `make-6-2-8.m4a` |
+| make-1-6-7 | 1 and 6 make 7. | `make-1-6-7.m4a` |
+| make-1-7-8 | 1 and 7 make 8. | `make-1-7-8.m4a` |
+| make-1-8-9 | 1 and 8 make 9. | `make-1-8-9.m4a` |
 | make-2-9-11 | 2 and 9 make 11. | `make-2-9-11.m4a` |
 | make-3-8-11 | 3 and 8 make 11. | `make-3-8-11.m4a` |
 | make-4-7-11 | 4 and 7 make 11. | `make-4-7-11.m4a` |
 | make-5-6-11 | 5 and 6 make 11. | `make-5-6-11.m4a` |
 | make-6-5-11 | 6 and 5 make 11. | `make-6-5-11.m4a` |
+| make-7-2-9 | 7 and 2 make 9. | `make-7-2-9.m4a` |
+| make-7-4-11 | 7 and 4 make 11. | `make-7-4-11.m4a` |
+| make-8-1-9 | 8 and 1 make 9. | `make-8-1-9.m4a` |
+| make-8-3-11 | 8 and 3 make 11. | `make-8-3-11.m4a` |
 | make-9-2-11 | 9 and 2 make 11. | `make-9-2-11.m4a` |
 | make-9-3-12 | 9 and 3 make 12. | `make-9-3-12.m4a` |
 | make-9-4-13 | 9 and 4 make 13. | `make-9-4-13.m4a` |

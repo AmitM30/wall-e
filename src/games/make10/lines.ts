@@ -1,7 +1,8 @@
 import { BADGES, badgeLine, badgeNews, howLine, type Badge } from '../../core/badges';
 import { BUILDINGS, RANKS } from '../../core/stars';
 import type { Line } from '../../core/voice';
-import { bondItems, possibleOptions, type BondItem } from './items';
+import { possibleOptions, type BondItem } from './items';
+import { MAKE10_LEVELS, levelItems } from './levels';
 
 /**
  * Everything Make 10 says, as lines a parent can record one at a time.
@@ -97,8 +98,9 @@ export function lineGroups(): LineGroup[] {
   const oneToNine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const sixToNine = [6, 7, 8, 9];
   const fillable = [5, ...sixToNine, 10];
-  // From 1 in the tank upwards.
-  const items = (target: number) => bondItems(target).reverse();
+  // The rockets the levels have, once each though two levels share some. From 1 in the tank upwards.
+  const played = new Map(Object.values(MAKE10_LEVELS).flatMap(levelItems).map((i) => [i.key, i]));
+  const items = (target: number) => [...played.values()].filter((i) => i.target === target).sort((a, b) => a.have - b.have);
   const right = (target: number) => items(target).map((i) => sum(i, i.need));
   const everySum = fillable.flatMap(items).flatMap((i) => possibleOptions(i).sort((a, b) => a - b).map((n) => sum(i, n)));
   const fillsOne = new Set(fillable.flatMap(right).map((l) => l.key));

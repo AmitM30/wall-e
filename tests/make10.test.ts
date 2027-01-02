@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { expected, pickItem } from '../src/core/elo';
 import { applyAttempt, newSkillState } from '../src/core/progress';
-import { skillById } from '../src/core/skills';
-import { bondItems, makeOptions, possibleOptions } from '../src/games/make10/items';
-import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets } from '../src/games/make10/levels';
+import { bondItems, makeOptions, possibleOptions, type BondItem } from '../src/games/make10/items';
+import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets, levelItems } from '../src/games/make10/levels';
 import { tankPlaces } from '../src/games/make10/tank';
 
 const TARGETS = [5, 6, 7, 8, 9, 10];
@@ -38,24 +37,51 @@ describe('make-10 items', () => {
 
   it('lets a child master making 6 to 9 in two clean levels, and not in one', () => {
     let s = newSkillState('kid', 'bonds-6-9');
+    // The easier of its two levels, which moves the rating least.
+    const items = levelItems(MAKE10_LEVELS['make10:6']);
     // Likely to go well from the start.
-    expect(expected(s.theta, bondItems(6)[0].difficulty)).toBeGreaterThan(0.5);
-    for (const target of [6, 8]) {
+    expect(expected(s.theta, items[0].difficulty)).toBeGreaterThan(0.5);
+    for (let level = 0; level < 2; level++) {
       expect(s.state).not.toBe('mastered');
-      // Only the easiest, which move the rating least.
-      for (let n = 0; n < SESSION_LAUNCHES; n++) s = applyAttempt(s, bondItems(target)[0].difficulty, true, 1_000_000).next;
+      for (const item of items) s = applyAttempt(s, item.difficulty, true, 1_000_000).next;
     }
     expect(s.state).toBe('mastered');
   });
 
-  it('brings a new child gaps bigger than 3 too, once the two smallest have been', () => {
+  it('brings every missing number of 6 to 9 in a fair share of first plays, and 5 + 4 = 9 often', () => {
     const rng = steady();
-    const { startTheta } = skillById('bonds-6-9');
-    for (const target of [6, 7, 8, 9]) {
-      const played = bondItems(target).slice(0, 2).map((i) => i.key);
-      const gaps = Array.from({ length: 300 }, () => pickItem(startTheta, bondItems(target), played, rng).need);
-      expect(gaps.filter((need) => need > 3).length, `making ${target}`).toBeGreaterThan(60);
+    const plays = 2000;
+    const keys = ['make10:6', 'make10:7'];
+    /** In how many plays a level had a rocket missing this many, and how many had 5 + 4. */
+    const seen: Record<string, number> = {};
+    let fivePlusFour = 0;
+    for (let play = 0; play < plays; play++) {
+      // A new child, who gets every rocket of both levels right.
+      let s = newSkillState('kid', 'bonds-6-9');
+      for (const key of keys) {
+        const level = MAKE10_LEVELS[key];
+        const played: BondItem[] = [];
+        // Picked as the scene picks: not one of the last two of its size.
+        for (const target of launchTargets(level, rng)) {
+          const pool = levelItems(level).filter((i) => i.target === target);
+          const recent = played.filter((i) => i.target === target).slice(-2).map((i) => i.key);
+          const item = pickItem(s.theta, pool, recent, rng);
+          played.push(item);
+          s = applyAttempt(s, item.difficulty, true, 1_000_000).next;
+        }
+        for (const target of level.targets) {
+          expect(new Set(played.filter((i) => i.target === target).map((i) => i.key)).size).toBe(3);
+        }
+        for (const need of new Set(played.map((i) => i.need))) seen[`${key} ${need}`] = (seen[`${key} ${need}`] ?? 0) + 1;
+        if (played.some((i) => i.key === 'make9:have5')) fivePlusFour++;
+      }
     }
+    for (const key of keys) {
+      for (const need of MAKE10_LEVELS[key].needs ?? []) {
+        expect((seen[`${key} ${need}`] ?? 0) / plays, `${key}, ${need} missing`).toBeGreaterThan(0.6);
+      }
+    }
+    expect(fivePlusFour / plays).toBeGreaterThan(0.75);
   });
 
   it('always offers three different stacks, one of them right', () => {
