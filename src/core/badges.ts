@@ -1,4 +1,4 @@
-import { gameById } from './catalog';
+import { gameById, levelNumber } from './catalog';
 import type { StarMap } from './stars';
 import type { Line } from './voice';
 
@@ -31,7 +31,7 @@ export const BADGES: Badge[] = [
   {
     id: 'making-5',
     name: 'Making 5',
-    how: 'Get 2 stars on Make 10, level 1.',
+    how: `Get 2 stars on Make 10, level ${levelNumber('make10:1')}.`,
     stars: 2,
     levels: ['make10:1'],
     bg: 0x1d2b53,
@@ -40,7 +40,7 @@ export const BADGES: Badge[] = [
   {
     id: 'making-10',
     name: 'Making 10',
-    how: 'Get 2 stars on Make 10, level 5.',
+    how: `Get 2 stars on Make 10, level ${levelNumber('make10:5')}.`,
     stars: 2,
     levels: ['make10:5'],
     bg: 0x264653,
@@ -58,7 +58,7 @@ export const BADGES: Badge[] = [
   {
     id: 'first-landing',
     name: 'First landing',
-    how: 'Get 1 star on Lunar Lander, mission 1.',
+    how: `Get 1 star on Lunar Lander, mission ${levelNumber('lander:1')}.`,
     stars: 1,
     levels: ['lander:1'],
     bg: 0x241b4b,
@@ -85,7 +85,7 @@ export const BADGES: Badge[] = [
   {
     id: 'mars-pilot',
     name: 'Mars pilot',
-    how: 'Get 1 star on Lunar Lander, mission 4.',
+    how: `Get 1 star on Lunar Lander, mission ${levelNumber('lander:4')}.`,
     stars: 1,
     levels: ['lander:4'],
     bg: 0x1a1a3e,
@@ -94,7 +94,7 @@ export const BADGES: Badge[] = [
   {
     id: 'heavy-lifter',
     name: 'Heavy lifter',
-    how: 'Get 1 star on Lunar Lander, mission 5.',
+    how: `Get 1 star on Lunar Lander, mission ${levelNumber('lander:5')}.`,
     stars: 1,
     levels: ['lander:5'],
     bg: 0x35639c,

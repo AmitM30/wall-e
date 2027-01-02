@@ -1,21 +1,24 @@
 import * as Phaser from 'phaser';
 import { newBadges } from '../../core/badges';
-import { gameById, isLevelOpen, nextLevel } from '../../core/catalog';
+import { gameById } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
 import { glow, glowsAfter } from '../../core/glow';
+import { levelPath } from '../../core/levelPath';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
-import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor, type StarMap } from '../../core/stars';
+import { SKILLS } from '../../core/skills';
+import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, rankFor } from '../../core/stars';
 import { getTreats } from '../../core/treats';
 import type { SkillState } from '../../core/store';
 import { syncNow } from '../../core/sync';
-import { C, H, HEX, W, badgePatch, button, drawStar, homeButton, starRow, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, badgePatch, button, drawStar, homeButton, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { makeOptions, type BondItem } from './items';
-import { MAKE10_LEVELS, levelItems, starsForLaunches } from './levels';
+import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets, levelItems, starsForLaunches } from './levels';
 import { countLines, countSpeechMs, endLines, roundLines, sumLines, type LevelEnd } from './lines';
+import { tankPlaces } from './tank';
 
 /**
  * Make-10 Block Builder (ages 5-6).
@@ -28,7 +31,6 @@ import { countLines, countSpeechMs, endLines, roundLines, sumLines, type LevelEn
 
 const GAME = 'make10';
 const ENTRY = gameById(GAME);
-const SESSION_LAUNCHES = 6;
 
 const S = BLOCK;
 const GAP = 6;
@@ -36,13 +38,12 @@ const ROCKET_X = 300;
 const GROUND_Y = 690;
 const BODY_BOTTOM = GROUND_Y - 34;
 const TANK_BOTTOM = BODY_BOTTOM - 18;
-const TANK_H = 5 * S + 4 * GAP;
-const TANK_TOP = TANK_BOTTOM - TANK_H;
-const BODY_TOP = TANK_TOP - 18;
-const NOSE_TOP = BODY_TOP - 90;
 const STACK_X = [610, 770, 930];
 const STACK_BASE_Y = 620;
 const DROP_X = 480;
+
+/** The length of `n` blocks in a row, or of a stack of them. */
+const blocksLong = (n: number): number => n * S + (n - 1) * GAP;
 
 interface Stack {
   n: number;
@@ -63,9 +64,10 @@ interface Round {
 export class Make10Scene extends Phaser.Scene {
   private childId = '';
   private visit = 0;
-  private levelIndex = 0;
+  private levelKey = '';
+  /** The tank size of each launch of this level. */
+  private targets: number[] = [];
   private firstTryRight = 0;
-  private stars: StarMap = {};
   private launches = 0;
   private busy = true;
   private round!: Round;
@@ -81,7 +83,8 @@ export class Make10Scene extends Phaser.Scene {
   private dimRightStack: (() => void) | null = null;
   /** Whether the right stack is to glow whenever no stack is in hand. */
   private helpDue = false;
-  private recentKeys: string[] = [];
+  /** The items of this level so far. */
+  private playedKeys: string[] = [];
   private states: Record<string, SkillState> = {};
   private firstEver = false;
   private roundObjects: Phaser.GameObjects.GameObject[] = [];
@@ -100,7 +103,7 @@ export class Make10Scene extends Phaser.Scene {
     this.dimRightStack = null;
     this.helpDue = false;
     this.pips = [];
-    this.recentKeys = [];
+    this.playedKeys = [];
     this.roundObjects = [];
 
     starfield(this, 90, GROUND_Y);
@@ -113,57 +116,15 @@ export class Make10Scene extends Phaser.Scene {
     const visit = ++this.visit;
     void getStars(this.childId).then((stars) => {
       if (visit !== this.visit || !this.scene.isActive()) return;
-      this.stars = stars;
-      this.showLevels();
+      levelPath(this, ENTRY, stars, (index) => this.startLevel(index));
     });
   }
 
   // ---------------------------------------------------------------- levels
 
-  /** The level path: five stops, each with its stars. Pictures, not words. */
-  private showLevels(): void {
-    const shown: Phaser.GameObjects.GameObject[] = [];
-    const title = txt(this, W / 2, 110, ENTRY.title, 44);
-    const path = this.add.graphics();
-    shown.push(title, path);
-    const next = nextLevel(ENTRY, this.stars);
-    const spot = (i: number) => ({ x: 150 + i * 181, y: i % 2 === 0 ? 400 : 310 });
-    path.lineStyle(6, C.panelEdge, 1);
-    for (let i = 0; i < ENTRY.levels.length - 1; i++) {
-      const a = spot(i);
-      const b = spot(i + 1);
-      path.lineBetween(a.x, a.y, b.x, b.y);
-    }
-    ENTRY.levels.forEach((level, i) => {
-      const { x, y } = spot(i);
-      const open = isLevelOpen(ENTRY, this.stars, i);
-      const earned = this.stars[level.key] ?? 0;
-      const g = this.add.graphics();
-      g.fillStyle(open ? C.sky : C.panel, 1).fillCircle(0, 0, 62);
-      g.lineStyle(6, earned >= ENTRY.unlockStars ? C.good : open ? C.fresh : C.panelEdge, 1).strokeCircle(0, 0, 62);
-      const num = txt(this, 0, -2, String(i + 1), 56, open ? HEX.ink : HEX.dim);
-      const node = this.add.container(x, y, [g, num]).setName(`stop-${i + 1}`);
-      node.setSize(132, 132);
-      shown.push(node, starRow(this, x, y + 92, earned, 15));
-      shown.push(txt(this, x, y + 130, level.name, 20, open ? HEX.ink : HEX.dim, false));
-      if (open) {
-        node.setInteractive({ useHandCursor: true });
-        node.on('pointerup', () => {
-          sfx.tap();
-          this.tweens.killTweensOf(node);
-          shown.forEach((o) => o.destroy());
-          this.startLevel(i);
-        });
-      }
-      // A slow breath on the level to play next: an invitation, and nothing starts by itself.
-      if (i === next) {
-        this.tweens.add({ targets: node, scale: 1.1, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      }
-    });
-  }
-
   private startLevel(index: number): void {
-    this.levelIndex = index;
+    this.levelKey = ENTRY.levels[index].key;
+    this.targets = launchTargets(MAKE10_LEVELS[this.levelKey]);
     const ground = this.add.graphics();
     ground.fillStyle(C.hullDark, 1).fillRect(ROCKET_X - 130, GROUND_Y - 8, 260, 12);
     ground.fillStyle(C.groundDark, 1).fillRoundedRect(540, STACK_BASE_Y + 6, 460, 18, 8);
@@ -185,19 +146,21 @@ export class Make10Scene extends Phaser.Scene {
   }
 
   private async loadStates(): Promise<void> {
-    const s5 = await getSkillState(this.childId, 'bonds-5');
-    const s10 = await getSkillState(this.childId, 'bonds-10');
-    this.states = { 'bonds-5': s5, 'bonds-10': s10 };
-    this.firstEver = s5.attempts === 0 && s10.attempts === 0;
+    const skills = SKILLS.filter((s) => s.games.includes(GAME));
+    const states = await Promise.all(skills.map((s) => getSkillState(this.childId, s.id)));
+    this.states = Object.fromEntries(states.map((s) => [s.skillId, s]));
+    this.firstEver = states.every((s) => s.attempts === 0);
   }
 
   // ---------------------------------------------------------------- rounds
 
-  /** Pick from this level's pool, aiming for about an 80% chance of success. */
+  /** Pick from this level's pool for the next size of tank, aiming for about an 80% chance of success. */
   private pickRound(): Round {
-    const pool = levelItems(MAKE10_LEVELS[this.levelIndex]);
-    const item = pickItem(this.states[pool[0].skillId].theta, pool, this.recentKeys);
-    this.recentKeys = [...this.recentKeys, item.key].slice(-2);
+    const pool = levelItems(MAKE10_LEVELS[this.levelKey]).filter((i) => i.target === this.targets[this.launches]);
+    // Not one of the last two of this size.
+    const recent = this.playedKeys.filter((key) => pool.some((i) => i.key === key)).slice(-2);
+    const item = pickItem(this.states[pool[0].skillId].theta, pool, recent);
+    this.playedKeys.push(item.key);
     return { item, options: makeOptions(item), tries: 0, startedAt: this.time.now };
   }
 
@@ -228,42 +191,43 @@ export class Make10Scene extends Phaser.Scene {
     options.forEach((n, i) => this.buildStack(n, STACK_X[i], i));
   }
 
-  private buildRocket(target: 5 | 10, have: number): void {
-    const cols = target / 5;
-    const tankW = cols * S + (cols - 1) * GAP;
-    const bodyW = tankW + 40;
+  /** The rocket is as big as its tank, and always stands on the pad. */
+  private buildRocket(target: number, have: number): void {
+    const places = tankPlaces(target);
+    const cols = Math.max(...places.map((p) => p.col)) + 1;
+    const rows = Math.max(...places.map((p) => p.row)) + 1;
+    this.slots = places.map(({ col, row }) => ({
+      x: (col - (cols - 1) / 2) * (S + GAP),
+      y: TANK_BOTTOM - S / 2 - row * (S + GAP),
+    }));
+    const bodyW = blocksLong(cols) + 40;
+    const bodyTop = TANK_BOTTOM - blocksLong(rows) - 18;
     this.bodyW = bodyW;
     const g = this.add.graphics();
-    // Fins, engine, hull, nose, then the tank window.
+    // Fins, engine, hull, nose.
     g.fillStyle(C.accentDark, 1);
     g.fillTriangle(-bodyW / 2, BODY_BOTTOM, -bodyW / 2 - 44, BODY_BOTTOM + 26, -bodyW / 2, BODY_BOTTOM - 110);
     g.fillTriangle(bodyW / 2, BODY_BOTTOM, bodyW / 2 + 44, BODY_BOTTOM + 26, bodyW / 2, BODY_BOTTOM - 110);
     g.fillStyle(C.hullDark, 1).fillRect(-24, BODY_BOTTOM, 48, 22);
-    g.fillStyle(C.hull, 1).fillRoundedRect(-bodyW / 2, BODY_TOP, bodyW, BODY_BOTTOM - BODY_TOP, 14);
-    g.fillStyle(C.accent, 1).fillTriangle(-bodyW / 2, BODY_TOP + 12, 0, NOSE_TOP, bodyW / 2, BODY_TOP + 12);
-    g.fillStyle(C.slot, 1).fillRect(-tankW / 2 - 6, TANK_TOP - 6, tankW + 12, TANK_H + 12);
+    g.fillStyle(C.hull, 1).fillRoundedRect(-bodyW / 2, bodyTop, bodyW, BODY_BOTTOM - bodyTop, 14);
+    g.fillStyle(C.accent, 1).fillTriangle(-bodyW / 2, bodyTop + 12, 0, bodyTop - 90, bodyW / 2, bodyTop + 12);
 
-    this.glow = this.add.graphics();
-    this.glow.lineStyle(6, C.freshLight, 1).strokeRect(-tankW / 2 - 9, TANK_TOP - 9, tankW + 18, TANK_H + 18);
-    this.glow.setVisible(false);
+    // The tank window goes round the places there are: beside a single one on top is plain hull.
+    const around = (color: number, pad: number) => {
+      const shape = this.add.graphics().fillStyle(color, 1);
+      for (const { x, y } of this.slots) shape.fillRect(x - S / 2 - pad, y - S / 2 - pad, S + 2 * pad, S + 2 * pad);
+      return shape;
+    };
+    this.glow = around(C.freshLight, 12).setVisible(false);
 
-    this.rocket = this.add.container(ROCKET_X, 0, [g, this.glow]);
+    this.rocket = this.add.container(ROCKET_X, 0, [g, this.glow, around(C.slot, 6)]);
     this.rocket.setDepth(10);
     this.roundObjects.push(this.rocket);
-
-    this.slots = [];
-    for (let i = 0; i < target; i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = -tankW / 2 + S / 2 + col * (S + GAP);
-      const y = TANK_BOTTOM - S / 2 - row * (S + GAP);
-      this.slots.push({ x, y });
-      this.rocket.add(this.add.image(x, y, i < have ? 'block-fuel' : 'slot'));
-    }
+    this.slots.forEach(({ x, y }, i) => this.rocket.add(this.add.image(x, y, i < have ? 'block-fuel' : 'slot')));
   }
 
   private buildStack(n: number, x: number, index: number): void {
-    const height = n * S + (n - 1) * GAP;
+    const height = blocksLong(n);
     const blocks: Phaser.GameObjects.Image[] = [];
     for (let k = 0; k < n; k++) {
       blocks.push(this.add.image(0, height / 2 - S / 2 - k * (S + GAP), 'block-fresh'));
@@ -479,7 +443,7 @@ export class Make10Scene extends Phaser.Scene {
       this.tweens.add({
         targets: dot,
         x: ROCKET_X,
-        y: (TANK_TOP + TANK_BOTTOM) / 2,
+        y: (this.slots[0].y + this.slots[this.slots.length - 1].y) / 2,
         duration: 1100,
         ease: 'Sine.easeInOut',
         repeat: 2,
@@ -604,7 +568,7 @@ export class Make10Scene extends Phaser.Scene {
   private async award(): Promise<LevelEnd> {
     const stars = starsForLaunches(this.firstTryRight, this.launches);
     const familyBefore = await familyStars();
-    const award = await awardStars(this.childId, ENTRY.levels[this.levelIndex].key, stars);
+    const award = await awardStars(this.childId, this.levelKey, stars);
     void syncNow();
     const before = rankFor(award.total - award.gained);
     const after = rankFor(award.total);

@@ -29,6 +29,16 @@ export const SKILLS: Skill[] = [
     masteryTheta: 960,
   },
   {
+    id: 'bonds-6-9',
+    band: 'junior',
+    name: 'Making 6 to 9',
+    prereqs: ['bonds-5'],
+    ncert: 'Class 1, Joyful Mathematics',
+    games: ['make10'],
+    startTheta: 925,
+    masteryTheta: 1030,
+  },
+  {
     id: 'bonds-10',
     band: 'junior',
     name: 'Making 10',
