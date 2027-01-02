@@ -40,7 +40,8 @@ There are no coins, shops, streaks or leaderboards.
 1. **The concept is the controller.** If you can win without the maths, redesign the game.
 2. **No reading for ages 5-6.** Voice, numerals and animation only.
 3. **Failure is cheap.** Make-10 has no fail state; the lander crashes and retries at once.
-4. **Symbols beside mechanics.** Every action shows its number sentence or its sum.
+4. **Symbols beside mechanics.** Every action shows its number sentence or its sum, once the game has taught it.
+   The Lander brings one idea at a time: no word, unit or number shows before the mission that teaches it.
 5. **Rewards inform, never pay.** No currency, loot or guilt streaks.
 
 ## Run it
@@ -86,7 +87,7 @@ src/
                           and the player's card with the sash of badges
   games/
     make10/               one folder per game; lines.ts holds all that Make 10 says
-    lander/
+    lander/               stages.ts says what each mission may show; words.ts holds all a child reads
   parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
   progress/               the progress page (progress.html), for a parent's phone
 worker/                   the sync service: Cloudflare Worker and its D1 migrations

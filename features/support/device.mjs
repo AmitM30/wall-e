@@ -131,13 +131,14 @@ export class Device {
 
   // ---- The canvas. Phaser draws it, so its text is read from the running scene.
 
-  /** The text a scene shows now, each with its place. Empty if that scene is not on screen. */
+  /** The text a scene shows now, each with its place; what is hidden is left out. Empty if that scene is not on screen. */
   texts(scene) {
     return this.page.evaluate((key) => {
       const scenes = window.__wallE?.game.scene;
       if (!scenes?.isActive(key)) return [];
       const collect = (objects, x0, y0) =>
         objects.flatMap((o) => {
+          if (!o.visible) return [];
           if (o.type === 'Text') return [{ text: o.text, x: x0 + o.x, y: y0 + o.y }];
           return o.list ? collect(o.list, x0 + o.x, y0 + o.y) : [];
         });
