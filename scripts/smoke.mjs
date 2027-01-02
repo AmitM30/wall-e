@@ -456,6 +456,10 @@ try {
   await page.screenshot({ path: `${SHOTS}/16-parent.png`, fullPage: true });
   const parentText = await page.$eval('#parent', (e) => e.textContent);
   check(parentText.includes('Comet') && parentText.includes('Orbit'), 'the parent page lists both players');
+  const byGame = await page.$$eval('#parent .by-game tbody tr', (rows) => rows.map((r) => r.cells[0].textContent));
+  check(byGame.join() === 'Make 10,Lunar Lander', `and what each played this week, by game: ${byGame}`);
+  const notPlayed = await page.$$eval('#parent .not-played', (lines) => lines.map((l) => l.textContent));
+  check(notPlayed.join(' ') === 'Not played on this device this week: Lunar Lander. Not played on this device this week: Make 10.', 'and what they did not');
   const version = await page.$eval('#parent .version', (e) => e.textContent);
   check(VERSION.test(version), `the parent page shows the version: "${version}"`);
   check((await page.$eval('#new-version', (e) => e.textContent)) === '', 'and no news of another one');
@@ -603,6 +607,47 @@ try {
   check((await page.$eval('.version', (e) => e.textContent)) === version, 'the progress page shows the same version');
 
   check(syncCalls.length === 0, 'without a family code nothing was sent to the sync service');
+
+  // ---- The week by game on a phone, from made-up answers: the service of today, then one from before it sent games
+  const showFamily = async (withGame) => {
+    const phone = await browser.newPage();
+    await phone.setViewport({ width: 390, height: 844 });
+    phone.on('pageerror', (e) => errors.push(String(e)));
+    await phone.evaluateOnNewDocument((games) => {
+      const ts = Date.now() - 1000;
+      const attempt = (gameId, itemKey) => ({ childId: 'a', ts, responseMs: 900, ...(games ? { gameId, itemKey } : {}) });
+      const family = {
+        profiles: [
+          { id: 'a', tag: 'Comet', age: 6, avatar: 0, createdAt: 1, mergedInto: null },
+          { id: 'b', tag: 'Nova', age: 5, avatar: 1, createdAt: 2, mergedInto: null },
+        ],
+        stars: {},
+        skills: [],
+        treats: null,
+        attempts: [attempt('make10', 'make10:have7'), attempt('make10', 'make10:have8'), attempt('lander', 'lander:m1')],
+      };
+      window.fetch = async () => new Response(JSON.stringify(family), { headers: { 'Content-Type': 'application/json' } });
+    }, withGame);
+    await phone.goto(`${URL}progress.html`, { waitUntil: 'load' });
+    await phone.waitForSelector('#code', { visible: true });
+    await phone.type('#code', 'ABCD-EFGH');
+    await phone.click('#open');
+    await phone.waitForSelector('#children article');
+    return phone;
+  };
+  const phone = await showFamily(true);
+  check((await phone.$$('.by-game tbody tr')).length === 2, 'the progress page shows a row for each game played');
+  check((await phone.$$('.not-played')).length === 0, 'and no list of games for a child who has never played');
+  check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'and it fits a phone');
+  await phone.screenshot({ path: `${SHOTS}/24-progress-by-game.png`, fullPage: true });
+  // Forget the code, so the next page asks for it again.
+  await phone.evaluate(() => localStorage.clear());
+  await phone.close();
+  const old = await showFamily(false);
+  check(!(await old.$('.by-game')) && !(await old.$('.not-played')), 'with no game in the answer, the table is left out');
+  check(await old.$('.week'), 'and the minutes each day are still there');
+  await old.evaluate(() => localStorage.clear());
+  await old.close();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');

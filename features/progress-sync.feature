@@ -21,6 +21,7 @@ Feature: A child's progress follows them between devices
     When a parent opens the progress page on a phone and enters the family code
     Then the page shows "Comet" and "Orbit"
     And it shows the stars, rank and minutes "Orbit" played today
+    And it shows what "Orbit" played this week, by game
 
   Scenario: Playing offline still works, and the attempts arrive later
     Given "Orbit", age 11, plays on the tablet with a family code
