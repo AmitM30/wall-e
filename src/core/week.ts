@@ -28,12 +28,13 @@ export interface Week {
 }
 
 /**
- * What one item key names for certain, and what to call it. A lander key is a
- * mission, which is a level. A Make 10 key is a question, which more than one
+ * What one item key names for certain, and what to call it. A Push and Roll key
+ * is a level, and a lander key a mission, which is a level. A Make 10 key is a question, which more than one
  * level may ask, so its level is not known.
  */
 const TRIED = new Map([
   ['make10', { key: /./, one: 'different question', many: 'different questions' }],
+  ['push-roll', { key: /^push-roll:\d+$/, one: 'level', many: 'levels' }],
   ['lander', { key: /^lander:m\d+$/, one: 'level', many: 'levels' }],
 ]);
 

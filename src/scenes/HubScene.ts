@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { drawAvatar } from '../core/avatars';
-import { fitsAge, gameStars, gamesFor, type GameEntry } from '../core/catalog';
+import { CATALOG, fitsAge, gameStars, type GameEntry } from '../core/catalog';
 import { clearActive, loadActive, type Profile } from '../core/profiles';
 import { unlockAudio, sfx } from '../core/sfx';
 import { BUILDINGS, familyStars, getStars, nextBuildingAt, rankFor, totalStars, type StarMap } from '../core/stars';
@@ -13,11 +13,12 @@ import { openParent } from '../parent/parent';
 import { openPlayerCard } from './playerCard';
 
 const GROUND_Y = 650;
-const TILE_X = [W / 2 - 230, W / 2 + 230];
+const TILE_W = 312;
+const TILE_X = [W / 2 - 330, W / 2, W / 2 + 330];
 
 /**
  * Home screen: who is playing and their rank, every game with the ones for
- * this player's age first, and the Moon Base the whole family is building.
+ * this player's age marked, and the Moon Base the whole family is building.
  */
 export class HubScene extends Phaser.Scene {
   private visit = 0;
@@ -66,9 +67,7 @@ export class HubScene extends Phaser.Scene {
     const stars = await getStars(profile.id);
     this.badge(profile, stars);
 
-    gamesFor(profile.age)
-      .slice(0, TILE_X.length)
-      .forEach((game, i) => this.tile(TILE_X[i], 300, game, profile, stars));
+    CATALOG.forEach((game, i) => this.tile(TILE_X[i], 300, game, profile, stars));
 
     const family = await familyStars();
     const next = nextBuildingAt(family);
@@ -144,7 +143,7 @@ export class HubScene extends Phaser.Scene {
   }
 
   private tile(x: number, y: number, game: GameEntry, profile: Profile, stars: StarMap): void {
-    const w = 400;
+    const w = TILE_W;
     const h = 330;
     const fit = fitsAge(game, profile.age);
     const g = this.add.graphics();
@@ -153,8 +152,9 @@ export class HubScene extends Phaser.Scene {
     if (fit) g.lineStyle(4, C.fresh, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
     const artG = this.add.graphics();
     if (game.id === 'make10') this.drawRocketArt(artG);
+    else if (game.id === 'push-roll') this.drawCartArt(artG);
     else this.drawLanderArt(artG);
-    const t = txt(this, 0, 92, game.title, 38);
+    const t = txt(this, 0, 92, game.title, 34);
     const earned = gameStars(game, stars);
     const sg = this.add.graphics();
     drawStar(sg, -52, 134, 11, true);
@@ -198,6 +198,24 @@ export class HubScene extends Phaser.Scene {
       g.fillStyle(i < 6 ? C.fuel : C.slot, 1).fillRect(bx, by, 21, 16);
       if (i >= 6) g.lineStyle(2, C.slotEdge, 1).strokeRect(bx + 1, by + 1, 19, 14);
     }
+  }
+
+  private drawCartArt(g: Phaser.GameObjects.Graphics): void {
+    // A cart rolling down to its pad.
+    g.fillStyle(C.panelEdge, 1).fillTriangle(-118, -70, -118, 12, -8, 12);
+    g.fillStyle(C.ground, 1).fillRect(-122, 12, 244, 12);
+    g.fillStyle(C.hull, 1).fillRoundedRect(56, 6, 60, 8, 4);
+    g.fillStyle(C.fuelLight, 1).fillRect(83, -62, 5, 68);
+    g.fillStyle(C.good, 1).fillTriangle(88, -62, 118, -50, 88, -38);
+    g.fillStyle(C.accent, 1).fillRoundedRect(-36, -42, 72, 34, 8);
+    g.fillStyle(C.accentDark, 1).fillRect(-36, -18, 72, 10);
+    g.fillStyle(C.hull, 1).fillCircle(2, -56, 17);
+    g.fillStyle(C.slot, 1).fillRoundedRect(-6, -63, 22, 13, 6);
+    for (const x of [-20, 20]) {
+      g.fillStyle(C.skyDeep, 1).fillCircle(x, -1, 13);
+      g.fillStyle(C.hullDark, 1).fillCircle(x, -1, 5);
+    }
+    g.fillStyle(C.freshLight, 0.8).fillRect(-92, -34, 40, 5).fillRect(-78, -18, 28, 5);
   }
 
   private drawLanderArt(g: Phaser.GameObjects.Graphics): void {

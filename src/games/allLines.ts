@@ -2,6 +2,7 @@ import { BADGES, badgeLine, badgeNews, howLine } from '../core/badges';
 import { TREAT, buildingLine, rankLine, starsLine, type LineGroup } from '../core/endLines';
 import { BUILDINGS, RANKS } from '../core/stars';
 import { make10Lines } from './make10/lines';
+import { pushRollLines } from './pushroll/lines';
 
 /**
  * Every line there is to record, in the order worth recording: most often heard first.
@@ -10,7 +11,7 @@ import { make10Lines } from './make10/lines';
 export function lineGroups(): LineGroup[] {
   const make10 = make10Lines();
   const fromMake10 = BADGES.filter((b) => b.levels.some((key) => key.startsWith('make10:')));
-  const fromLander = BADGES.filter((b) => !fromMake10.includes(b));
+  const badgesOf = (game: string) => BADGES.filter((b) => b.levels.some((key) => key.startsWith(`${game}:`)));
   return [
     ...make10.play,
     {
@@ -25,9 +26,10 @@ export function lineGroups(): LineGroup[] {
       ],
     },
     make10.wrong,
+    pushRollLines(),
     {
-      title: "Lunar Lander's badges, and how to earn each badge",
-      lines: [...fromLander.map(badgeLine), ...BADGES.map(howLine)],
+      title: 'The badges of the other games, and how to earn each badge',
+      lines: [...badgesOf('push-roll'), ...badgesOf('lander')].map(badgeLine).concat(BADGES.map(howLine)),
     },
   ];
 }

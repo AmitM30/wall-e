@@ -133,10 +133,22 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-9-3-12 | 9 and 3 make 12. | `make-9-3-12.m4a` |
 | make-9-4-13 | 9 and 4 make 13. | `make-9-4-13.m4a` |
 
-## 7. Lunar Lander's badges, and how to earn each badge (13)
+## 7. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
+| push-farther | A bigger push goes farther. | `push-farther.m4a` |
+| push-friction | Rough ground slows you down sooner. That is friction. | `push-friction.m4a` |
+| push-heavy | A heavy cart needs a bigger push. | `push-heavy.m4a` |
+| push-slope | A higher start rolls faster. | `push-slope.m4a` |
+| push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
+
+## 8. The badges of the other games, and how to earn each badge (17)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| badge-first-roll | First roll. | `badge-first-roll.m4a` |
+| badge-perfect-stop | Perfect stop. | `badge-perfect-stop.m4a` |
 | badge-first-landing | First landing. | `badge-first-landing.m4a` |
 | badge-feather-landing | Feather landing. | `badge-feather-landing.m4a` |
 | badge-fuel-saver | Fuel saver. | `badge-fuel-saver.m4a` |
@@ -145,6 +157,8 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | how-making-5 | Get 2 stars on Make 10, level 1. | `how-making-5.m4a` |
 | how-making-10 | Get 2 stars on Make 10, level 7. | `how-making-10.m4a` |
 | how-perfect-ten | Get 3 stars on any Make 10 level. | `how-perfect-ten.m4a` |
+| how-first-roll | Get 1 star on Push and Roll, level 1. | `how-first-roll.m4a` |
+| how-perfect-stop | Get 3 stars on any Push and Roll level. | `how-perfect-stop.m4a` |
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |
 | how-feather-landing | Get 2 stars on any Lunar Lander mission. | `how-feather-landing.m4a` |
 | how-fuel-saver | Get 3 stars on any Lunar Lander mission. | `how-fuel-saver.m4a` |
