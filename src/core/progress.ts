@@ -96,7 +96,7 @@ export function recordAttempt(
   a: AttemptInput,
 ): Promise<{ state: SkillState; newlyMastered: boolean }> {
   const now = Date.now();
-  // In one go: if a join landed in between, the skill would start from nothing and replace the real one.
+  // In one go: if a join landed in between, the skill would start from nothing, and this try would be lost in the fold.
   return store.atomic(async () => {
     await store.addAttempt({
       childId: await currentId(a.childId),

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { mergeFamily as mergeOnDevice } from '../src/core/merge';
 import { deleteFamily, mergeFamily, readProgress } from '../worker/src/db';
 import { cleanSyncRequest } from '../worker/src/validate';
 
@@ -128,6 +129,45 @@ describe('joining players at the sync service', () => {
     const other = await readProgress(db, 'other');
     expect(pointers(other)).toEqual({ b: null });
     expect(other.stars).toEqual({ b: { x: 1 } });
+  });
+});
+
+// One table for the device's merge and the service's SQL: they must always agree.
+describe('which copy of a skill is kept, on a device and at the sync service', () => {
+  // The rating tells the two copies apart.
+  const copy = (childId, { attempts, lastSeen }, theta) => ({ ...skill(childId, lastSeen), attempts, theta });
+  const here = { attempts: 5, lastSeen: 100 };
+  const cases = [
+    ['more tries but older', { attempts: 30, lastSeen: 50 }, 'sent'],
+    ['fewer tries but newer', { attempts: 1, lastSeen: 200 }, 'here'],
+    ['as many tries and newer', { attempts: 5, lastSeen: 101 }, 'sent'],
+    ['as many tries and older', { attempts: 5, lastSeen: 99 }, 'here'],
+    ['everything the same', here, 'here'],
+  ];
+  const EMPTY = { profiles: [], stars: {}, skills: [], treats: null };
+  const other = (body) => mergeFamily(db, 'other', cleanSyncRequest(body));
+
+  it.each(cases)('%s: sent by another device', async (_name, sent, kept) => {
+    const copies = { here: copy('a', here, 1000), sent: copy('a', sent, 900) };
+    const merged = mergeOnDevice({ ...EMPTY, skills: [copies.here] }, { ...EMPTY, skills: [copies.sent] }).merged;
+    expect(merged.skills).toEqual([copies[kept]]);
+
+    await other({ profiles: [player('a')], skills: [copies.here] });
+    const before = db.written();
+    expect((await other({ skills: [copies.sent] })).skills).toEqual([copies[kept]]);
+    // A copy that loses costs no writes.
+    if (kept === 'here') expect(db.written()).toBe(before);
+  });
+
+  it.each(cases)('%s: under two players who are joined', async (_name, sent, kept) => {
+    const copies = { here: copy('a', here, 1000), sent: copy('b', sent, 900) };
+    const skills = [copies.here, copies.sent];
+    const players = [player('a'), player('b', 'a')];
+    const expected = [{ ...copies[kept], childId: 'a' }];
+    expect(mergeOnDevice({ ...EMPTY, profiles: players, skills }, EMPTY).merged.skills).toEqual(expected);
+
+    await other({ profiles: [player('a'), player('b')], skills });
+    expect((await other({ profiles: players })).skills).toEqual(expected);
   });
 });
 

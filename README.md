@@ -100,6 +100,9 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 - The service keeps each child's tag, age, character, stars, skills and attempts,
   and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.
+- Where two devices differ, the higher star count is kept. Of two copies of a skill,
+  the one with more tries behind it is kept whole, and with as many tries, the one
+  practised later.
 - A child with a player on two devices shows twice after linking. A parent can join
   the two on the parent page, with or without a code. The newer player always goes
   into the older one, and stays as a hidden pointer so that every device follows.

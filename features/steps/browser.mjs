@@ -128,6 +128,41 @@ Given('the {word} holds progress saved by the previous version', async function 
   await device.page.evaluate(writePreviousProgress, this.previous);
 });
 
+// ---- Practice, put straight into the device's storage: nobody plays 30 rounds by hand here
+
+Given('{string} has practised {int} try/tries on the {word}', async function (tag, tries, name) {
+  const device = await this.device(name);
+  const profiles = (await device.saved('kv')).find((row) => row.key === 'profiles').value;
+  const skill = {
+    childId: profiles.find((p) => p.tag === tag && !p.mergedInto).id,
+    skillId: 'bonds-10',
+    theta: 900 + tries * 10,
+    attempts: tries,
+    // Each one written is practised later than the one before.
+    lastSeen: Date.now(),
+    nextReview: null,
+    reviewStep: 0,
+    state: 'practising',
+    recent: Array(Math.min(tries, 10)).fill(1),
+  };
+  await device.keepSkill(skill);
+  (this.practised ??= new Map()).set(tries, skill);
+});
+
+Then('the {word}, the {word} and the family all have the {int} tries', async function (first, second, tries) {
+  // Whole, under whoever the child is on each: only the id may differ from what was written.
+  const { childId, ...expected } = this.practised.get(tries);
+  const rest = ({ childId, ...skill }) => skill;
+  for (const name of [first, second]) {
+    const device = await this.device(name);
+    await eventually(async () => assert.deepEqual((await device.saved('skills')).map(rest), [expected], name));
+  }
+  await eventually(async () => {
+    const response = await askProgress(this.service, this.code);
+    assert.deepEqual((await response.json()).skills.map(rest), [expected]);
+  });
+});
+
 // ---- Family codes
 
 When('a parent makes a family code on the {word}', async function (name) {

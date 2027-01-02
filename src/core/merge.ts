@@ -1,4 +1,4 @@
-import { foldJoined, joinedPlayers } from './join';
+import { foldJoined, joinedPlayers, richerSkill } from './join';
 import type { SyncResponse, WireProfile, WireSkill } from './syncContract';
 
 /**
@@ -41,7 +41,7 @@ export function mergeFamily(
   const skills = new Map(mine.skills.map((s) => [id(s), s]));
   for (const s of theirs.skills) {
     const here = skills.get(id(s));
-    if (here && s.lastSeen <= here.lastSeen) continue;
+    if (here && richerSkill(here, s) === here) continue;
     skills.set(id(s), s);
     changed = true;
   }

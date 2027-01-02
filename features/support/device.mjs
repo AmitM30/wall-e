@@ -413,6 +413,28 @@ export class Device {
     );
   }
 
+  /** Writes a skill state into storage, as if the child had practised it here. */
+  keepSkill(skill) {
+    return this.page.evaluate(
+      (row) =>
+        new Promise((resolve, reject) => {
+          const opening = indexedDB.open('wall-e');
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const writing = db.transaction('skills', 'readwrite');
+            writing.objectStore('skills').put(row);
+            writing.onerror = () => reject(writing.error);
+            writing.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        }),
+      skill,
+    );
+  }
+
   /** A child's stars, added up from what this device has kept. */
   async starsOf(tag) {
     const kv = new Map((await this.saved('kv')).map((row) => [row.key, row.value]));
