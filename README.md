@@ -112,6 +112,11 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 
 - The device's own copy is the one the games use. Sync runs when the hub opens and
   after each level, never blocks play, and sends what it missed next time.
+- A device sends a player only when that player was made, edited or joined on it, or when
+  the service turns out not to know them. An edit so reaches every linked device. If two
+  devices edit the same player, the one that syncs last wins.
+- A device that has not updated its game yet still sends all its players, and so can undo
+  an edit until it updates. An edit lost that way has to be made once more.
 - The service keeps each child's tag, age, character, stars, skills and attempts,
   and the family's treats, where the newest change wins.
   It stores only a hash of the family code, so a lost code cannot be recovered.
@@ -121,8 +126,6 @@ opens the progress page: https://amitm30.github.io/wall-e/progress.html
 - A child with a player on two devices shows twice after linking. A parent can join
   the two on the parent page, with or without a code. The newer player always goes
   into the older one, and stays as a hidden pointer so that every device follows.
-- A player edited on one device keeps the change there. Another linked device does not
-  take it over yet: it keeps its own copy of the tag, age and character, and sends that.
 - A parent can delete the online copy. Nothing is left but a mark that the code was
   deleted, so that no device can bring it back; each device keeps its own progress
   and is unlinked at its next sync. Cloudflare keeps point-in-time backups of the

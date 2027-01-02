@@ -345,6 +345,14 @@ try {
   await page.waitForSelector('#export');
   check((await page.$eval('#parent', (e) => e.textContent)).includes('Comet age 6'), '"Save" does too, and it shows the new age');
   check((await starsOf('Comet')) === 2, 'and the stars are still there');
+  // What a family code would send later: every player made or changed here, each once.
+  const toSend = () =>
+    page.evaluate(async () => {
+      const st = window.__wallE.store;
+      const ids = await st.get('unsentPlayers', []);
+      return (await st.get('profiles', [])).filter((p) => ids.includes(p.id)).map((p) => p.tag);
+    });
+  check((await toSend()).sort().join() === 'Comet,Orbit', 'and the player waits to be sent with the next sync');
   await page.screenshot({ path: `${SHOTS}/16b-parent-edited.png` });
   check(await page.$('#family-make'), 'the parent page offers to make a family code');
   await page.type('#family-input', 'abc');
@@ -408,6 +416,7 @@ try {
   await page.click('#box-yes');
   await waitFor(`document.querySelector('#family-msg').textContent.startsWith('Comet is one player now')`, 'the two players become one', 5000);
   check((await starsOf('Comet')) === 5, 'with the stars of both');
+  check((await toSend()).includes('comet'), 'and the join waits to be sent too');
   await page.click('#back');
 
   // ---- Progress page, as a parent would open it on a phone

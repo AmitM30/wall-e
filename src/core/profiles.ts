@@ -66,6 +66,7 @@ export async function joinPlayers(one: string, other: string): Promise<void> {
       'profiles',
       profiles.map((p) => (p === goes ? { ...p, mergedInto: stays.id } : p)),
     );
+    await store.sendPlayer(goes.id);
     await store.foldJoined();
   });
 }
@@ -85,7 +86,10 @@ export async function addProfile(tag: string, age: number, avatar: number): Prom
     mergedInto: null,
   };
   // In one go, so that players a sync brings at this moment are not written over.
-  await store.atomic(async () => store.set('profiles', [...(await allProfiles()), profile]));
+  await store.atomic(async () => {
+    await store.set('profiles', [...(await allProfiles()), profile]);
+    await store.sendPlayer(profile.id);
+  });
   return profile;
 }
 
@@ -95,10 +99,16 @@ export async function editProfile(id: string, tag: string, age: number, avatar: 
     // A sync may have joined this player into another since the parent opened the form.
     const now = await currentId(id);
     const profiles = await allProfiles();
+    const old = profiles.find((p) => p.id === now);
+    if (!old) return;
+    const edited = { ...old, ...chosen(tag, age, avatar) };
+    // "Save" with nothing changed is no edit: it must not undo one made on another device.
+    if (edited.tag === old.tag && edited.age === old.age && edited.avatar === old.avatar) return;
     await store.set(
       'profiles',
-      profiles.map((p) => (p.id === now ? { ...p, ...chosen(tag, age, avatar) } : p)),
+      profiles.map((p) => (p === old ? edited : p)),
     );
+    await store.sendPlayer(now);
   });
 }
 

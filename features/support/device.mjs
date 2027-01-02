@@ -126,6 +126,26 @@ export class Device {
     };
   }
 
+  /** Loses whatever is asked of the sync service, until the function this returns is called. */
+  async cutOffSync() {
+    const { page, syncUrl } = this;
+    let lost = 0;
+    const sort = (request) => {
+      if (!request.url().startsWith(syncUrl)) return request.continue();
+      // The question a browser asks first goes through, so that the sync itself is what fails.
+      if (request.method() === 'OPTIONS') return request.continue();
+      lost += 1;
+      return request.abort('failed');
+    };
+    await page.setRequestInterception(true);
+    page.on('request', sort);
+    return async () => {
+      await eventually(async () => assert.ok(lost > 0, `The ${this.name} should have tried to sync`));
+      page.off('request', sort);
+      await page.setRequestInterception(false);
+    };
+  }
+
   // ---- The canvas. Phaser draws it, so its text is read from the running scene.
 
   /** The text a scene shows now, each with its place. Empty if that scene is not on screen. */

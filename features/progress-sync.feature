@@ -69,6 +69,32 @@ Feature: A child's progress follows them between devices
     When the hub reopens on the tablet
     Then the tablet has one "Comet", with the stars earned on the laptop
 
+  Scenario: A device with its own player links to the family
+    Given "Comet", age 5, plays on the tablet with a family code
+    And "Orbit", age 11, plays on the laptop
+    When a parent enters the family code on the laptop
+    And the hub reopens on the tablet
+    Then the tablet has the players "Comet" and "Orbit"
+    And the laptop has the players "Comet" and "Orbit"
+
+  Scenario: A join reaches the other device, also when the first sync after it fails
+    Given "Comet", age 5, plays on the tablet and the laptop with one family code
+    And "Orbit", age 11, is made on the tablet as well
+    And the hub reopens on the laptop
+    And the laptop has the players "Comet" and "Orbit"
+    When a parent joins "Orbit" into "Comet" on the tablet, while the sync service cannot be reached
+    And the hub reopens on the tablet
+    And the hub reopens on the laptop
+    Then the laptop has the one player "Comet"
+
+  Scenario: A player made offline arrives
+    Given "Comet", age 5, plays on the tablet and the laptop with one family code
+    And the tablet goes offline
+    And "Orbit", age 11, is made on the tablet as well
+    When the tablet comes back online and the hub reopens
+    And the hub reopens on the laptop
+    Then the laptop has the players "Comet" and "Orbit"
+
   Scenario: A parent deletes the online copy
     Given "Orbit", age 11, plays on the tablet and the laptop with one family code
     And "Orbit" has landed mission 1 on the tablet

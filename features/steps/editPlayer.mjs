@@ -7,13 +7,15 @@ import { Then, When } from '@cucumber/cucumber';
 import { eventually } from '../support/device.mjs';
 import { askProgress } from '../support/service.mjs';
 
-/** From the hub and back to it. `meanwhile` happens after "Save" is tapped. */
+/** From the hub and back to it: one edit after the other. `meanwhile` happens once they are saved. */
 async function edit(device, tag, changes, meanwhile) {
   await device.openParentPage();
-  await device.editPlayer(tag, changes);
+  for (const change of [changes].flat()) {
+    await device.editPlayer(tag, change);
+    // The parent page is back.
+    await device.page.waitForSelector('#family-msg');
+  }
   await meanwhile?.();
-  // The parent page is back.
-  await device.page.waitForSelector('#family-msg');
   await device.closeParentPage();
 }
 
@@ -29,17 +31,24 @@ When(
 );
 
 When(
-  'a parent changes the age of {string} to {int} on the {word}, and taps age {int} and "Save" while it waits',
-  async function (tag, age, name, other) {
-    const device = await this.device(name);
-    await edit(device, tag, { age }, async () => {
-      await device.page.waitForFunction(() => document.querySelector('#hint')?.textContent === 'One moment...');
-      await device.pickAge(other);
-      await device.page.click('#create');
-      await this.letNewsArrive();
-    });
+  'a parent changes the age of {string} to {int}, then to {int}, on the {word} before the answer comes',
+  async function (tag, first, second, name) {
+    await edit(await this.device(name), tag, [{ age: first }, { age: second }], this.letNewsArrive);
   },
 );
+
+Then('the {word} keeps {string} at age {int}', async function (name, tag, age) {
+  const device = await this.device(name);
+  // A sync that is on its way may still change it.
+  await device.page.waitForNetworkIdle({ idleTime: 300 });
+  await eventually(async () => {
+    const { value } = (await device.saved('kv')).find((row) => row.key === 'profiles');
+    assert.deepEqual(
+      value.filter((p) => !p.mergedInto).map((p) => [p.tag, p.age]),
+      [[tag, age]],
+    );
+  });
+});
 
 /** All a device keeps, by table. */
 const kept = async (device) => ({
