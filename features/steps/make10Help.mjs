@@ -66,7 +66,12 @@ Given('the voice on the {word} takes {int} seconds to count', async function (na
 
 Then('it glowed on the {word} only after the voice had counted', async function (name) {
   const device = await this.device(name);
-  const { said, mayPick, glowed } = await device.page.evaluate(() => window.count);
+  // The light can be seen a frame before the clock above writes it down, and a slow machine has long frames.
+  const { said, mayPick, glowed } = await eventually(async () => {
+    const marks = await device.page.evaluate(() => window.count);
+    for (const mark of ['said', 'mayPick', 'glowed']) assert.ok(marks[mark], `The moment "${mark}" was never written down`);
+    return marks;
+  });
   assert.ok(glowed >= said, `The light came ${Math.round(said - glowed)} ms before the voice had finished`);
   // The voice takes far longer than the numbers on screen do.
   assert.ok(glowed - mayPick > 1000, `The light came only ${Math.round(glowed - mayPick)} ms after the child could pick`);
