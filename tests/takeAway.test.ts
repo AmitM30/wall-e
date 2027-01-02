@@ -57,8 +57,8 @@ describe('take-away items', () => {
 });
 
 describe('the take-away level', () => {
-  it('comes last on the path, and has one rocket of each size', () => {
-    expect(gameById('make10').levels.at(-1)).toMatchObject({ key: 'make10:8', name: 'Take away' });
+  it('comes after the filling levels on the path, and has one rocket of each size', () => {
+    expect(gameById('make10').levels.at(-2)).toMatchObject({ key: 'make10:8', name: 'Take away' });
     const plan = levelPlan('make10:8');
     expect(plan.take).toBe(true);
     expect(plan.items).toEqual(ITEMS);

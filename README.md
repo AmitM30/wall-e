@@ -4,7 +4,7 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
-| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9 and to 10, taking away within 10 |
+| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
 | Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
 | Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
 
@@ -30,10 +30,14 @@ number to make. A level with two numbers plays both, three launches each. With 6
 to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
 same. A level a child has opened stays open, also when new levels are put in before it.
 
-The last level is Take away. A rocket arrives with a full tank, too heavy to lift off, and a sign
+Then comes Take away. A rocket arrives with a full tank, too heavy to lift off, and a sign
 on it shows how many blocks may stay. The child drags a crate to the rocket, and that many blocks
 hop from the tank into it. Only the crate that leaves what the sign says lets the rocket go. Each
 tank size from 5 to 10 comes once, and after a second miss the blocks that have to go are counted.
+
+The last level is Make 20. The rocket has two tanks side by side, ten places each. The left one is
+full and the right one holds 1 to 9 blocks, which the child fills as in the first levels. It stands
+as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six rockets are the same.
 
 In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple
 enough to work out: twice the pull goes twice as far, twice the friction or twice the load half
@@ -210,7 +214,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: three games (Make 10 with eight levels, Push and Roll with five, Lunar Lander with five), players, stars, ranks, badges, three shared places to build,
+Done: three games (Make 10 with nine levels, Push and Roll with five, Lunar Lander with five), players, stars, ranks, badges, three shared places to build,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

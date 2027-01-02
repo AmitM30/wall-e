@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pickItem } from '../src/core/elo';
 import { applyAttempt, newSkillState } from '../src/core/progress';
 import { makeOptions } from '../src/games/make10/items';
-import { MAKE10_LEVELS, TAKE_LEVELS, launchTargets, levelPlan } from '../src/games/make10/levels';
+import { MAKE10_LEVELS, TAKE_LEVELS, launchTargets, levelPlan, notYetAgain } from '../src/games/make10/levels';
 
 /** The same numbers in every run, so that no test fails by chance. */
 const steady = (seed = 1) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -22,8 +22,7 @@ function places(key: string): number[] {
     const played: string[] = [];
     for (const target of launchTargets(plan, rng)) {
       const pool = plan.items.filter((i) => i.target === target);
-      const recent = played.filter((k) => pool.some((i) => i.key === k)).slice(-2);
-      const item = pickItem(s.theta, pool, recent, rng);
+      const item = pickItem(s.theta, pool, notYetAgain(played, pool), rng);
       played.push(item.key);
       s = applyAttempt(s, item.difficulty, true, 1_000_000).next;
       seen[makeOptions(item, rng).sort((a, b) => a - b).indexOf(item.need)]++;

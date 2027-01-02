@@ -138,7 +138,36 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | take-10-8 | 10 take away 8 leaves 2. | `take-10-8.m4a` |
 | take-10-9 | 10 take away 9 leaves 1. | `take-10-9.m4a` |
 
-## 7. When a level ends (32)
+## 7. Making 20, when a rocket arrives (10)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| how-many-20 | How many more to make 20? | `how-many-20.m4a` |
+| make-10-1-11 | 10 and 1 make 11. | `make-10-1-11.m4a` |
+| make-10-2-12 | 10 and 2 make 12. | `make-10-2-12.m4a` |
+| make-10-3-13 | 10 and 3 make 13. | `make-10-3-13.m4a` |
+| make-10-4-14 | 10 and 4 make 14. | `make-10-4-14.m4a` |
+| make-10-5-15 | 10 and 5 make 15. | `make-10-5-15.m4a` |
+| make-10-6-16 | 10 and 6 make 16. | `make-10-6-16.m4a` |
+| make-10-7-17 | 10 and 7 make 17. | `make-10-7-17.m4a` |
+| make-10-8-18 | 10 and 8 make 18. | `make-10-8-18.m4a` |
+| make-10-9-19 | 10 and 9 make 19. | `make-10-9-19.m4a` |
+
+## 8. When the stack is right, making 20 (9)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| make-11-9-20 | 11 and 9 make 20. | `make-11-9-20.m4a` |
+| make-12-8-20 | 12 and 8 make 20. | `make-12-8-20.m4a` |
+| make-13-7-20 | 13 and 7 make 20. | `make-13-7-20.m4a` |
+| make-14-6-20 | 14 and 6 make 20. | `make-14-6-20.m4a` |
+| make-15-5-20 | 15 and 5 make 20. | `make-15-5-20.m4a` |
+| make-16-4-20 | 16 and 4 make 20. | `make-16-4-20.m4a` |
+| make-17-3-20 | 17 and 3 make 20. | `make-17-3-20.m4a` |
+| make-18-2-20 | 18 and 2 make 20. | `make-18-2-20.m4a` |
+| make-19-1-20 | 19 and 1 make 20. | `make-19-1-20.m4a` |
+
+## 9. When a level ends (32)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -175,7 +204,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | building-robot-workshop | And the Ring Station has a new robot workshop! | `building-robot-workshop.m4a` |
 | treat-waiting | A family treat is waiting there! | `treat-waiting.m4a` |
 
-## 8. When the stack is wrong (34)
+## 10. When the stack is wrong (64)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -213,8 +242,38 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | make-8-4-12 | 8 and 4 make 12. | `make-8-4-12.m4a` |
 | make-9-2-11 | 9 and 2 make 11. | `make-9-2-11.m4a` |
 | make-9-3-12 | 9 and 3 make 12. | `make-9-3-12.m4a` |
+| make-11-7-18 | 11 and 7 make 18. | `make-11-7-18.m4a` |
+| make-11-8-19 | 11 and 8 make 19. | `make-11-8-19.m4a` |
+| make-12-6-18 | 12 and 6 make 18. | `make-12-6-18.m4a` |
+| make-12-7-19 | 12 and 7 make 19. | `make-12-7-19.m4a` |
+| make-12-9-21 | 12 and 9 make 21. | `make-12-9-21.m4a` |
+| make-13-5-18 | 13 and 5 make 18. | `make-13-5-18.m4a` |
+| make-13-6-19 | 13 and 6 make 19. | `make-13-6-19.m4a` |
+| make-13-8-21 | 13 and 8 make 21. | `make-13-8-21.m4a` |
+| make-13-9-22 | 13 and 9 make 22. | `make-13-9-22.m4a` |
+| make-14-4-18 | 14 and 4 make 18. | `make-14-4-18.m4a` |
+| make-14-5-19 | 14 and 5 make 19. | `make-14-5-19.m4a` |
+| make-14-7-21 | 14 and 7 make 21. | `make-14-7-21.m4a` |
+| make-14-8-22 | 14 and 8 make 22. | `make-14-8-22.m4a` |
+| make-15-3-18 | 15 and 3 make 18. | `make-15-3-18.m4a` |
+| make-15-4-19 | 15 and 4 make 19. | `make-15-4-19.m4a` |
+| make-15-6-21 | 15 and 6 make 21. | `make-15-6-21.m4a` |
+| make-15-7-22 | 15 and 7 make 22. | `make-15-7-22.m4a` |
+| make-16-2-18 | 16 and 2 make 18. | `make-16-2-18.m4a` |
+| make-16-3-19 | 16 and 3 make 19. | `make-16-3-19.m4a` |
+| make-16-5-21 | 16 and 5 make 21. | `make-16-5-21.m4a` |
+| make-16-6-22 | 16 and 6 make 22. | `make-16-6-22.m4a` |
+| make-17-1-18 | 17 and 1 make 18. | `make-17-1-18.m4a` |
+| make-17-2-19 | 17 and 2 make 19. | `make-17-2-19.m4a` |
+| make-17-4-21 | 17 and 4 make 21. | `make-17-4-21.m4a` |
+| make-17-5-22 | 17 and 5 make 22. | `make-17-5-22.m4a` |
+| make-18-1-19 | 18 and 1 make 19. | `make-18-1-19.m4a` |
+| make-18-3-21 | 18 and 3 make 21. | `make-18-3-21.m4a` |
+| make-18-4-22 | 18 and 4 make 22. | `make-18-4-22.m4a` |
+| make-19-2-21 | 19 and 2 make 21. | `make-19-2-21.m4a` |
+| make-19-3-22 | 19 and 3 make 22. | `make-19-3-22.m4a` |
 
-## 9. Take away, when the crate is wrong (3)
+## 11. Take away, when the crate is wrong (3)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -222,7 +281,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 10. Push and Roll (5)
+## 12. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -232,7 +291,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-slope | A higher start rolls faster. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
-## 11. The badges of the other games, and how to earn each badge (17)
+## 13. The badges of the other games, and how to earn each badge (17)
 
 | Key | Say this | File name |
 | --- | --- | --- |

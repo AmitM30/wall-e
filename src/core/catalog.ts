@@ -44,6 +44,7 @@ export const CATALOG: GameEntry[] = [
       { key: 'make10:4', name: 'Nearly empty' },
       { key: 'make10:5', name: 'All mixed' },
       { key: 'make10:8', name: 'Take away' },
+      { key: 'make10:9', name: 'Make 20' },
     ],
   },
   {

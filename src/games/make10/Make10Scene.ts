@@ -18,11 +18,12 @@ import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { fillPlay } from './fillPlay';
 import { makeOptions, type BondItem, type RoundItem } from './items';
-import { SESSION_LAUNCHES, launchTargets, levelPlan, smallestFirst, starsForLaunches } from './levels';
+import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst, starsForLaunches } from './levels';
 import { countSpeechMs } from './lines';
 import type { Drop, Play, Stack } from './play';
 import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
 import { takePlay } from './takePlay';
+import { twoTanks } from './tank';
 
 /**
  * Make-10 Block Builder (ages 5-6).
@@ -31,6 +32,8 @@ import { takePlay } from './takePlay';
  * The maths is the control: a stack that is too small leaves a gap, one that
  * is too big spills, and only the right one launches. There is no fail state
  * and no reading; a voice says each number sentence.
+ *
+ * Making 20 is a filling round with two tanks: a full ten, and one to fill.
  *
  * A take-away round is the same drag the other way: a crate takes blocks out
  * of a full tank. play.ts says what a kind of round does its own way.
@@ -117,7 +120,9 @@ export class Make10Scene extends Phaser.Scene {
     this.plan = levelPlan(this.levelKey);
     this.targets = launchTargets(this.plan);
     const ground = this.add.graphics();
-    ground.fillStyle(C.hullDark, 1).fillRect(ROCKET_X - 130, GROUND_Y - 8, 260, 12);
+    // The pad is as wide as the level's rockets.
+    const pad = twoTanks(this.targets[0]) ? 400 : 260;
+    ground.fillStyle(C.hullDark, 1).fillRect(ROCKET_X - pad / 2, GROUND_Y - 8, pad, 12);
     ground.fillStyle(C.groundDark, 1).fillRoundedRect(540, STACK_BASE_Y + 6, 460, 18, 8);
 
     for (let i = 0; i < SESSION_LAUNCHES; i++) {
@@ -158,9 +163,7 @@ export class Make10Scene extends Phaser.Scene {
   /** Pick from this level's pool for the next size of tank, aiming for about an 80% chance of success. */
   private pickRound(): Round {
     const pool = this.plan.items.filter((i) => i.target === this.targets[this.launches]);
-    // Not one of the last two of this size.
-    const recent = this.playedKeys.filter((key) => pool.some((i) => i.key === key)).slice(-2);
-    const item = pickItem(this.states[pool[0].skillId].theta, pool, recent);
+    const item = pickItem(this.states[pool[0].skillId].theta, pool, notYetAgain(this.playedKeys, pool));
     this.playedKeys.push(item.key);
     return { item, options: makeOptions(item), tries: 0, startedAt: this.time.now };
   }
@@ -189,18 +192,26 @@ export class Make10Scene extends Phaser.Scene {
       x: ROCKET_X,
       duration: 750,
       ease: 'Back.easeOut',
-      onComplete: () =>
+      onComplete: () => {
+        this.showStanding();
         this.play.arrive(this.launches === 0, () => {
           this.busy = false;
           this.round.startedAt = this.time.now;
           // A rocket that strains first is no time for crates: they come when they can be used.
           if (this.plan.take) this.popIn(0, 80);
           if (showHow) this.fingerHint();
-        }),
+        });
+      },
     });
 
     options.forEach((n, i) => this.buildStack(n, STACK_X[i]));
     if (!this.plan.take) this.popIn(350, 120);
+  }
+
+  /** The rocket's own number sentence, if it has one. */
+  private showStanding(): void {
+    const { standing } = this.play;
+    if (standing) this.eq.setText(standing).setColor(HEX.ink).setAlpha(1).setScale(1);
   }
 
   /** The stacks and their numbers appear, one after another. */
@@ -308,7 +319,7 @@ export class Make10Scene extends Phaser.Scene {
     this.time.delayedCall(1500, () => {
       this.time.delayedCall(drop.undo(), () => {
         stack.c.setVisible(true);
-        this.tweens.add({ targets: this.eq, alpha: 0, duration: 300 });
+        this.tweens.add({ targets: this.eq, alpha: 0, duration: 300, onComplete: () => this.showStanding() });
         if (this.round.tries === 2) this.countHint();
         else this.handBack();
       });
@@ -417,18 +428,21 @@ export class Make10Scene extends Phaser.Scene {
 
   private launch(): void {
     sfx.launch();
-    const flame = this.add.particles(0, 0, 'spark', {
-      speedY: { min: 220, max: 460 },
-      speedX: { min: -70, max: 70 },
-      lifespan: 650,
-      scale: { start: 1.8, end: 0 },
-      tint: [0xffd27a, 0xff7a59, 0xffffff],
-      quantity: 4,
-      frequency: 16,
+    const flames = this.tank.engines.map((x) => {
+      const flame = this.add.particles(0, 0, 'spark', {
+        speedY: { min: 220, max: 460 },
+        speedX: { min: -70, max: 70 },
+        lifespan: 650,
+        scale: { start: 1.8, end: 0 },
+        tint: [0xffd27a, 0xff7a59, 0xffffff],
+        quantity: 4,
+        frequency: 16,
+      });
+      flame.setDepth(9);
+      flame.startFollow(this.rocket, x, BODY_BOTTOM + 24);
+      this.roundObjects.push(flame);
+      return flame;
     });
-    flame.setDepth(9);
-    flame.startFollow(this.rocket, 0, BODY_BOTTOM + 24);
-    this.roundObjects.push(flame);
     this.cameras.main.shake(1400, 0.006);
     this.tweens.add({
       targets: this.rocket,
@@ -436,7 +450,7 @@ export class Make10Scene extends Phaser.Scene {
       duration: 1900,
       ease: 'Cubic.easeIn',
       onComplete: () => {
-        flame.stop();
+        flames.forEach((flame) => flame.stop());
         this.drawPip(this.launches, true);
         this.launches += 1;
         this.tweens.add({ targets: this.eq, alpha: 0, duration: 250 });

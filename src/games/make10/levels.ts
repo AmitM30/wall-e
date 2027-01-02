@@ -1,6 +1,7 @@
 import { bondItems, type BondItem } from './items';
 import type { RoundItem } from './items';
 import { takeItems } from './takeItems';
+import { twoTanks } from './tank';
 
 /** Rockets in a level. */
 export const SESSION_LAUNCHES = 6;
@@ -27,6 +28,8 @@ export const MAKE10_LEVELS: Record<string, Make10Level> = {
   'make10:3': { targets: [10], needs: [4, 5, 6] },
   'make10:4': { targets: [10], needs: [7, 8, 9] },
   'make10:5': { targets: [10] },
+  // Two tanks: a full ten, and one to fill.
+  'make10:9': { targets: [20] },
 };
 
 /**
@@ -42,6 +45,15 @@ export function levelPlan(key: string): { take: boolean; targets: number[]; item
   const level = MAKE10_LEVELS[key] ?? TAKE_LEVELS[key];
   const take = key in TAKE_LEVELS;
   return { take, targets: level.targets, items: take ? level.targets.flatMap(takeItems) : levelItems(level) };
+}
+
+/**
+ * The rockets of a level, of those played, that are not picked again yet: the last two of this
+ * size. Making 20 has more parts than a level has launches, so no rocket comes twice in it.
+ */
+export function notYetAgain(played: string[], pool: RoundItem[]): string[] {
+  const ofSize = played.filter((key) => pool.some((i) => i.key === key));
+  return twoTanks(pool[0].target) ? ofSize : ofSize.slice(-2);
 }
 
 export function levelItems({ targets, needs }: Make10Level): BondItem[] {
