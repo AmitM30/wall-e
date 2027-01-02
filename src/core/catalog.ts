@@ -48,6 +48,21 @@ export const CATALOG: GameEntry[] = [
     ],
   },
   {
+    id: 'mirror-blocks',
+    scene: 'Mirror',
+    title: 'Mirror Blocks',
+    minAge: 4,
+    maxAge: 7,
+    unlockStars: 2,
+    levels: [
+      { key: 'mirror-blocks:1', name: 'Both sides' },
+      { key: 'mirror-blocks:2', name: 'Twins' },
+      { key: 'mirror-blocks:3', name: 'Colours' },
+      { key: 'mirror-blocks:4', name: 'Flat mirror' },
+      { key: 'mirror-blocks:5', name: 'Two mirrors' },
+    ],
+  },
+  {
     id: 'push-roll',
     scene: 'PushRoll',
     title: 'Push and Roll',
