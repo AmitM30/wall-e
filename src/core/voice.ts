@@ -25,6 +25,15 @@ const WAKE_MS = 500;
 
 let voice: SpeechSynthesisVoice | null = null;
 
+/** How long a count waits for the device to say it has finished: this, and a little for each letter. */
+const SAID_MS = 900;
+const LETTER_MS = 80;
+/** And how much longer than a recording lasts. */
+const AFTER_CLIP_MS = 500;
+
+/** Told how long a recording lasts, as it starts. */
+let clipStarts: ((ms: number) => void) | null = null;
+
 /** Goes up with every `say` and `hush`: what was started under an older number has to stop. */
 let turn = 0;
 let playing: AudioBufferSourceNode | null = null;
@@ -62,6 +71,33 @@ export function say(...lines: Line[]): Promise<void> {
     settle = done;
     const over = () => done();
     void tell(stretches(lines), turn).then(over, over);
+  });
+}
+
+/**
+ * Says one line of a count, and settles with how long that took, in ms. What comes next in the
+ * count waits for this, so that it does not cut the line off. It does not wait for ever for a
+ * device that never says it has finished: about a second for a number, and for a recording as
+ * long as it lasts.
+ */
+export function sayThrough(line: Line): Promise<number> {
+  const from = Date.now();
+  const words = SAID_MS + LETTER_MS * line.text.length;
+  return new Promise((done) => {
+    let limit: ReturnType<typeof setTimeout>;
+    const over = () => {
+      clearTimeout(limit);
+      done(Date.now() - from);
+    };
+    const wait = (ms: number) => {
+      clearTimeout(limit);
+      limit = setTimeout(over, ms);
+    };
+    const said = say(line);
+    // A recording has to load first, and then its own length is the measure.
+    wait(__VOICE_CLIPS__[line.key] ? LOAD_MS + WAKE_MS + words : words);
+    clipStarts = (ms) => wait(ms + AFTER_CLIP_MS);
+    void said.then(over);
   });
 }
 
@@ -130,6 +166,7 @@ async function play(clip: Promise<AudioBuffer | null>, mine: number): Promise<bo
     const ended = new Promise((done) => (source.onended = done));
     source.start();
     playing = source;
+    if (buffer.duration) clipStarts?.(buffer.duration * 1000);
     await ended;
     return true;
   } catch {

@@ -52,9 +52,23 @@ async function moonHopper() {
   page.on('console', (m) => m.type() === 'error' && !m.text().includes('cancel a touchcancel') && errors.push(m.text()));
   await page.evaluateOnNewDocument(() => {
     window.spoken = [];
+    // A voice that takes as long over a number as a real one, and notes a number that is cut off.
+    window.cut = [];
+    let speaking = null;
     window.speechSynthesis.speak = (words) => {
       window.spoken.push(words.text);
-      setTimeout(() => words.dispatchEvent(new Event('end')), 100);
+      const number = /^\d+\.$/.test(words.text);
+      const over = () => {
+        speaking = null;
+        words.dispatchEvent(new Event('end'));
+      };
+      speaking = { number, text: words.text, timer: setTimeout(over, number ? 650 : 900) };
+    };
+    window.speechSynthesis.cancel = () => {
+      if (!speaking) return;
+      clearTimeout(speaking.timer);
+      if (speaking.number) window.cut.push(speaking.text);
+      speaking = null;
     };
     BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new Error('No recordings in this test'));
   });
@@ -122,7 +136,11 @@ async function moonHopper() {
   await open(1);
   check(/Hop to \d+\.$/.test(await said()), 'the voice says which tile to hop to');
   await waitFor(`${S}.children.getByName('finger') != null`, 'a child new to it is shown the touch');
-  await sleep(1100);
+  check(
+    (await read(`${S}.children.getByName('finger').x`)) === (await tileX((await question()).answer)),
+    'by a finger that comes down on the tile, not one that drags from the astronaut',
+  );
+  await sleep(800);
   await shot('1-finger');
   // Slid off the road, nothing happens; nor when the system takes the touch away.
   const cdp = await page.createCDPSession();
@@ -158,6 +176,11 @@ async function moonHopper() {
   await tapTile(miss);
   await waitFor(`${S}.phase === 'help'`, 'after a second miss the tiles are counted');
   await sleep(2600);
+  // What is over the tiles is what has been said: the last number shown is the last number heard.
+  check(
+    await read(`String(${S}.counts.at(-1).text) + '.' === window.spoken.at(-1)`),
+    'each number shows as it is said',
+  );
   await shot('1-counting');
   await ready('and then the child has another go');
   check((await lit()).join() === String((await question()).answer), 'with the right tile glowing');
@@ -167,6 +190,7 @@ async function moonHopper() {
   await read('window.spoken.length = 0');
   await page.touchscreen.tap(await tileX(from), 430);
   check((await said()) === task && (await lit()).length === 1, 'a tap on the astronaut says the task again, and the light stays');
+  check((await read('window.cut.join()')) === '', 'no number of a count has been cut off');
 
   await win(6);
   check((await stars())['moon-hopper:1'] === 2, 'one turn missed of six is 2 stars, saved as the last is won');
@@ -183,6 +207,28 @@ async function moonHopper() {
   await sleep(400);
   await shot('2-third');
 
+  // A child who counts the tile they stand on taps it for "1 more".
+  await open(3);
+  const own = await read(`${S}.at`);
+  await tapTile(own);
+  await sleep(200);
+  check((await read(`${S}.phase`)) === 'ready', 'a tap on the own tile says the task again');
+  await tapTile(own);
+  await waitFor(`${S}.phase === 'help'`, 'the second one shows how to count');
+  await ready('and then the child goes on');
+  check((await read(`${S}.tries`)) === 0 && (await lit()).length === 1, 'with no miss, and the right tile glowing');
+  // A drag from the astronaut down to a tile is a press on it: a palm that lands after does not block it.
+  const goal = (await question()).answer;
+  const marked = await marks();
+  await touch('touchStart', await tileX(own), 440);
+  await touch('touchMove', await tileX(goal), 590);
+  const [gx, px] = [await tileX(goal), await tileX(goal > 5 ? 0 : 10)];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: gx, y: 590, id: 0 }, { x: px, y: 640, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: gx, y: 590, id: 0 }] });
+  await waitFor(`${S}.children.getByName('mark-${marked + 1}').getData('done')`, 'dragged from the astronaut, with a palm after, it still hops');
+  await touch('touchEnd');
+  check((await read('window.cut.join()')) === '', 'and the last number of the count was heard');
+
   for (const level of [3, 4]) {
     await open(level);
     const q = await question();
@@ -197,6 +243,21 @@ async function moonHopper() {
 
   await open(5);
   check((await read(`${S}.road.last`)) === 20, 'level 5 goes to 20');
+  await touch('touchStart', await tileX(13), 590);
+  await sleep(100);
+  check(await read(`${S}.peek.visible && ${S}.peek.text === '13' && ${S}.peek.y < 400`), 'the number under a finger shows large above it');
+  await shot('5-finger-down');
+  await touch('touchCancel');
+  await read('window.spoken.length = 0');
+  await page.touchscreen.tap((await read(`${S}.astro.c.x`)) + 30, 490);
+  check((await read(`${S}.phase`)) === 'ready' && (await said()).startsWith('You are on'), 'a touch on the boots says the task again');
+  // The longest wait a miss can bring: the other end of the road, there and back.
+  const end = (await read(`${S}.at`)) > 10 ? 0 : 20;
+  const began = Date.now();
+  await tapTile(end === (await question()).answer ? end + (end ? -1 : 1) : end);
+  await waitFor(`${S}.phase !== 'ready'`, 'a miss far away');
+  await ready('is soon over');
+  check(Date.now() - began < 8500, `in ${Date.now() - began} ms`);
   const far = (await question()).answer;
   await tapTile(far);
   await sleep(1000);
@@ -207,7 +268,7 @@ async function moonHopper() {
   await sleep(100);
   await page.mouse.click(48, 48);
   await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'home in the middle of the last hop');
-  check((await stars())['moon-hopper:5'] === 3, 'and the stars are kept');
+  check((await stars())['moon-hopper:5'] === 2, 'and the stars are kept');
   await device.close();
 }
 
@@ -725,6 +786,13 @@ try {
   await sleep(600);
   const { badges } = await shownIn('Hub');
   check(badges.length === 12, 'tapping the player opens their card, with all twelve badges on the sash');
+  const lowest = await page.evaluate(() => {
+    const all = (objects) => objects.flatMap((o) => [o, ...all(o.list ?? [])]);
+    const patches = all(window.__wallE.game.scene.getScene('Hub').children.list).filter((o) => o.getData?.('earned') !== undefined);
+    return Math.max(...patches.flatMap((p) => p.list.filter((o) => o.type === 'Text').map((t) => t.getBounds().bottom)));
+  });
+  // The bottom hem of the sash begins 596 down the screen.
+  check(lowest <= 596, `the names in the lowest row clear the hem: ${lowest}`);
   check(badges.filter((b) => b.earned).map((b) => b.id).join() === 'making-5', 'only Making 5 is earned, the rest are outlines');
   await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
   await page.mouse.click(344, 296);

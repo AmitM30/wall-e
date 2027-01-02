@@ -119,3 +119,16 @@ Then('the {word} counts the hops and says the sum', async function (name) {
   const spoken = await device.spoken();
   for (let n = 1; n <= hops; n++) assert.ok(spoken.includes(`${n}.`), `${n} should be counted`);
 });
+
+When('{string} taps the tile the astronaut is on twice on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  this.question = await turn(device);
+  await tapTile(device, this.question.at);
+  await tapTile(device, this.question.at);
+});
+
+Then('no miss has been counted on the {word}', async function (name) {
+  const device = await this.device(name);
+  assert.equal(await read(device, (s) => s.tries), 0);
+  assert.deepEqual(await device.saved('attempts'), []);
+});

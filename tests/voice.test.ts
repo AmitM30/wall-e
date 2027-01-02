@@ -29,7 +29,7 @@ class FakeContext {
   }
   createBufferSource() {
     const source = {
-      buffer: '',
+      buffer: '' as string & { duration?: number },
       onended: () => undefined as void,
       connect() {},
       start() {
@@ -190,6 +190,26 @@ describe('telling when it has finished', () => {
       throw new Error('no voice');
     });
     await expect(voice.say(line('a'))).resolves.toBeUndefined();
+  });
+});
+
+describe('hearing a line of a count out', () => {
+  it('waits for a recording as long as it lasts, not as long as a number takes the device', async () => {
+    vi.useFakeTimers();
+    try {
+      const state = { done: false };
+      // The fake recording is 3 seconds long, and says it has ended only when told to.
+      vi.spyOn(FakeContext.prototype, 'decodeAudioData').mockResolvedValue(
+        Object.assign(new String('clip-1.mp3'), { duration: 3 }) as unknown as string,
+      );
+      void voice.sayThrough(line('clip-1')).then(() => (state.done = true));
+      await vi.advanceTimersByTimeAsync(3300);
+      expect(state.done).toBe(false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(state.done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

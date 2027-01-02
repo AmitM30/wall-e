@@ -23,3 +23,11 @@ Feature: Moon Hopper: choose the number, and the astronaut hops there
     When "Comet" starts level 3 of Moon Hopper on the tablet
     And "Comet" hops to the right tile on the tablet
     Then the tablet counts the hops and says the sum
+
+  Scenario: A child who counts the tile they stand on is shown how, without a miss
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as level 3 of Moon Hopper on the tablet
+    When "Comet" starts level 3 of Moon Hopper on the tablet
+    And "Comet" taps the tile the astronaut is on twice on the tablet
+    Then the tablet counts the way, and the right tile comes to glow
+    And no miss has been counted on the tablet

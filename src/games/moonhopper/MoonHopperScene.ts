@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { gameById } from '../../core/catalog';
+import { countAloud } from '../../core/countAloud';
 import type { LevelEnd } from '../../core/endLines';
 import { glow, glowsAfter } from '../../core/glow';
 import { bankStars, starsForTurns } from '../../core/levelEnd';
@@ -11,7 +12,7 @@ import { getStars } from '../../core/stars';
 import { starsScreen } from '../../core/starsScreen';
 import { syncNow } from '../../core/sync';
 import { C, HEX, W, homeButton, txt } from '../../core/ui';
-import { hush, say, type Line } from '../../core/voice';
+import { hush, say, sayThrough } from '../../core/voice';
 import { ASTRONAUT_H, astronaut, drawMark, hopNumber, moon, roadBed, sign, tile, type Astronaut, type Tile } from './art';
 import { COUNT, number, sentenceLine, taskLines } from './lines';
 import { LEVELS, TURNS, dustTiles, nextQuestion, turnPlan, type Level, type Question, type Slot } from './questions';
@@ -36,15 +37,27 @@ const HOP_MS = 600;
 const FAST_MS = 420;
 const LONG_WAY_MS = 5600;
 const PAUSE_MS = 110;
+/** About how long a number takes to say, until one has been heard, and the most the hops slow down for one. */
+const NUMBER_MS = 650;
+const SLOWEST_MS = 2500;
+const AFTER_NUMBER_MS = 60;
+/** A miss is not a long wait: further than this and the astronaut floats, and does not hop. */
+const COUNTED_OUT = 8;
+const COUNTED_BACK = 5;
+/** On the road to 20 the number under a finger is shown large, up here. */
+const PEEK_Y = 270;
 /** The sign stands beside the helmet. */
 const SIGN = { dx: 118, y: TILE_TOP - 118 };
 
 type Phase = 'select' | 'setting' | 'ready' | 'hopping' | 'help' | 'end';
 
 interface Press {
-  pointerId: number;
   /** The tile the finger means; null while it is off the road. */
   tile: number | null;
+  /** It began on the astronaut or the sign, and has not reached the road. */
+  asking: boolean;
+  /** It began there, and has moved away. */
+  left?: boolean;
 }
 
 export class MoonHopperScene extends Phaser.Scene {
@@ -68,7 +81,14 @@ export class MoonHopperScene extends Phaser.Scene {
   private startedAt = 0;
   private theta = 0;
   private isNew = false;
-  private press: Press | null = null;
+  /** The fingers that are down on the road or on the astronaut, by pointer. */
+  private presses = new Map<number, Press>();
+  /** Taps on the tile the astronaut is on, this turn. */
+  private ownTaps = 0;
+  /** How long this device takes to say a number: the hops keep to it. */
+  private numberMs = NUMBER_MS;
+  /** The large number over the road to 20. */
+  private peek: Phaser.GameObjects.Text | null = null;
   private dust: number[] = [];
   /** Puts out the light on the right tile, while it shines. */
   private dimTile: (() => void) | null = null;
@@ -100,7 +120,9 @@ export class MoonHopperScene extends Phaser.Scene {
     this.tries = 0;
     this.firstTryRight = 0;
     this.turnsWon = 0;
-    this.press = null;
+    this.presses.clear();
+    this.numberMs = NUMBER_MS;
+    this.peek = null;
     this.dimTile = null;
     this.helpDue = false;
     this.counts = [];
@@ -141,6 +163,9 @@ export class MoonHopperScene extends Phaser.Scene {
     this.astro = astronaut(this, tileX(this.road, 0), FEET, this.avatar);
     this.astro.c.setDepth(10);
     this.eq = txt(this, W / 2, 138, '', 76).setDepth(30);
+    if (this.road.last > 10) {
+      this.peek = txt(this, 0, PEEK_Y, '', 120, HEX.fuel).setStroke(HEX.dark, 12).setDepth(31).setVisible(false).setName('peek');
+    }
     for (let i = 0; i < TURNS; i++) {
       const g = this.add.graphics({ x: W / 2 + (i - (TURNS - 1) / 2) * 46, y: 44 });
       drawMark(g, false);
@@ -177,6 +202,7 @@ export class MoonHopperScene extends Phaser.Scene {
     this.asked.push(q);
     this.question = q;
     this.tries = 0;
+    this.ownTaps = 0;
     this.eq.setText(q.hops ? `${q.from} ${q.kind === 'on' ? '+' : '\u2212'} ${q.hops} = ?` : '').setColor(HEX.ink);
 
     const present = () => {
@@ -211,43 +237,76 @@ export class MoonHopperScene extends Phaser.Scene {
   private onDown(p: Phaser.Input.Pointer): void {
     unlockAudio();
     if (this.phase !== 'ready') return;
-    const onRoad = pressedTile(this.road, p.x, p.y);
-    if (onRoad === null) {
-      if (this.touchesAsker(p.x, p.y)) this.again();
+    // The astronaut first: their hands and boots reach down to the road.
+    if (this.touchesAsker(p.worldX, p.worldY)) {
+      this.presses.set(p.id, { tile: null, asking: true });
       return;
     }
-    // The newest finger counts: a thumb that rests on the screen does not block the other hand.
-    this.press = { pointerId: p.id, tile: onRoad };
+    const onRoad = pressedTile(this.road, p.worldX, p.worldY);
+    if (onRoad === null) return;
+    // Each finger is its own: neither a resting thumb nor a palm blocks the one that lifts.
+    this.presses.set(p.id, { tile: onRoad, asking: false });
+    this.pressRoad(onRoad);
+  }
+
+  private pressRoad(n: number): void {
     this.dropFinger();
     this.putOutLight();
-    this.choose(onRoad);
+    this.choose(n);
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
-    const press = this.press;
-    if (!press || p.id !== press.pointerId || !p.isDown) return;
-    const to = slidTile(this.road, press.tile, p.x, p.y);
+    const press = this.presses.get(p.id);
+    if (!press || !p.isDown) return;
+    if (press.asking) {
+      // A drag from the astronaut to a tile is a press on that tile.
+      if (this.touchesAsker(p.worldX, p.worldY)) return;
+      press.left = true;
+      const onto = pressedTile(this.road, p.worldX, p.worldY);
+      if (onto === null || this.phase !== 'ready') return;
+      press.asking = false;
+      press.tile = onto;
+      this.pressRoad(onto);
+      return;
+    }
+    const to = slidTile(this.road, press.tile, p.worldX, p.worldY);
     if (to === press.tile) return;
     press.tile = to;
     this.choose(to);
   }
 
   private onUp(p: Phaser.Input.Pointer): void {
-    const press = this.press;
-    if (!press || p.id !== press.pointerId) return;
-    this.press = null;
+    const press = this.presses.get(p.id);
+    if (!press) return;
+    this.presses.delete(p.id);
     this.choose(null);
     // A touch that the system took away, or one that slid off the road, costs nothing.
     if (this.phase !== 'ready') return;
-    if (p.wasCanceled || press.tile === null) this.helpAgain();
-    else if (press.tile === this.at) this.again();
+    if (p.wasCanceled) this.helpAgain();
+    else if (press.asking && !press.left) this.again();
+    else if (press.tile === null) this.helpAgain();
+    else if (press.tile === this.at) this.ownTile();
     else this.hopTo(press.tile);
   }
 
-  /** Lights the tile a finger means. */
+  /** A child who counts the tile they stand on taps it for "1 more": the second time, the way is counted. */
+  private ownTile(): void {
+    this.ownTaps += 1;
+    if (this.ownTaps !== 2 || this.helpDue) {
+      this.again();
+      return;
+    }
+    this.noHelp();
+    this.countHelp();
+  }
+
+  /** Lights the tile a finger means, and on the road to 20 shows its number above the finger. */
   private choose(n: number | null): void {
     this.tiles.forEach((t) => t.mark(t.n === n));
-    if (n !== null) sfx.tap();
+    this.peek?.setVisible(n !== null);
+    if (n === null) return;
+    this.peek?.setText(String(n)).setX(Phaser.Math.Clamp(tileX(this.road, n), 80, W - 80));
+    sfx.tap();
   }
 
   private touchesAsker(x: number, y: number): boolean {
@@ -321,10 +380,12 @@ export class MoonHopperScene extends Phaser.Scene {
   }
 
   /** Hops tile by tile to `target`. `count` is told of every landing, the first as 1. */
-  private walk(target: number, count: (hop: number) => void, done: () => void): void {
+  private walk(target: number, count: (hop: number) => Promise<number>, done: () => void): void {
     const way = Math.sign(target - this.at);
     const total = Math.abs(target - this.at);
     const ms = Math.max(FAST_MS, Math.min(HOP_MS, LONG_WAY_MS / total));
+    const here = this.stillHere();
+    let said: Promise<void> = Promise.resolve();
     const next = (i: number) => {
       const from = this.at;
       // The dust it kicked up falls back where it was.
@@ -332,9 +393,16 @@ export class MoonHopperScene extends Phaser.Scene {
       this.hop(from + way, ms, () => {
         this.tiles[this.at].dust(false);
         sfx.hop(Math.abs(this.at - (target - way * total)) - 1);
-        count(i);
-        if (i < total) this.time.delayedCall(PAUSE_MS, () => next(i + 1));
-        else done();
+        // If the voice is behind, this number waits for the last one to be said.
+        void said.then(() => {
+          if (!here()) return;
+          said = count(i).then((took) => {
+            this.numberMs = Math.min(SLOWEST_MS, Math.max(this.numberMs, took));
+          });
+          // The next hop is timed to land as this number ends: a slow voice makes all of them slower.
+          if (i < total) this.time.delayedCall(Math.max(PAUSE_MS, this.numberMs + AFTER_NUMBER_MS - ms), () => next(i + 1));
+          else void said.then(() => here() && done());
+        });
       });
     };
     next(1);
@@ -345,16 +413,21 @@ export class MoonHopperScene extends Phaser.Scene {
     if (this.dust.includes(n) && this.at !== n) this.tiles[n].dust(true);
   }
 
+  /** Says no to what was started before the scene was left. */
+  private stillHere(): () => boolean {
+    const { visit } = this;
+    return () => visit === this.visit && this.scene.isActive();
+  }
+
   /** What is counted on landing: the tile's number, or from level 3 the hops. */
-  private countLanding(hop: number): void {
+  private countLanding(hop: number): Promise<number> {
     if (this.question.hops) {
-      say(number(hop));
       const t = hopNumber(this, tileX(this.road, this.at), TILE_TOP - 165, hop).setDepth(9);
       this.counts.push(t);
       this.tweens.add({ targets: t, scale: { from: 1.7, to: 1 }, duration: 220, ease: 'Back.easeOut' });
-    } else {
-      say(number(this.at));
+      return sayThrough(number(hop));
     }
+    return sayThrough(number(this.at));
   }
 
   /** A quiet, high glide to where the next turn starts. */
@@ -372,6 +445,7 @@ export class MoonHopperScene extends Phaser.Scene {
       ease: 'Sine.easeOut',
       onComplete: () => {
         this.at = to;
+        this.tiles[to].dust(false);
         this.astro.c.setPosition(x, FEET);
         this.astro.arms(false);
         this.astro.look(0);
@@ -392,6 +466,8 @@ export class MoonHopperScene extends Phaser.Scene {
   private hopTo(target: number): void {
     this.phase = 'hopping';
     this.noHelp();
+    this.presses.clear();
+    this.choose(null);
     hush();
     const q = this.question;
     this.tries += 1;
@@ -417,6 +493,15 @@ export class MoonHopperScene extends Phaser.Scene {
 
     if (this.board) this.tweens.add({ targets: this.board, scale: 0, duration: 160 });
     const from = this.at;
+    if (!correct && Math.abs(target - from) > COUNTED_OUT) {
+      // Too far to count for a miss: one glide there, and the tile it is.
+      const here = this.stillHere();
+      this.float(target, () => {
+        this.settle(from);
+        void sayThrough(number(target)).then(() => here() && this.lookAround(from));
+      });
+      return;
+    }
     this.walk(
       target,
       (i) => this.countLanding(i),
@@ -471,20 +556,18 @@ export class MoonHopperScene extends Phaser.Scene {
     this.time.delayedCall(1000, () => burst.destroy());
   }
 
-  /** The wrong tile: the astronaut looks about, and hops back, counting. */
+  /** The wrong tile: the astronaut looks about, and goes back, counting if it is not far. */
   private lookAround(from: number): void {
-    this.time.delayedCall(500, () => {
+    this.time.delayedCall(200, () => {
       sfx.boing();
       this.astro.look(-1);
-      this.time.delayedCall(420, () => this.astro.look(1));
-      this.time.delayedCall(840, () => this.astro.look(0));
-      this.time.delayedCall(1300, () => {
+      this.time.delayedCall(250, () => this.astro.look(1));
+      this.time.delayedCall(500, () => this.astro.look(0));
+      this.time.delayedCall(700, () => {
         this.clearTrail();
-        this.walk(
-          from,
-          (i) => this.countLanding(i),
-          () => this.time.delayedCall(500, () => this.backAgain()),
-        );
+        const back = () => this.time.delayedCall(200, () => this.backAgain());
+        if (Math.abs(this.at - from) > COUNTED_BACK) this.float(from, back);
+        else this.walk(from, (i) => this.countLanding(i), back);
       });
     });
   }
@@ -503,7 +586,7 @@ export class MoonHopperScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ help
 
-  /** After a second miss the way is counted, tile by tile, and then the right tile glows. */
+  /** After a second miss the way is counted, tile by tile as it is said, and then the right tile glows. */
   private countHelp(): void {
     this.phase = 'help';
     // The sign stands aside, so that the numbers of the count are clear to see.
@@ -520,32 +603,34 @@ export class MoonHopperScene extends Phaser.Scene {
       const way = Math.sign(q.answer - start) || 1;
       steps = Array.from({ length: Math.abs(q.answer - start) + 1 }, (_, i) => ({ tile: start + way * i, say: start + way * i }));
     }
-    const each = 620;
-    const lines: Line[] = [COUNT, ...steps.map((s) => number(s.say))];
-    const spoken = say(...lines);
     const rise = 70 + this.road.tileW / 2;
-    steps.forEach((step, i) => {
-      this.time.delayedCall(1300 + i * each, () => {
-        const t = this.tiles[step.tile];
-        t.dust(false);
-        if (q.hops) this.drawArc(step.tile - Math.sign(q.answer - q.from), step.tile, rise);
-        const n = hopNumber(this, t.c.x, TILE_TOP - 165, step.say).setDepth(9);
-        this.counts.push(n);
-        sfx.snap(i);
-        this.tweens.add({ targets: t.c, y: t.c.y - 14, duration: 150, yoyo: true });
-      });
-    });
-    const shown = new Promise<void>((done) => this.time.delayedCall(1300 + steps.length * each, done));
-    const latest = new Promise<void>((done) => this.time.delayedCall(2500 + steps.length * 1000, done));
-    const { visit, question, tries } = this;
-    void Promise.all([shown, Promise.race([spoken, latest])]).then(() => {
-      if (visit !== this.visit || !this.scene.isActive() || this.question !== question || this.tries !== tries) return;
+    const show = (i: number) => {
+      const step = steps[i];
+      const t = this.tiles[step.tile];
+      t.dust(false);
+      if (q.hops) this.drawArc(step.tile - Math.sign(q.answer - q.from), step.tile, rise);
+      this.counts.push(hopNumber(this, t.c.x, TILE_TOP - 165, step.say).setDepth(9));
+      sfx.snap(i);
+      this.tweens.add({ targets: t.c, y: t.c.y - 14, duration: 150, yoyo: true });
+    };
+    const pause = (ms: number) => new Promise<void>((done) => this.time.delayedCall(ms, () => done()));
+    const here = this.stillHere();
+    const { tries } = this;
+    const alive = () => here() && this.question === q && this.tries === tries;
+    void (async () => {
+      await Promise.all([sayThrough(COUNT), pause(900)]);
+      await countAloud(
+        steps.map((s) => number(s.say)),
+        show,
+        { beat: 620, pause, alive },
+      );
+      if (!alive()) return;
       this.clearTrail();
       this.board?.setVisible(true);
       this.helpDue = true;
       this.ready();
       this.lightTile();
-    });
+    })();
   }
 
   private lightTile(): void {
@@ -563,7 +648,7 @@ export class MoonHopperScene extends Phaser.Scene {
 
   /** The child only touched something: the help that was due comes back. */
   private helpAgain(): void {
-    if (this.helpDue && !this.dimTile && !this.press) this.lightTile();
+    if (this.helpDue && !this.dimTile && this.presses.size === 0) this.lightTile();
     this.fingerHint();
   }
 
@@ -584,21 +669,22 @@ export class MoonHopperScene extends Phaser.Scene {
     const q = this.question;
     this.fingerWait?.remove();
     this.fingerWait = this.time.delayedCall(4500, () => {
-      if (this.question !== q || this.tries > 0 || this.press || this.finger || this.phase !== 'ready') return;
+      if (this.question !== q || this.tries > 0 || this.presses.size > 0 || this.finger || this.phase !== 'ready') return;
       const x = tileX(this.road, q.answer);
-      const y = (TILE_TOP + TILE_BOTTOM) / 2 + 20;
-      const dot = this.add.circle(this.astro.c.x, FEET - 60, 28, C.accent, 0.75).setStrokeStyle(5, 0xffffff).setDepth(45).setName('finger');
+      // Below the number, which has to be seen.
+      const y = TILE_BOTTOM - 20;
+      // It comes down on the tile itself, and presses: there is nothing to drag.
+      const dot = this.add.circle(x, y, 28, C.accent, 0.75).setStrokeStyle(5, 0xffffff).setDepth(45).setName('finger').setAlpha(0);
       this.finger = dot;
       this.tweens.chain({
         targets: dot,
         loop: 2,
         loopDelay: 500,
         tweens: [
-          { x, y, duration: 1000, ease: 'Sine.easeInOut' },
-          { scale: 0.65, duration: 220, yoyo: true },
-          { alpha: 0, duration: 250 },
-          { x: this.astro.c.x, y: FEET - 60, duration: 1 },
-          { alpha: 1, duration: 150 },
+          { alpha: { from: 0, to: 1 }, scale: { from: 1.9, to: 1.4 }, duration: 450 },
+          { scale: 0.75, duration: 300, ease: 'Sine.easeIn' },
+          { scale: 0.75, duration: 450 },
+          { alpha: 0, scale: 1.4, duration: 350 },
         ],
         onComplete: () => this.dropFinger(),
       });
@@ -646,11 +732,13 @@ export class MoonHopperScene extends Phaser.Scene {
 
   /** Back to the level path. A fresh scene, so that nothing of the finished level is left behind. */
   private toPath(): void {
+    this.visit += 1;
     hush();
     this.scene.restart();
   }
 
   private goHome(): void {
+    this.visit += 1;
     hush();
     this.scene.start('Hub');
   }

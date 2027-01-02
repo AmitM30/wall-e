@@ -42,11 +42,11 @@ as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six 
 
 In Moon Hopper the road is a number line, 0 to 10, and 0 to 20 on the last level. The child touches
 a tile, can slide along the road, and the astronaut hops there when the finger lifts: one tile at
-a time, each hop counted aloud. The levels ask to hop to a number; to the number before or after
+a time, each hop counted aloud and heard out before the next. The levels ask to hop to a number; to the number before or after
 one, with some numbers under dust; to hop on; to hop back; and both on the road to 20, crossing 10
 in most turns. What is asked is also on a sign the astronaut holds, and a tap on the astronaut says
-it again. A wrong tile is hopped to and hopped back from, and after a second miss the way is counted
-and the right tile glows.
+it again. A wrong tile is hopped to and hopped back from (a long way is one glide), and after a second
+miss, or a second tap on the tile the astronaut is on, the way is counted and the right tile glows.
 
 In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple
 enough to work out: twice the pull goes twice as far, twice the friction or twice the load half
