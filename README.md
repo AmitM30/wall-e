@@ -5,6 +5,7 @@ Maths and physics learning games for kids, built as one installable web app.
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank | Counting, number bonds to 5, to 6 to 9 and to 10 |
+| Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
 | Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
 
 ## How progress works
@@ -12,9 +13,9 @@ Maths and physics learning games for kids, built as one installable web app.
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss), gentle and thrifty landings (Lander) |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend | The child's own total stars |
-| Badges | Eight round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
+| Badges | Ten round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
 | Moon Base | Buildings appear on the hub | The family's stars added together |
 | Family treat | A wrapped gift on a locked building, opened when the family earns it | A parent writes one treat per building on the parent page |
 
@@ -29,17 +30,24 @@ number to make. A level with two numbers plays both, three launches each. With 6
 to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
 same. A level a child has opened stays open, also when new levels are put in before it.
 
-After a Make 10 level the child is back on its level path, where the next level to play pulses.
-Nothing starts by itself, and the home button is there.
+In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is kept simple
+enough to work out: twice the pull goes twice as far, twice the friction or twice the load half
+as far, and on the ramp twice the height twice as far. A level has three pads, one after the
+other: 3 stars for a pad right first time, 2 within three tries, 1 after that. There is no fail
+state: a cart that misses rolls back, and a ghost marks where it stopped. Distances in metres
+show from level 4.
 
-Every game is always visible; the ones that fit the player's age come first.
+After a level of Make 10 or Push and Roll the child is back on its level path, where the next
+level to play pulses. Nothing starts by itself, and the home button is there.
+
+Every game is always visible, in learning order; the ones that fit the player's age are marked "For you".
 There are no coins, shops, streaks or leaderboards.
 
 ## Design rules
 
 1. **The concept is the controller.** If you can win without the maths, redesign the game.
-2. **No reading for ages 5-6.** Voice, numerals and animation only.
-3. **Failure is cheap.** Make-10 has no fail state; the lander crashes and retries at once.
+2. **No reading for ages 5-6.** Voice, numerals and animation only. Push and Roll needs none either.
+3. **Failure is cheap.** Make-10 and Push and Roll have no fail state; the lander crashes and retries at once.
 4. **Symbols beside mechanics.** Every action shows its number sentence or its sum, once the game has taught it.
    The Lander brings one idea at a time: no word, unit or number shows before the mission that teaches it.
 5. **Rewards inform, never pay.** No currency, loot or guilt streaks.
@@ -51,7 +59,7 @@ npm install
 npm run dev        # local dev server
 npm test           # unit tests, plus the sync service's BDD scenarios
 npm run build      # typecheck + production build into dist/
-npm run smoke      # plays one round of each game in headless Chrome (build first)
+npm run smoke      # plays each game in headless Chrome (build first)
 npm run bdd        # every BDD scenario in features/, including several devices in Chrome
 npm run voice:list # writes voice-lines.md, the lines a parent can record, and says how many are done
 npm run worker:dev # the sync service on this machine, with its own local database
@@ -72,6 +80,8 @@ src/
     stars.ts              stars, ranks and Moon Base thresholds
     glow.ts               the light on the right answer after a second miss
     levelPath.ts          a game's level path, drawn; pathLayout.ts says where each stop goes
+    levelEnd.ts           saves a level's stars and says what they brought
+    starsScreen.ts        the end of a level: stars, what is new, a tick; endLines.ts is what is said
     badges.ts             the badges, their pictures, and which stars earn them
     treats.ts             family treats tied to Moon Base buildings
     store.ts              IndexedDB (Dexie), local-first, with export
@@ -86,7 +96,9 @@ src/
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + Moon Base),
                           and the player's card with the sash of badges
   games/
+    allLines.ts           every line there is to record, from all games
     make10/               one folder per game; lines.ts holds all that Make 10 says
+    pushroll/             physics.ts, levels.ts (pads and stars), lines.ts, art.ts and the scene
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads
   parent/                 parent page (progress, family code, joining players, backup, switches) and the form for a new player or an edit
   progress/               the progress page (progress.html), for a parent's phone
@@ -183,7 +195,7 @@ checks it. A clip whose words have changed has to be recorded again.
 
 Live at https://amitm30.github.io/wall-e/
 
-Done: two games (Make 10 with seven levels, Lunar Lander with five), players, stars, ranks, badges, shared Moon Base,
+Done: three games (Make 10 with seven levels, Push and Roll with five, Lunar Lander with five), players, stars, ranks, badges, shared Moon Base,
 mastery tracking, parent page, progress sync across devices, a parent's recorded voice
 (no lines are recorded yet).
 Not yet: placeable base.

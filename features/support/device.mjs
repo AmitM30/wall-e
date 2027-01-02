@@ -419,14 +419,48 @@ export class Device {
     }
   }
 
-  /** The stops of the Make 10 level path, by the number written on them: whether each pulses, and can be tapped. */
-  pathStops() {
-    return this.page.evaluate(() => {
-      const s = window.__wallE.game.scene.getScene('Make10');
+  /** The stops of a game's level path, by the number written on them: whether each pulses, and can be tapped. */
+  pathStops(scene = 'Make10') {
+    return this.page.evaluate((key) => {
+      const s = window.__wallE.game.scene.getScene(key);
       const path = s.children.getByName('path');
       const stops = path?.list.filter((o) => o.name.startsWith('stop-')) ?? [];
       return stops.map((o) => ({ level: o.list[1].text, pulses: s.tweens.getTweensOf(o).length > 0, open: Boolean(o.input?.enabled) }));
-    });
+    }, scene);
+  }
+
+  // ---- Push and Roll
+
+  /** In a Push and Roll level: waits until the cart can be pulled, and returns what is on screen. */
+  pushRound() {
+    return eventually(async () => {
+      const round = await this.page.evaluate(() => {
+        const game = window.__wallE.game.scene.getScene('PushRoll');
+        if (game.phase !== 'ready') return null;
+        const pad = game.pads[game.padIndex];
+        return { pad: game.padIndex, tries: game.tries, distance: pad.distance, right: game.solutions() };
+      });
+      assert.ok(round, 'The cart should be ready');
+      return round;
+    }, 30_000);
+  }
+
+  /** Pulls the cart back by so many clicks and lets go. Returns where it came to rest, in posts. */
+  async pullCart(clicks) {
+    await this.pushRound();
+    // Taken hold of where it stands, at the start line.
+    await this.page.mouse.move(250, 535);
+    await this.page.mouse.down();
+    await this.page.mouse.move(250 - clicks * 15.9, 535, { steps: 10 });
+    await this.page.mouse.up();
+    return eventually(async () => {
+      const at = await this.page.evaluate(() => {
+        const game = window.__wallE.game.scene.getScene('PushRoll');
+        return game.phase === 'rolling' || game.phase === 'ready' ? null : game.cart.x;
+      });
+      assert.notEqual(at, null, 'The cart should come to rest');
+      return at;
+    }, 30_000);
   }
 
   /** From the hub: flies Lunar Lander's first mission to a soft landing. */

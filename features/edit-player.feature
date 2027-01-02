@@ -1,13 +1,13 @@
 @browser
 Feature: A parent can put a player right
-  The age decides which games come first, so a wrong one matters. A parent changes a
+  The age decides which game is marked "For you", so a wrong one matters. A parent changes a
   player's tag, age or character on the parent page, and the child keeps all they earned.
 
-  Scenario: A wrong age is put right, and the games change places
+  Scenario: A wrong age is put right, and the mark moves
     Given "Comet", age 6, plays on the tablet
-    Then "Make 10" comes first on the tablet, marked "For you"
-    When a parent changes the age of "Comet" to 10 on the tablet
-    Then "Lunar Lander" comes first on the tablet, marked "For you"
+    Then "Make 10" is the game marked "For you" on the tablet
+    When a parent changes the age of "Comet" to 11 on the tablet
+    Then "Lunar Lander" is the game marked "For you" on the tablet
 
   Scenario: An edit keeps all the child has earned
     Given "Orbit", age 11, plays on the tablet
@@ -18,26 +18,26 @@ Feature: A parent can put a player right
 
   Scenario: The edit goes online, and stays after another device has synced
     Given "Comet", age 6, plays on the tablet and the laptop with one family code
-    When a parent changes the age of "Comet" to 10 on the tablet
-    Then the family's online copy says "Comet" is 10
+    When a parent changes the age of "Comet" to 11 on the tablet
+    Then the family's online copy says "Comet" is 11
     When the hub reopens on the laptop
     And the hub reopens on the tablet
-    Then "Lunar Lander" comes first on the tablet, marked "For you"
-    And the family's online copy says "Comet" is 10
+    Then "Lunar Lander" is the game marked "For you" on the tablet
+    And the family's online copy says "Comet" is 11
 
   Scenario: An edit made while a sync is on its way is not undone by its answer
     Given "Comet", age 6, plays on the tablet with a family code
     When the hub reopens on the tablet over a slow connection
-    And a parent changes the age of "Comet" to 10 on the tablet before the answer comes
-    Then "Lunar Lander" comes first on the tablet, marked "For you"
-    And the family's online copy says "Comet" is 10
+    And a parent changes the age of "Comet" to 11 on the tablet before the answer comes
+    Then "Lunar Lander" is the game marked "For you" on the tablet
+    And the family's online copy says "Comet" is 11
 
   Scenario: Tapping on while the edit waits changes nothing
     Given "Comet", age 6, plays on the tablet with a family code
     When the hub reopens on the tablet over a slow connection
-    And a parent changes the age of "Comet" to 10 on the tablet, and taps age 5 and "Save" while it waits
-    Then "Lunar Lander" comes first on the tablet, marked "For you"
-    And the family's online copy says "Comet" is 10
+    And a parent changes the age of "Comet" to 11 on the tablet, and taps age 5 and "Save" while it waits
+    Then "Lunar Lander" is the game marked "For you" on the tablet
+    And the family's online copy says "Comet" is 11
 
   Scenario: Going straight from a treat to "Edit" keeps both
     Given "Comet", age 6, plays on the tablet
@@ -47,5 +47,5 @@ Feature: A parent can put a player right
   Scenario: A new player has to be given an age
     When a parent types the tag "Comet" for the first player on the tablet, and presses Enter
     Then the tablet makes no player, and says "Pick an age first."
-    When the parent picks age 10 and taps "Start playing" on the tablet
-    Then "Lunar Lander" comes first on the tablet, marked "For you"
+    When the parent picks age 11 and taps "Start playing" on the tablet
+    Then "Lunar Lander" is the game marked "For you" on the tablet

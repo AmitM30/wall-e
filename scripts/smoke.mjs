@@ -33,6 +33,135 @@ function check(cond, label) {
   console.log(`ok  ${label}`);
 }
 
+/** Push and Roll, with a player of its own on a device of its own, so that nothing above is changed by it. */
+async function pushAndRoll() {
+  const device = await browser.createBrowserContext();
+  const page = await device.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const S = `window.__wallE.game.scene.getScene('PushRoll')`;
+  const waitFor = async (expr, label) => {
+    await page.waitForFunction(expr, { timeout: 30000 }).catch(() => {
+      throw new Error(`FAILED (timeout): ${label}`);
+    });
+    console.log(`ok  ${label}`);
+  };
+  const ready = (label) => waitFor(`${S}.phase === 'ready'`, label);
+  const path = () => waitFor(`${S}.children?.getByName('path') != null`, 'the level path of Push and Roll');
+  const tapStop = async (n) => {
+    const at = await page.evaluate(`(({ x, y }) => [x, y])(${S}.children.getByName('path').getByName('stop-${n}'))`);
+    await page.mouse.click(...at);
+  };
+  /** Drags the cart back along its rail, or up the ramp, by so many clicks. */
+  const pull = async (clicks, letGo = true) => {
+    const up = await page.evaluate(`${S}.level.start === 'ramp' ? 15 : 0`);
+    await page.mouse.move(250, 535);
+    await page.mouse.down();
+    await page.mouse.move(250 - clicks * 15.9, 535 - clicks * up, { steps: 10 });
+    check((await page.evaluate(`${S}.clicks`)) === clicks, `a drag pulls the cart ${clicks} clicks`);
+    if (letGo) {
+      await page.mouse.up();
+      await waitFor(`!['ready', 'rolling'].includes(${S}.phase)`, 'and the cart rolls to a stop');
+    }
+  };
+  const right = () => page.evaluate(`${S}.solutions()[0]`);
+  const ghost = () => page.evaluate(`${S}.children.getByName('ghost')?.list.filter((o) => o.type === 'Text').map((o) => o.text)`);
+
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.waitForSelector('#tag');
+  await page.type('#tag', 'Pip');
+  await page.click('button.age:nth-child(5)');
+  await page.click('#create');
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'a player of 8 reaches the hub');
+  await sleep(900);
+  await page.screenshot({ path: `${SHOTS}/push-hub-age-8.png` });
+  await page.mouse.click(512, 300);
+  await path();
+  await sleep(300);
+  await page.screenshot({ path: `${SHOTS}/push-path.png` });
+  await tapStop(1);
+  await ready('level 1 starts');
+  await sleep(2700);
+  await page.screenshot({ path: `${SHOTS}/push-1-rest.png` });
+  // A tap is not a pull, and a press away from the cart's side does nothing.
+  await page.mouse.click(200, 500);
+  await page.mouse.move(600, 500);
+  await page.mouse.down();
+  await page.mouse.move(400, 500, { steps: 5 });
+  await page.mouse.up();
+  check((await page.evaluate(`${S}.phase + ${S}.tries`)) === 'ready0', 'a tap, and a drag on the right side, launch nothing');
+  await pull((await right()) - 2);
+  await ready('a cart that stops short rolls back by itself');
+  check(await ghost(), 'and leaves a ghost mark where it stopped');
+  await sleep(200);
+  await page.screenshot({ path: `${SHOTS}/push-1-ghost.png` });
+  await pull(12, false);
+  await page.screenshot({ path: `${SHOTS}/push-1-full-pull.png` });
+  await page.mouse.up();
+  await ready('too strong a push rolls past, and the cart comes back');
+  for (let pad = 0; pad < 3; pad++) {
+    await waitFor(`${S}.phase === 'ready' && ${S}.padIndex === ${pad}`, `pad ${pad + 1} is ready`);
+    await pull(await right());
+    check((await page.evaluate(`${S}.phase`)) === 'landed', `and stands on pad ${pad + 1}`);
+    if (pad === 0) {
+      await sleep(800);
+      await page.screenshot({ path: `${SHOTS}/push-1-landed.png` });
+    }
+  }
+  await waitFor(`${S}.children.list.some((o) => o.list?.[1]?.text === '\\u2713' && o.alpha === 1)`, 'three pads end the level');
+  await sleep(1200);
+  await page.screenshot({ path: `${SHOTS}/push-1-stars.png` });
+  const kept = () =>
+    page.evaluate(async () => {
+      const st = window.__wallE.store;
+      const [p] = await st.get('profiles', []);
+      return st.get('stars.' + p.id, {});
+    });
+  check((await kept())['push-roll:1'] === 3, 'the middle of 2, 3 and 3 stars is 3');
+
+  // Every level open, to see each at rest.
+  await page.evaluate(async () => {
+    const st = window.__wallE.store;
+    const [p] = await st.get('profiles', []);
+    await st.set('stars.' + p.id, { 'push-roll:1': 3, 'push-roll:2': 1, 'push-roll:3': 1, 'push-roll:4': 1 });
+  });
+  const open = async (level) => {
+    await page.evaluate(`${S}.scene.restart()`);
+    await path();
+    await sleep(300);
+    await tapStop(level);
+    await ready(`level ${level} starts`);
+    await sleep(900);
+    await page.screenshot({ path: `${SHOTS}/push-${level}-rest.png` });
+  };
+  await open(2);
+  await pull(12);
+  await waitFor(`${S}.cart.bale`, 'on ice the strongest push ends in the soft bale');
+  await sleep(200);
+  await page.screenshot({ path: `${SHOTS}/push-2-bale.png` });
+  await ready('and the cart comes back from it');
+  for (const level of [3, 5]) await open(level);
+  await pull((await right()) - 2);
+  await ready('level 5: short of the pad');
+  await page.screenshot({ path: `${SHOTS}/push-5-ghost.png` });
+  await open(4);
+  await pull((await right()) - 1);
+  await ready('level 4: a lower start stops short');
+  check(/^\d+ m$/.test((await ghost()).join()), `its ghost says how far, in metres: ${await ghost()}`);
+  await page.screenshot({ path: `${SHOTS}/push-4-ghost.png` });
+  for (let pad = 0; pad < 3; pad++) {
+    await waitFor(`${S}.phase === 'ready' && ${S}.padIndex === ${pad}`, `pad ${pad + 1} is ready`);
+    await pull(await right());
+    check((await page.evaluate(`${S}.phase`)) === 'landed', `and stands on pad ${pad + 1}`);
+  }
+  await waitFor(`${S}.phase === 'end'`, 'level 4 ends too');
+  await sleep(2500);
+  await page.screenshot({ path: `${SHOTS}/push-4-stars.png` });
+  await page.mouse.click(48, 48);
+  await waitFor(`window.__wallE.game.scene.isActive('Hub')`, 'and home');
+  await device.close();
+}
+
 try {
   // However long the server takes to start, which is longer on a busy machine.
   for (let n = 0; n < 100 && !(await fetch(URL).catch(() => null)); n++) await sleep(200);
@@ -112,9 +241,9 @@ try {
   await makePlayer('Comet', 5, 'Dragon');
   await page.screenshot({ path: `${SHOTS}/2-hub-age-5.png` });
 
-  // ---- Make-10: the age-5 player's first tile. One wrong stack, then a whole level.
-  await page.mouse.click(282, 300);
-  await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'the first tile for age 5 is Make 10');
+  // ---- Make-10: the first tile. One wrong stack, then a whole level.
+  await page.mouse.click(182, 300);
+  await waitFor(`window.__wallE.game.scene.isActive('Make10')`, 'the first tile is Make 10');
   await sleep(500);
   await page.screenshot({ path: `${SHOTS}/3-make10-levels.png` });
   /** Taps a level on the path. */
@@ -278,10 +407,10 @@ try {
   await page.mouse.click(160, 60);
   await sleep(600);
   const { badges } = await shownIn('Hub');
-  check(badges.length === 8, 'tapping the player opens their card, with all eight badges on the sash');
+  check(badges.length === 10, 'tapping the player opens their card, with all ten badges on the sash');
   check(badges.filter((b) => b.earned).map((b) => b.id).join() === 'making-5', 'only Making 5 is earned, the rest are outlines');
   await page.screenshot({ path: `${SHOTS}/8-player-card.png` });
-  await page.mouse.click(410, 296);
+  await page.mouse.click(344, 296);
   await sleep(400);
   const howTo = 'Making 10. Get 2 stars on Make 10, level 7.';
   check((await spoken()).endsWith(` ${howTo}`) && (await shownIn('Hub')).texts.includes(howTo), 'an outlined badge says how to earn it');
@@ -289,7 +418,7 @@ try {
   // An empty part of the card, with the second game's tile under it.
   await page.mouse.click(570, 190);
   await sleep(400);
-  check((await shownIn('Hub')).badges.length === 8, 'a tap on the card itself leaves it open, and starts no game under it');
+  check((await shownIn('Hub')).badges.length === 10, 'a tap on the card itself leaves it open, and starts no game under it');
   await page.mouse.click(40, 400);
   await sleep(400);
   check((await shownIn('Hub')).badges.length === 0, 'a tap beside the card closes it');
@@ -298,15 +427,15 @@ try {
   await page.mouse.click(726, 148);
   await waitFor(`window.__wallE.game.scene.isActive('Profile')`, '"Switch player" opens "Who is playing?"');
 
-  // ---- Second player, age 11: the hub reorders
+  // ---- Second player, age 11: "For you" moves to another tile
   await sleep(700);
   await page.screenshot({ path: `${SHOTS}/10-who-is-playing.png` });
   check((await shownIn('Profile')).texts.some((t) => VERSION.test(t)), '"Who is playing?" shows the version');
   await page.mouse.click(612, 360);
   await makePlayer('Orbit', 11, 'Robot');
   await page.screenshot({ path: `${SHOTS}/11-hub-age-11.png` });
-  await page.mouse.click(282, 300);
-  await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the first tile for age 11 is Lunar Lander');
+  await page.mouse.click(842, 300);
+  await waitFor(`window.__wallE.game.scene.isActive('Lander') && ${scene('Lander')}.phase === 'select'`, 'the third tile is Lunar Lander');
   await sleep(300);
   /** All a child reads in the Lander now, in one line. */
   const landerText = async () => (await shownIn('Lander')).texts.filter(Boolean).join(' | ');
@@ -403,7 +532,7 @@ try {
   const byGame = await page.$$eval('#parent .by-game tbody tr', (rows) => rows.map((r) => r.cells[0].textContent));
   check(byGame.join() === 'Make 10,Lunar Lander', `and what each played this week, by game: ${byGame}`);
   const notPlayed = await page.$$eval('#parent .not-played', (lines) => lines.map((l) => l.textContent));
-  check(notPlayed.join(' ') === 'Not played on this device this week: Lunar Lander. Not played on this device this week: Make 10.', 'and what they did not');
+  check(notPlayed.join(' ') === 'Not played on this device this week: Push and Roll, Lunar Lander. Not played on this device this week: Make 10, Push and Roll.', 'and what they did not');
   const version = await page.$eval('#parent .version', (e) => e.textContent);
   check(VERSION.test(version), `the parent page shows the version: "${version}"`);
   check((await page.$eval('#new-version', (e) => e.textContent)) === '', 'and no news of another one');
@@ -474,7 +603,7 @@ try {
   await sleep(300);
 
   // ---- The later missions: measured, and then worked out
-  await page.mouse.click(282, 300);
+  await page.mouse.click(842, 300);
   await waitFor(`${scene('Lander')}.phase === 'select'`, 'Lunar Lander again, with four missions open');
   await sleep(300);
   await page.mouse.click(683, 390);
@@ -581,7 +710,8 @@ try {
   };
   const phone = await showFamily(true);
   check((await phone.$$('.by-game tbody tr')).length === 2, 'the progress page shows a row for each game played');
-  check((await phone.$$('.not-played')).length === 0, 'and no list of games for a child who has never played');
+  const unplayed = await phone.$$eval('.not-played', (lines) => lines.map((l) => l.textContent));
+  check(unplayed.join(' ') === 'Not played this week: Push and Roll.', 'with no list of games for the child who has never played');
   check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'and it fits a phone');
   await phone.screenshot({ path: `${SHOTS}/24-progress-by-game.png`, fullPage: true });
   // Forget the code, so the next page asks for it again.
@@ -592,6 +722,8 @@ try {
   check(await old.$('.week'), 'and the minutes each day are still there');
   await old.evaluate(() => localStorage.clear());
   await old.close();
+
+  await pushAndRoll();
 
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   console.log('\nSmoke test passed. Screenshots are in scripts/shots/.');
