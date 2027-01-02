@@ -281,7 +281,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 12. Mirror Blocks (42)
+## 12. Mirror Blocks (45)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -313,17 +313,20 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | mirror-is-moon-lander | A moon lander! | `mirror-is-moon-lander.m4a` |
 | mirror-is-tent | A tent! | `mirror-is-tent.m4a` |
 | mirror-is-owl | An owl! | `mirror-is-owl.m4a` |
-| mirror-is-boat | A boat! | `mirror-is-boat.m4a` |
-| mirror-is-mountain | A mountain! | `mirror-is-mountain.m4a` |
-| mirror-is-duck | A duck! | `mirror-is-duck.m4a` |
-| mirror-is-fish | A fish! | `mirror-is-fish.m4a` |
-| mirror-is-snail | A snail! | `mirror-is-snail.m4a` |
-| mirror-is-moon-buggy | A moon buggy! | `mirror-is-moon-buggy.m4a` |
+| mirror-is-boat-on-the-water | A boat on the water! | `mirror-is-boat-on-the-water.m4a` |
+| mirror-is-mountain-and-its-lake | A mountain and its lake! | `mirror-is-mountain-and-its-lake.m4a` |
+| mirror-is-tree-by-the-water | A tree by the water! | `mirror-is-tree-by-the-water.m4a` |
+| mirror-is-duck-on-the-water | A duck on the water! | `mirror-is-duck-on-the-water.m4a` |
+| mirror-is-whale-in-the-sea | A whale in the sea! | `mirror-is-whale-in-the-sea.m4a` |
+| mirror-is-snail-by-the-pond | A snail by the pond! | `mirror-is-snail-by-the-pond.m4a` |
+| mirror-is-flying-saucer-over-the-ice | A flying saucer over the ice! | `mirror-is-flying-saucer-over-the-ice.m4a` |
+| mirror-is-moon-lander-on-the-ice | A moon lander on the ice! | `mirror-is-moon-lander-on-the-ice.m4a` |
+| mirror-is-moon-buggy-on-the-ice | A moon buggy on the ice! | `mirror-is-moon-buggy-on-the-ice.m4a` |
 | mirror-is-jewel | A jewel! | `mirror-is-jewel.m4a` |
 | mirror-is-compass | A compass! | `mirror-is-compass.m4a` |
 | mirror-is-hourglass | An hourglass! | `mirror-is-hourglass.m4a` |
 | mirror-is-spider | A spider! | `mirror-is-spider.m4a` |
-| mirror-is-turtle | A turtle! | `mirror-is-turtle.m4a` |
+| mirror-is-starfish | A starfish! | `mirror-is-starfish.m4a` |
 | mirror-is-sun | The sun! | `mirror-is-sun.m4a` |
 | mirror-is-satellite | A satellite! | `mirror-is-satellite.m4a` |
 | mirror-is-twinkling-star | A twinkling star! | `mirror-is-twinkling-star.m4a` |

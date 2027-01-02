@@ -186,13 +186,116 @@ Then("the {word} has {int} blocks of the child's", async function (name, count) 
   assert.equal(await own(device), count);
 });
 
-When('{string} slides a finger off a place on the {word}', async function (_tag, name) {
+When('{string} slides a finger from the given side on the {word}', async function (_tag, name) {
   const device = await this.device(name);
-  const [spot] = await toDo(device);
-  const finger = await device.page.touchscreen.touchStart(spot.x, spot.y);
-  await finger.move(spot.x, spot.y - 200);
+  const from = await middle(device, 1, 1);
+  const finger = await device.page.touchscreen.touchStart(from.x, from.y);
+  await finger.move(from.x, from.y + 200);
   await finger.end();
   await frames(device);
+});
+
+/** Where the middle of a place is. Rows and columns are counted from 1. */
+const middle = (device, row, col) =>
+  device.page.evaluate(
+    ({ row, col }) => {
+      const { left, top, cell } = window.__wallE.game.scene.getScene('Mirror').board;
+      return { x: left + (col - 0.5) * cell, y: top + (row - 0.5) * cell };
+    },
+    { row, col },
+  );
+
+/** Puts a finger down on a place and slides it to these points, without lifting. */
+async function slide(device, from, ...to) {
+  const finger = await device.page.touchscreen.touchStart(from.x, from.y);
+  for (const { x, y } of to) await finger.move(x, y);
+  await frames(device);
+  return finger;
+}
+
+const lift = async (device, finger) => {
+  await finger.end();
+  await frames(device);
+};
+
+When('{string} slides along row {int} of the empty side on the {word}', async function (_tag, row, name) {
+  const device = await this.device(name);
+  // In one move, as fast as a finger can be.
+  await lift(device, await slide(device, await middle(device, row, 4), await middle(device, row, 6)));
+});
+
+When('{string} slides along row {int} from the right, across the line and off the board, on the {word}', async function (_tag, row, name) {
+  const device = await this.device(name);
+  const from = await middle(device, row, 6);
+  await lift(device, await slide(device, from, await middle(device, row, 2), { x: 40, y: from.y }));
+});
+
+When('{string} paints row {int} on the {word} while a thumb rests and another finger taps', async function (_tag, row, name) {
+  const device = await this.device(name);
+  const painting = await slide(device, await middle(device, row, 4), await middle(device, row, 5));
+  const thumb = await device.page.touchscreen.touchStart(10, 560);
+  await thumb.end();
+  const other = await device.page.touchscreen.touchStart((await middle(device, 4, 4)).x, (await middle(device, 4, 4)).y);
+  await lift(device, other);
+  const to = await middle(device, row, 6);
+  await painting.move(to.x, to.y);
+  await lift(device, painting);
+});
+
+When('{string} paints row {int} on the {word} and the system takes the touch away', async function (_tag, row, name) {
+  const device = await this.device(name);
+  const cdp = await device.page.createCDPSession();
+  const touch = async (type, ...points) => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await frames(device);
+  };
+  await touch('touchStart', await middle(device, row, 4));
+  await touch('touchMove', await middle(device, row, 5));
+  await touch('touchCancel');
+});
+
+Then('the {word} has blocks in {string} and nowhere else', async function (name, wanted) {
+  const device = await this.device(name);
+  const places = wanted.split(' ').filter(Boolean).flatMap((part) => {
+    const [row, cols] = part.split(':');
+    return [...cols].map((col) => (row - 1) * 6 + (col - 1));
+  });
+  assert.deepEqual(await scene(device, (s) => [...s.built.keys()].sort((a, b) => a - b)), places);
+});
+
+Then('the {word} shows {int} marks along the top', async function (name, count) {
+  assert.equal(await scene(await this.device(name), (s) => s.pips.length), count);
+});
+
+/** Builds what is missing as a child would who has found out that fingers paint: a slide for each run in a row. */
+async function paintAll(device) {
+  await ready(device);
+  const runs = [];
+  for (const spot of (await toDo(device)).sort((a, b) => a.i - b.i)) {
+    const last = runs.at(-1)?.at(-1);
+    if (last && last.i + 1 === spot.i && last.y === spot.y && last.letter === spot.letter) runs.at(-1).push(spot);
+    else runs.push([spot]);
+  }
+  for (const run of runs) {
+    const tray = await device.page.evaluate((wanted) => {
+      const s = window.__wallE.game.scene.getScene('Mirror');
+      const button = s.tray.find((c) => c.getData('letter') === wanted);
+      return s.colour === wanted ? null : { x: button.x, y: button.y };
+    }, run[0].letter);
+    if (tray) await device.tap(tray);
+    await lift(device, await slide(device, run[0], run.at(-1)));
+  }
+  assert.equal((await toDo(device)).length, 0);
+}
+
+When('{string} paints all {int} pictures by sliding on the {word}', async function (_tag, count, name) {
+  const device = await this.device(name);
+  for (let n = 0; n < count; n++) {
+    await eventually(async () => assert.equal(await turnIndex(device), n));
+    await paintAll(device);
+    await fold(device);
+    await eventually(async () => assert.ok(['whole', 'end'].includes(await scene(device, (s) => s.phase))));
+  }
 });
 
 When('{string} touches a place on the {word} and the system takes the touch away', async function (_tag, name) {

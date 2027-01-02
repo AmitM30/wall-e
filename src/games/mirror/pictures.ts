@@ -137,19 +137,19 @@ const COLOURED: Picture[] = [
   }),
 ];
 
-/** 8 by 8 with the mirror lying flat, as on water: level 4. The top half is given. */
+/** 8 by 8, standing whole on still water or ice: level 4. The top half is given, and what is built is its reflection. */
 const FLAT: Picture[] = [
-  p('adventure', 'boat', 'A boat!', 'flat', 'sway', ['...r....', '...ww...', '...www..', '.eeeeee.']),
-  p('adventure', 'mountain', 'A mountain!', 'flat', 'shine', ['...w....', '..www...', '..gggg..', '.gggggg.']),
-  p('adventure', 'pine', 'A tree!', 'flat', 'sway', ['...n....', '..nnn...', '.nnnnn..', '...e....']),
+  p('adventure', 'boat', 'A boat on the water!', 'flat', 'sway', ['...r....', '...ww...', '...www..', '.eeeeee.']),
+  p('adventure', 'mountain', 'A mountain and its lake!', 'flat', 'shine', ['..w.....', '.www....', '.gggg.n.', 'ggggggnn']),
+  p('adventure', 'pine', 'A tree by the water!', 'flat', 'sway', ['..n.....', '.nnn....', 'nnnnn.l.', '..e..lll']),
 
-  p('animals', 'duck', 'A duck!', 'flat', 'sway', ['....yy..', '....ydoo', 'y..yyy..', 'yyyyyy..']),
-  p('animals', 'fish', 'A fish!', 'flat', 'drive', ['....oo..', 'o..oooo.', 'oo.oowoo', '.ooooooo']),
-  p('animals', 'snail', 'A snail!', 'flat', 'drive', ['......y.', '..ee..y.', '.eooe.yy', 'yyyyyyyy']),
+  p('animals', 'duck', 'A duck on the water!', 'flat', 'sway', ['....yy..', '....ydoo', 'y..yyy..', 'yyyyyy..']),
+  p('animals', 'whale', 'A whale in the sea!', 'flat', 'drive', ['.....c.c', 'b.....c.', 'bb.bbbbb', '.bbbbbwb']),
+  p('animals', 'snail', 'A snail by the pond!', 'flat', 'drive', ['......y.', '..ee..y.', '.eooe.yy', 'yyyyyyyy']),
 
-  p('space', 'flying-rocket', 'A rocket!', 'flat', 'drive', ['........', 'rr......', '.rwwwwr.', 'oowwcwrr']),
-  p('space', 'moon-lander', 'A moon lander!', 'flat', 'lift', ['...ww...', '..wccw..', '..wwww..', '.g....g.']),
-  p('space', 'buggy', 'A moon buggy!', 'flat', 'drive', ['.c....g.', '.g....gg', 'wwwwwww.', '.dd..dd.']),
+  p('space', 'ice-saucer', 'A flying saucer over the ice!', 'flat', 'lift', ['...cc...', '..cccc..', 'gygggggg', '.g....y.']),
+  p('space', 'moon-lander', 'A moon lander on the ice!', 'flat', 'lift', ['...ww.r.', '..wccwr.', '..wwww..', '.g....g.']),
+  p('space', 'buggy', 'A moon buggy on the ice!', 'flat', 'drive', ['.c....g.', '.g....gg', 'wwwwwww.', '.dd..dd.']),
 ];
 
 /** 10 by 10 with two mirrors: level 5. The top left quarter is given. */
@@ -160,7 +160,7 @@ const QUARTERED: Picture[] = [
 
   p('animals', 'wings', 'A butterfly!', 'two', 'flap', ['.....', 'ppp..', 'pyppe', 'ppppe', '..ppe']),
   p('animals', 'spider', 'A spider!', 'two', 'sway', ['g....', '.g...', '..gpp', '...pp', 'gggpr']),
-  p('animals', 'turtle', 'A turtle!', 'two', 'sway', ['....l', 'l..nn', '.lnny', '..nyn', '..nnn']),
+  p('animals', 'starfish', 'A starfish!', 'two', 'sway', ['oo...', 'ooo..', '.ooyo', '..ooo', '..ooy']),
 
   p('space', 'sun', 'The sun!', 'two', 'spin', ['....o', '.o...', '...yy', '..yyy', 'o.yyy']),
   p('space', 'satellite', 'A satellite!', 'two', 'sway', ['....y', '....g', 'bb..g', 'bb.gc', 'bbggc']),

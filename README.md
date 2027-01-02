@@ -5,7 +5,7 @@ Maths, shape and physics learning games for kids, built as one installable web a
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
 | Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
-| Mirror Blocks | 4-7 | Build the other side of a block picture, then fold it over | Symmetry: twins across a line, matching colours, a flat mirror, two mirrors |
+| Mirror Blocks | 4-7 | Tap or slide to build the other side of a block picture, then fold it over | Symmetry: twins across a line, matching colours, a flat mirror, two mirrors |
 | Push and Roll | 7-10 | Pull a cart back, or up a ramp, and let go | Push, friction, heavy and light, slopes |
 | Lunar Lander | 10-12 | Fire the engine against gravity: hold it on, or set its push with a lever | Gravity, forces, newtons, net force, fractions |
 
@@ -14,7 +14,7 @@ Maths, shape and physics learning games for kids, built as one installable web a
 | Layer | What the child sees | Where it comes from |
 | --- | --- | --- |
 | Player | A tag, an age and a pixel character (20 to choose from), picked on "Who is playing?" | Made once per child, and changed with "Edit" on the parent page; no password, no email |
-| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads; Mirror Blocks: six pictures a level, as Make 10), gentle and thrifty landings (Lander) |
+| Stars | 1 to 3 per level | Learning only: right first time (Make 10: six launches a level, 2 stars allows one miss; Push and Roll: the middle one of three pads; Mirror Blocks: as Make 10, over six pictures, or three on its last level), gentle and thrifty landings (Lander) |
 | Rank | Cadet, Explorer, Pilot, Captain, Commander, Star Legend, Nova Pilot, Galaxy Captain, Cosmic Commander, Universe Legend | The child's own total stars |
 | Badges | Twelve round patches on a sash, on the card that opens when the child taps their player on the hub. One still to be earned is an outline, and says how to earn it when tapped | The child's own stars, such as 2 stars on Make 10 level 7 for "Making 10". Worked out from the stars, never stored or sent |
 | Places | Buildings appear on the hub: Moon Base, then Mars Camp, then Ring Station, five in each. A place starts when the one before is complete: the full one is shown once more, and arrows lead back to it, with a gift on the arrow while a treat waits that way. The later ones wait for games still to come | The family's stars added together |
@@ -41,11 +41,16 @@ full and the right one holds 1 to 9 blocks, which the child fills as in the firs
 as "10 + 6 = 16", and the right stack makes it "16 + 4 = 20". No two of its six rockets are the same.
 
 In Mirror Blocks one side of a picture is built, and the child taps places to build the other.
+A finger that slides paints every place it enters, or takes blocks away when it starts on a block
+of the picked colour.
 A big button folds the picture over its mirror: blocks that match click together, and blocks that
 are wrong, and twins that are missing, wobble and stay to be fixed. A fold with any wobble is one
 miss. Level 1 shows the shape to trace, level 2 lights the twin of a block that is touched, and
 from level 3 there is no help until a second miss, when the places still wrong glow. Level 3 adds a
-tray of colours, level 4 lays the mirror flat, and level 5 has two mirrors. Before a level the child
+tray of colours. Level 4 lays the mirror flat: the picture stands on still water or ice, and the
+child builds its reflection. Level 5 has two mirrors and three times as much to place, so it has
+three pictures where the others have six. No picture comes twice the same way in a level: the
+second time the other half is given, or on the water it is turned left to right. Before a level the child
 picks one of three picture packs: adventure, animals or space. The pictures are our own block art,
 kept in `games/mirror/pictures.ts` as the part a child is given, so each is symmetric by make.
 
@@ -161,8 +166,8 @@ src/
   games/
     allLines.ts           every line there is to record, from all games
     make10/               one folder per game; play.ts is what a kind of round does its own way (fill, take away), lines.ts all it says
-    mirror/               pictures.ts (the block art), levels.ts (turns, folds and which picture), lines.ts,
-                          art.ts and the scene
+    mirror/               pictures.ts (the block art), levels.ts (turns, folds and which picture),
+                          stroke.ts (what a sliding finger paints), lines.ts, art.ts and the scene
     pushroll/             physics.ts, levels.ts (pads and stars), lines.ts, art.ts and the scene
     lander/               stages.ts says what each mission may show; words.ts holds all a child reads;
                           pictures.ts and lever.ts draw the path's stages, the brief cards and the lever

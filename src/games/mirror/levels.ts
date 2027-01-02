@@ -9,13 +9,12 @@
 import { pickItem, type RatedItem } from '../../core/elo';
 import { PICTURES, wholeRows, type Mirror, type Pack, type Picture } from './pictures';
 
-/** Pictures in a level. */
-export const TURNS = 6;
-
 /** What helps a child before they have missed: the shape to trace, the twin of a block they touch, or nothing. */
 export type Guide = 'outline' | 'twin' | 'none';
 
 export interface MirrorLevel {
+  /** Pictures in the level. */
+  turns: number;
   mirror: Mirror;
   size: number;
   /** Whether the child picks a colour from a tray. */
@@ -28,11 +27,12 @@ export interface MirrorLevel {
 
 /** By the key a level has in the catalogue. */
 export const MIRROR_LEVELS: Record<string, MirrorLevel> = {
-  'mirror-blocks:1': { mirror: 'upright', size: 6, tray: false, guide: 'outline', skillId: 'symmetry-line', base: 700 },
-  'mirror-blocks:2': { mirror: 'upright', size: 6, tray: false, guide: 'twin', skillId: 'symmetry-line', base: 820 },
-  'mirror-blocks:3': { mirror: 'upright', size: 8, tray: true, guide: 'none', skillId: 'symmetry-colour', base: 850 },
-  'mirror-blocks:4': { mirror: 'flat', size: 8, tray: true, guide: 'none', skillId: 'symmetry-colour', base: 930 },
-  'mirror-blocks:5': { mirror: 'two', size: 10, tray: true, guide: 'none', skillId: 'symmetry-two', base: 850 },
+  'mirror-blocks:1': { turns: 6, mirror: 'upright', size: 6, tray: false, guide: 'outline', skillId: 'symmetry-line', base: 700 },
+  'mirror-blocks:2': { turns: 6, mirror: 'upright', size: 6, tray: false, guide: 'twin', skillId: 'symmetry-line', base: 820 },
+  'mirror-blocks:3': { turns: 6, mirror: 'upright', size: 8, tray: true, guide: 'none', skillId: 'symmetry-colour', base: 850 },
+  'mirror-blocks:4': { turns: 6, mirror: 'flat', size: 8, tray: true, guide: 'none', skillId: 'symmetry-colour', base: 930 },
+  // Three times the blocks of the others to place, so half as many pictures.
+  'mirror-blocks:5': { turns: 3, mirror: 'two', size: 10, tray: true, guide: 'none', skillId: 'symmetry-two', base: 850 },
 };
 
 /** The pictures a level can ask, of one pack. */
@@ -42,7 +42,7 @@ export function picturesFor(level: MirrorLevel, pack: Pack): Picture[] {
   );
 }
 
-/** One turn of a level: its picture, and which side of an upright mirror is given. */
+/** One turn of a level: its picture, and which way round it comes. */
 export interface Turn {
   picture: Picture;
   /** The letters of the whole picture, place by place; '.' for none. */
@@ -51,11 +51,28 @@ export interface Turn {
   mirror: Mirror;
   /** Only ever true of an upright mirror: the right half is given, not the left. */
   fromRight: boolean;
+  /** Only ever true of a flat mirror: the picture is turned left to right. */
+  turned: boolean;
 }
 
-export function makeTurn(level: MirrorLevel, picture: Picture, fromRight = false): Turn {
-  const target = wholeRows(picture).flatMap((row) => [...row]);
-  return { picture, target, size: level.size, mirror: level.mirror, fromRight: fromRight && level.mirror === 'upright' };
+export function makeTurn(level: MirrorLevel, picture: Picture, fromRight = false, turned = false): Turn {
+  const over = turned && level.mirror === 'flat';
+  const target = wholeRows(picture).flatMap((row) => (over ? [...row].reverse() : [...row]));
+  const right = fromRight && level.mirror === 'upright';
+  return { picture, target, size: level.size, mirror: level.mirror, fromRight: right, turned: over };
+}
+
+/**
+ * The turn for a picture, after those already played in this level. From level 3 on a picture
+ * that comes again comes the other way: with the other half given, or on a flat mirror turned
+ * left to right.
+ */
+export function turnFor(level: MirrorLevel, picture: Picture, earlier: Turn[], rng: () => number = Math.random): Turn {
+  const last = earlier.filter((t) => t.picture === picture).pop();
+  if (level.mirror === 'flat') return makeTurn(level, picture, false, last ? !last.turned : false);
+  // Levels 1 and 2 always give the left half, from level 3 either may be.
+  const either = level.guide === 'none' && level.mirror === 'upright';
+  return makeTurn(level, picture, either && (last ? !last.fromRight : rng() < 0.5));
 }
 
 export const rowOf = (turn: Turn, i: number): number => Math.floor(i / turn.size);

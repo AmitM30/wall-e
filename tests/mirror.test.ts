@@ -5,7 +5,6 @@ import { applyAttempt, newSkillState, stateLabel } from '../src/core/progress';
 import { skillById } from '../src/core/skills';
 import {
   MIRROR_LEVELS,
-  TURNS,
   coloursOf,
   fold,
   isGiven,
@@ -16,21 +15,24 @@ import {
   picturesFor,
   tapPlace,
   toPlace,
+  turnFor,
   twins,
   type Built,
   type Turn,
 } from '../src/games/mirror/levels';
 import { IDEA_LINES, mirrorLines, nameLine } from '../src/games/mirror/lines';
 import { PACKS, PICTURES, wholeRows } from '../src/games/mirror/pictures';
+import { coreAt, crossed, paint, startStroke, type Grid } from '../src/games/mirror/stroke';
+import { starsForLaunches } from '../src/games/make10/levels';
 
-/** Every picture on every level that asks it, from either side it can be given from. */
+/** Every picture on every level that asks it, each way round it can come. */
 const allTurns: { name: string; key: string; turn: Turn }[] = Object.entries(MIRROR_LEVELS).flatMap(([key, level]) =>
   PACKS.flatMap((pack) =>
     picturesFor(level, pack).flatMap((picture) =>
-      (level.mirror === 'upright' ? [false, true] : [false]).map((fromRight) => ({
-        name: `${key} ${picture.id}${fromRight ? ' from the right' : ''}`,
+      (level.mirror === 'two' ? [false] : [false, true]).map((other) => ({
+        name: `${key} ${picture.id}${other ? ' the other way' : ''}`,
         key,
-        turn: makeTurn(level, picture, fromRight),
+        turn: makeTurn(level, picture, other, other),
       })),
     ),
   ),
@@ -179,7 +181,7 @@ describe('which picture comes next', () => {
   const play = (key: string, pack: (typeof PACKS)[number], theta: number, isNew: boolean, rng: () => number) => {
     const items = itemsFor(key, pack);
     const played: string[] = [];
-    for (let i = 0; i < TURNS; i++) played.push(nextPicture(items, theta, played, isNew, rng).key);
+    for (let i = 0; i < MIRROR_LEVELS[key].turns; i++) played.push(nextPicture(items, theta, played, isNew, rng).key);
     return { items, played };
   };
 
@@ -191,7 +193,7 @@ describe('which picture comes next', () => {
         const seen = new Map<string, number>();
         for (let game = 0; game < 200; game++) {
           const { items, played } = play(key, pack, 700 + Math.floor(rng() * 600), game % 2 === 0, rng);
-          const inOne = Math.min(TURNS, items.length);
+          const inOne = Math.min(MIRROR_LEVELS[key].turns, items.length);
           expect(new Set(played.slice(0, inOne)).size, `${key} ${pack}`).toBe(inOne);
           played.slice(1).forEach((k, i) => expect(k).not.toBe(played[i]));
           played.forEach((k) => seen.set(k, (seen.get(k) ?? 0) + 1));
@@ -211,6 +213,95 @@ describe('which picture comes next', () => {
     let state = newSkillState('child', 'symmetry-line');
     for (const item of itemsFor('mirror-blocks:1', 'space')) state = applyAttempt(state, item.difficulty, true, 1).next;
     expect(stateLabel(state)).not.toBe('needs help');
+  });
+});
+
+describe('the ways a picture comes', () => {
+  it('are three pictures with two mirrors, and six on every other level, with the same stars', () => {
+    expect(Object.values(MIRROR_LEVELS).map((l) => l.turns)).toEqual([6, 6, 6, 6, 3]);
+    expect([0, 1, 2].map((misses) => starsForLaunches(3 - misses, 3))).toEqual([3, 2, 1]);
+  });
+
+  it('are never the same twice in a level', () => {
+    let seed = 7;
+    const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [key, level] of Object.entries(MIRROR_LEVELS)) {
+      for (const pack of PACKS) {
+        const items = itemsFor(key, pack);
+        for (let game = 0; game < 200; game++) {
+          const played: string[] = [];
+          const turns: Turn[] = [];
+          for (let i = 0; i < level.turns; i++) {
+            const item = nextPicture(items, 700 + Math.floor(rng() * 600), played, game % 2 === 0, rng);
+            played.push(item.key);
+            turns.push(turnFor(level, item.picture, turns, rng));
+          }
+          const boards = turns.map((t) => t.target.map((letter, i) => (isGiven(t, i) ? letter : '_')).join(''));
+          expect(new Set(boards).size, `${key} ${pack}`).toBe(level.turns);
+        }
+      }
+    }
+  });
+
+  it('turns every picture on the water so that it can be seen to be turned', () => {
+    const level = MIRROR_LEVELS['mirror-blocks:4'];
+    for (const pack of PACKS) {
+      for (const picture of picturesFor(level, pack)) {
+        const drawn = makeTurn(level, picture);
+        const turned = makeTurn(level, picture, false, true);
+        const differ = drawn.target.filter((letter, i) => letter !== turned.target[i]).length;
+        expect(differ, picture.id).toBeGreaterThanOrEqual(8);
+        expect(toPlace(turned)).toBe(toPlace(drawn));
+      }
+    }
+  });
+});
+
+describe('a finger that slides', () => {
+  const grid: Grid = { size: 8, cell: 80, left: 100, top: 100 };
+  /** The middle of a place. */
+  const at = (col: number, row: number) => ({ x: 140 + col * 80, y: 140 + row * 80 });
+  const turn = makeTurn(MIRROR_LEVELS['mirror-blocks:3'], picturesFor(MIRROR_LEVELS['mirror-blocks:3'], 'animals')[0]);
+
+  it('passes every place on its way, also in one fast move', () => {
+    expect(crossed(grid, at(0, 2), at(7, 2))).toEqual([16, 17, 18, 19, 20, 21, 22, 23]);
+    expect(crossed(grid, at(3, 7), at(3, 0))).toEqual([59, 51, 43, 35, 27, 19, 11, 3]);
+    // Corner to corner, and not the places beside the corners.
+    expect(crossed(grid, at(0, 0), at(3, 3))).toEqual([0, 9, 18, 27]);
+    // A little off the middle of a row is still that row.
+    expect(crossed(grid, { x: 140, y: 168 }, { x: 380, y: 168 })).toEqual([0, 1, 2, 3]);
+  });
+
+  it('is nowhere beyond the board, and goes on when it comes back', () => {
+    expect(coreAt(grid, { x: 90, y: 140 })).toBeNull();
+    expect(coreAt(grid, { x: 140, y: 745 })).toBeNull();
+    expect(crossed(grid, at(6, 0), { x: 900, y: 140 })).toEqual([6, 7]);
+  });
+
+  it('puts blocks in from an empty place, and takes them out from one of the picked colour', () => {
+    const empty = turn.target.findIndex((_, i) => !isGiven(turn, i));
+    const built: Built = new Map([[empty + 1, 'w']]);
+    const put = startStroke(built, empty, 'e');
+    expect([empty, empty + 1].map((i) => paint(turn, built, put, i))).toEqual([true, true]);
+    expect([...built.values()]).toEqual(['e', 'e']);
+    const out = startStroke(built, empty, 'e');
+    expect(out.erases).toBe(true);
+    expect([empty, empty + 1, empty + 2].map((i) => paint(turn, built, out, i))).toEqual([true, true, false]);
+    expect(built.size).toBe(0);
+    // From a block of another colour it paints over.
+    built.set(empty, 'w');
+    expect(startStroke(built, empty, 'e').erases).toBe(false);
+  });
+
+  it('changes a place once in a stroke, and never the given side', () => {
+    const empty = turn.target.findIndex((_, i) => !isGiven(turn, i));
+    const built: Built = new Map();
+    const stroke = startStroke(built, empty, 'e');
+    paint(turn, built, stroke, empty);
+    built.delete(empty);
+    expect(paint(turn, built, stroke, empty)).toBe(false);
+    expect(paint(turn, built, stroke, 0)).toBe(false);
+    expect(built.size).toBe(0);
   });
 });
 

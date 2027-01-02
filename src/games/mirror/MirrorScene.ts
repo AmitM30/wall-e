@@ -34,17 +34,16 @@ import {
 } from './art';
 import {
   MIRROR_LEVELS,
-  TURNS,
   coloursOf,
   colOf,
   fold,
   isGiven,
   isWhole,
   itemsFor,
-  makeTurn,
   nextPicture,
   rowOf,
   tapPlace,
+  turnFor,
   twins,
   type Built,
   type Fold,
@@ -54,12 +53,13 @@ import {
 } from './levels';
 import { ASK, FOLD, IDEA_LINES, NO_MATCH, nameLine } from './lines';
 import { PACKS, PICTURES, type Pack } from './pictures';
+import { crossed, paint, startStroke, type Stroke } from './stroke';
 
 /**
  * Mirror Blocks (ages 4-7).
  *
- * Core verb: tap places to build the other side of a picture, then press the round button to
- * fold it over. Blocks that match click together; those that do not, and twins that are not
+ * Core verb: tap places, or slide a finger over them, to build the other side of a picture,
+ * then press the round button to fold it over. Blocks that match click together; those that do not, and twins that are not
  * there, wobble and stay to be fixed. There is no fail state and no reading.
  * The rules are in levels.ts, the pictures in pictures.ts and the drawing in art.ts.
  */
@@ -72,6 +72,10 @@ const EMBLEMS: Record<Pack, string> = { adventure: 'fort', animals: 'owl', space
 const NEAR = 24;
 /** A finger may wander this far out of the place it pressed, as a part of the place. */
 const SLIP = 0.3;
+/** A finger that has gone this far, as a part of a place, and into another place, paints. */
+const SLIDE = 0.4;
+/** The sounds of a stroke come no closer together than this, so that they do not rattle. */
+const SOUND_APART_MS = 90;
 
 type Phase = 'select' | 'pack' | 'build' | 'folding' | 'whole' | 'end';
 
@@ -99,8 +103,13 @@ export class MirrorScene extends Phaser.Scene {
   /** Settles when the voice has said what a fold found wrong. */
   private spoken: Promise<void> = Promise.resolve();
   private ending!: Promise<LevelEnd>;
-  /** The place each finger that is down has pressed, by the finger. */
-  private presses = new Map<number, number>();
+  /** The place each finger that is down has pressed, and where, by the finger. */
+  private presses = new Map<number, { i: number; x: number; y: number }>();
+  /** The finger that is painting, what it paints, and where it was last. */
+  private stroke: { pointerId: number; paint: Stroke; x: number; y: number } | null = null;
+  /** The turns of this level so far. */
+  private turns: Turn[] = [];
+  private soundAt = 0;
 
   /** Everything of one turn, destroyed with it. */
   private stage!: Phaser.GameObjects.Container;
@@ -128,7 +137,10 @@ export class MirrorScene extends Phaser.Scene {
     this.turnIndex = 0;
     this.firstTryRight = 0;
     this.played = [];
+    this.turns = [];
     this.presses.clear();
+    this.stroke = null;
+    this.soundAt = 0;
     this.pips = [];
     this.tray = [];
     this.finger = null;
@@ -201,14 +213,16 @@ export class MirrorScene extends Phaser.Scene {
     this.board = boardFor(this.level.size);
     this.phase = 'folding';
 
-    for (let i = 0; i < TURNS; i++) {
-      const g = this.add.graphics({ x: W / 2 + (i - (TURNS - 1) / 2) * 60, y: 46 });
+    const { turns } = this.level;
+    for (let i = 0; i < turns; i++) {
+      const g = this.add.graphics({ x: W / 2 + (i - (turns - 1) / 2) * 60, y: 46 });
       drawPip(g, false, i === 0);
       this.pips.push(g);
     }
     this.buildSpeaker();
     this.buildFoldButton();
     this.input.on('pointerdown', this.onDown, this);
+    this.input.on('pointermove', this.onMove, this);
     this.input.on('pointerup', this.onUp, this);
     this.input.on('pointerupoutside', this.onUp, this);
 
@@ -249,13 +263,13 @@ export class MirrorScene extends Phaser.Scene {
   private startTurn(): void {
     this.item = nextPicture(this.items, this.theta, this.played, this.isNew);
     this.played.push(this.item.key);
-    // From level 3 either side of an upright mirror may be the one given.
-    const fromRight = this.level.guide === 'none' && Math.random() < 0.5;
-    this.turn = makeTurn(this.level, this.item.picture, fromRight);
+    this.turn = turnFor(this.level, this.item.picture, this.turns);
+    this.turns.push(this.turn);
     this.built = new Map();
     this.folds = 0;
     this.helpDue = false;
     this.presses.clear();
+    this.stroke = null;
     this.own.clear();
     this.given.clear();
     this.stage?.destroy();
@@ -352,15 +366,53 @@ export class MirrorScene extends Phaser.Scene {
   private onDown(p: Phaser.Input.Pointer): void {
     unlockAudio();
     this.dropFinger();
-    if (this.phase !== 'build') return;
+    // While one finger paints, no other does anything on the board.
+    if (this.phase !== 'build' || this.stroke) return;
     const i = this.placeUnder(p.worldX, p.worldY);
     // A place that a finger is already on waits for that one.
-    if (i === null || [...this.presses.values()].includes(i)) return;
-    this.presses.set(p.id, i);
+    if (i === null || [...this.presses.values()].some((press) => press.i === i)) return;
+    this.presses.set(p.id, { i, x: p.worldX, y: p.worldY });
+  }
+
+  private onMove(p: Phaser.Input.Pointer): void {
+    if (this.phase !== 'build' || !p.isDown) return;
+    if (this.stroke) {
+      if (p.id === this.stroke.pointerId) this.sweep(p);
+      return;
+    }
+    const press = this.presses.get(p.id);
+    // A stroke begins on the child's side, once the finger has slid into another place of it.
+    if (!press || isGiven(this.turn, press.i)) return;
+    if (Math.hypot(p.worldX - press.x, p.worldY - press.y) < this.board.cell * SLIDE) return;
+    const way = crossed(this.board, press, { x: p.worldX, y: p.worldY });
+    if (!way.some((i) => i !== press.i && !isGiven(this.turn, i))) return;
+    // A finger that was resting on the board does nothing now.
+    this.presses.clear();
+    this.stroke = { pointerId: p.id, paint: startStroke(this.built, press.i, this.colour), x: press.x, y: press.y };
+    this.sweep(p, [press.i]);
+  }
+
+  /** The painting finger has moved: every place on its way changes, if it has not already. */
+  private sweep(p: Phaser.Input.Pointer, first: number[] = []): void {
+    const stroke = this.stroke!;
+    const to = { x: p.worldX, y: p.worldY };
+    const way = [...first, ...crossed(this.board, stroke, to)];
+    stroke.x = to.x;
+    stroke.y = to.y;
+    const changed = way.filter((i) => paint(this.turn, this.built, stroke.paint, i));
+    if (changed.length === 0) return;
+    changed.forEach((i) => this.redraw(i));
+    this.changed(!stroke.paint.erases);
   }
 
   private onUp(p: Phaser.Input.Pointer): void {
-    const i = this.presses.get(p.id);
+    if (this.stroke?.pointerId === p.id) {
+      // The way to where it lifted, unless the system took the touch away.
+      if (this.phase === 'build' && !p.wasCanceled) this.sweep(p);
+      this.stroke = null;
+      return;
+    }
+    const i = this.presses.get(p.id)?.i;
     this.presses.delete(p.id);
     if (i === undefined || this.phase !== 'build' || p.wasCanceled) return;
     const { x, y } = placeAt(this.board, i);
@@ -380,6 +432,12 @@ export class MirrorScene extends Phaser.Scene {
       return;
     }
     tapPlace(this.turn, this.built, i, this.colour);
+    this.redraw(i);
+    this.changed(this.built.has(i));
+  }
+
+  /** Draws the child's block of a place anew, or takes it away. */
+  private redraw(i: number): void {
     const letter = this.built.get(i);
     const old = this.own.get(i);
     if (old) {
@@ -395,11 +453,17 @@ export class MirrorScene extends Phaser.Scene {
       const scale = b.scale;
       b.setScale(scale * 1.35, scale * 0.7);
       this.tweens.add({ targets: b, scaleX: scale, scaleY: scale, duration: 220, ease: 'Back.easeOut' });
-      sfx.snap(this.built.size % 10);
-    } else {
-      sfx.pick();
     }
-    this.showFoldButton();
+  }
+
+  /** After blocks went in or out: their sound, the fold button, and the help that is still due. */
+  private changed(put: boolean): void {
+    if (this.time.now - this.soundAt >= SOUND_APART_MS) {
+      this.soundAt = this.time.now;
+      if (put) sfx.snap(this.built.size % 10);
+      else sfx.pick();
+    }
+    if (this.foldButton.getData('ready') !== this.built.size > 0) this.showFoldButton();
     if (this.helpDue) this.showHelp();
   }
 
@@ -433,6 +497,7 @@ export class MirrorScene extends Phaser.Scene {
     }
     this.phase = 'folding';
     this.presses.clear();
+    this.stroke = null;
     this.dropFinger();
     this.folds += 1;
     const firstTry = this.folds === 1;
@@ -453,7 +518,7 @@ export class MirrorScene extends Phaser.Scene {
     });
     if (whole && firstTry) this.firstTryRight += 1;
     // Saved now, not after the picture has come alive: the home button may be tapped meanwhile.
-    if (whole && this.turnIndex === TURNS - 1) this.ending = this.award();
+    if (whole && this.turnIndex === this.level.turns - 1) this.ending = this.award();
 
     this.helpLayer.removeAll(true);
     this.tweens.killTweensOf(this.foldButton);
@@ -633,7 +698,7 @@ export class MirrorScene extends Phaser.Scene {
     void Promise.all([shown, Promise.race([spoken, latest])]).then(() => {
       if (visit !== this.visit || !this.scene.isActive() || this.phase !== 'whole') return;
       this.turnIndex += 1;
-      if (this.turnIndex >= TURNS) this.finish();
+      if (this.turnIndex >= this.level.turns) this.finish();
       else {
         this.phase = 'folding';
         this.drawPips(this.turnIndex);
@@ -681,7 +746,8 @@ export class MirrorScene extends Phaser.Scene {
         this.tweens.add({ targets: art, angle: 360, duration: 900, ease: 'Cubic.easeInOut' });
         break;
       case 'drive':
-        this.tweens.add({ ...t, x: x + 80, duration: 600 });
+        // The way it faces.
+        this.tweens.add({ ...t, x: x + (this.turn.turned ? -80 : 80), duration: 600 });
         break;
       case 'blink':
         this.blink(art);
@@ -756,7 +822,7 @@ export class MirrorScene extends Phaser.Scene {
   }
 
   private async award(): Promise<LevelEnd> {
-    const end = await bankStars(this.childId, this.levelKey, starsForLaunches(this.firstTryRight, TURNS));
+    const end = await bankStars(this.childId, this.levelKey, starsForLaunches(this.firstTryRight, this.level.turns));
     void syncNow();
     return end;
   }

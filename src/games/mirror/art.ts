@@ -72,11 +72,13 @@ export function drawPlaces(g: Phaser.GameObjects.Graphics, board: Board, mirror:
   const { size, cell, left, top } = board;
   const wide = size * cell;
   g.fillStyle(C.panel, 0.92).fillRoundedRect(left - 8, top - 8, wide + 16, wide + 16, 14);
+  // Still water under the whole lower half, out to the edge of the board.
+  if (mirror === 'flat') g.fillStyle(0x2b6d99, 1).fillRoundedRect(left - 8, top + wide / 2, wide + 16, wide / 2 + 8, { tl: 0, tr: 0, bl: 14, br: 14 });
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       const water = mirror === 'flat' && r >= size / 2;
-      g.fillStyle(water ? 0x123456 : C.slot, 1).fillRect(left + c * cell + 2, top + r * cell + 2, cell - 4, cell - 4);
-      g.lineStyle(2, water ? 0x2a6a9a : C.slotEdge, 0.8).strokeRect(left + c * cell + 2, top + r * cell + 2, cell - 4, cell - 4);
+      g.fillStyle(water ? 0x1f5a86 : C.slot, 1).fillRect(left + c * cell + 2, top + r * cell + 2, cell - 4, cell - 4);
+      g.lineStyle(2, water ? 0x4f95c4 : C.slotEdge, 0.8).strokeRect(left + c * cell + 2, top + r * cell + 2, cell - 4, cell - 4);
     }
   }
 }
@@ -97,6 +99,11 @@ export function drawMirror(g: Phaser.GameObjects.Graphics, board: Board, mirror:
     g.lineStyle(width, color, alpha);
     for (const line of lines) g.lineBetween(...line);
   }
+  if (mirror !== 'flat') return;
+  // The surface of still water shines: a pale band, and a few glints just under it.
+  g.fillStyle(0xbff1ff, 0.22).fillRect(left - 14, mid.y, wide + 28, 14);
+  g.fillStyle(0xffffff, 0.8);
+  for (let k = 0; k < size; k++) g.fillRect(left + (k + (k % 2 ? 0.15 : 0.5)) * cell, mid.y + (k % 3 === 1 ? 15 : 8), cell * 0.3, 3);
 }
 
 /** The shape to trace: a faint block with a white edge. */
