@@ -43,7 +43,7 @@ const p = (
 
 /** 6 by 6, one colour: levels 1 and 2. */
 const SMALL: Picture[] = [
-  p('adventure', 'crown', 'A crown!', 'upright', 'shine', ['...', 'y.y', 'y.y', 'yyy', 'yyy', '...']),
+  p('adventure', 'crown', 'A crown!', 'upright', 'shine', ['...', '..y', 'y.y', 'yyy', 'yyy', '...']),
   p('adventure', 'castle', 'A castle!', 'upright', 'shine', ['g.g', 'ggg', 'ggg', 'g.g', 'gg.', 'gg.']),
   p('adventure', 'bell', 'A bell!', 'upright', 'sway', ['..o', '.oo', '.oo', '.oo', 'ooo', '..o']),
   p('adventure', 'balloon', 'A balloon!', 'upright', 'lift', ['.rr', 'rrr', 'rrr', '.rr', '.r.', '..r']),

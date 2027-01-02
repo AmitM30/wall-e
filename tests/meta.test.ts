@@ -120,7 +120,7 @@ describe('family treats', () => {
 
 describe('catalogue', () => {
   it('lists the games in learning order, and knows which fit an age', () => {
-    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'push-roll', 'lander']);
+    expect(CATALOG.map((g) => g.id)).toEqual(['make10', 'mirror-blocks', 'push-roll', 'lander']);
     expect(fitsAge(gameById('push-roll'), 8)).toBe(true);
     expect(fitsAge(gameById('make10'), 6)).toBe(true);
     expect(fitsAge(gameById('make10'), 11)).toBe(false);

@@ -281,7 +281,54 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 12. Push and Roll (5)
+## 12. Mirror Blocks (42)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| mirror-idea-mirror | This is a mirror. | `mirror-idea-mirror.m4a` |
+| mirror-idea-twin | Each block has a twin on the other side. | `mirror-idea-twin.m4a` |
+| mirror-idea-colour | The colours are the same too. | `mirror-idea-colour.m4a` |
+| mirror-idea-flat | Now the mirror lies flat. | `mirror-idea-flat.m4a` |
+| mirror-idea-two | Two mirrors! | `mirror-idea-two.m4a` |
+| mirror-same-side | Make the other side the same. | `mirror-same-side.m4a` |
+| mirror-fold | Fold it! | `mirror-fold.m4a` |
+| mirror-no-match | Something does not match. | `mirror-no-match.m4a` |
+| mirror-is-crown | A crown! | `mirror-is-crown.m4a` |
+| mirror-is-castle | A castle! | `mirror-is-castle.m4a` |
+| mirror-is-bell | A bell! | `mirror-is-bell.m4a` |
+| mirror-is-balloon | A balloon! | `mirror-is-balloon.m4a` |
+| mirror-is-anchor | An anchor! | `mirror-is-anchor.m4a` |
+| mirror-is-tree | A tree! | `mirror-is-tree.m4a` |
+| mirror-is-cat | A cat! | `mirror-is-cat.m4a` |
+| mirror-is-rabbit | A rabbit! | `mirror-is-rabbit.m4a` |
+| mirror-is-butterfly | A butterfly! | `mirror-is-butterfly.m4a` |
+| mirror-is-frog | A frog! | `mirror-is-frog.m4a` |
+| mirror-is-crab | A crab! | `mirror-is-crab.m4a` |
+| mirror-is-beetle | A beetle! | `mirror-is-beetle.m4a` |
+| mirror-is-rocket | A rocket! | `mirror-is-rocket.m4a` |
+| mirror-is-alien | An alien! | `mirror-is-alien.m4a` |
+| mirror-is-flying-saucer | A flying saucer! | `mirror-is-flying-saucer.m4a` |
+| mirror-is-robot | A robot! | `mirror-is-robot.m4a` |
+| mirror-is-star | A star! | `mirror-is-star.m4a` |
+| mirror-is-moon-lander | A moon lander! | `mirror-is-moon-lander.m4a` |
+| mirror-is-tent | A tent! | `mirror-is-tent.m4a` |
+| mirror-is-owl | An owl! | `mirror-is-owl.m4a` |
+| mirror-is-boat | A boat! | `mirror-is-boat.m4a` |
+| mirror-is-mountain | A mountain! | `mirror-is-mountain.m4a` |
+| mirror-is-duck | A duck! | `mirror-is-duck.m4a` |
+| mirror-is-fish | A fish! | `mirror-is-fish.m4a` |
+| mirror-is-snail | A snail! | `mirror-is-snail.m4a` |
+| mirror-is-moon-buggy | A moon buggy! | `mirror-is-moon-buggy.m4a` |
+| mirror-is-jewel | A jewel! | `mirror-is-jewel.m4a` |
+| mirror-is-compass | A compass! | `mirror-is-compass.m4a` |
+| mirror-is-hourglass | An hourglass! | `mirror-is-hourglass.m4a` |
+| mirror-is-spider | A spider! | `mirror-is-spider.m4a` |
+| mirror-is-turtle | A turtle! | `mirror-is-turtle.m4a` |
+| mirror-is-sun | The sun! | `mirror-is-sun.m4a` |
+| mirror-is-satellite | A satellite! | `mirror-is-satellite.m4a` |
+| mirror-is-twinkling-star | A twinkling star! | `mirror-is-twinkling-star.m4a` |
+
+## 13. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -291,10 +338,12 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-slope | From higher up the slope, the cart gets more speed. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
-## 13. The badges of the other games, and how to earn each badge (17)
+## 14. The badges of the other games, and how to earn each badge (21)
 
 | Key | Say this | File name |
 | --- | --- | --- |
+| badge-mirror-maker | Mirror maker. | `badge-mirror-maker.m4a` |
+| badge-two-mirrors | Two mirrors. | `badge-two-mirrors.m4a` |
 | badge-first-roll | First roll. | `badge-first-roll.m4a` |
 | badge-perfect-stop | Perfect stop. | `badge-perfect-stop.m4a` |
 | badge-first-landing | First landing. | `badge-first-landing.m4a` |
@@ -305,6 +354,8 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | how-making-5 | Get 2 stars on Make 10, level 1. | `how-making-5.m4a` |
 | how-making-10 | Get 2 stars on Make 10, level 7. | `how-making-10.m4a` |
 | how-perfect-ten | Get 3 stars on any Make 10 level. | `how-perfect-ten.m4a` |
+| how-mirror-maker | Get 2 stars on Mirror Blocks, level 1. | `how-mirror-maker.m4a` |
+| how-two-mirrors | Get 2 stars on Mirror Blocks, level 5. | `how-two-mirrors.m4a` |
 | how-first-roll | Get 1 star on Push and Roll, level 1. | `how-first-roll.m4a` |
 | how-perfect-stop | Get 3 stars on any Push and Roll level. | `how-perfect-stop.m4a` |
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |

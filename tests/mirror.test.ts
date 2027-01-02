@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest';
+import { PALETTE } from '../src/core/avatars';
+import { gameById } from '../src/core/catalog';
+import { applyAttempt, newSkillState, stateLabel } from '../src/core/progress';
+import { skillById } from '../src/core/skills';
+import {
+  MIRROR_LEVELS,
+  TURNS,
+  coloursOf,
+  fold,
+  isGiven,
+  isWhole,
+  itemsFor,
+  makeTurn,
+  nextPicture,
+  picturesFor,
+  tapPlace,
+  toPlace,
+  twins,
+  type Built,
+  type Turn,
+} from '../src/games/mirror/levels';
+import { IDEA_LINES, mirrorLines, nameLine } from '../src/games/mirror/lines';
+import { PACKS, PICTURES, wholeRows } from '../src/games/mirror/pictures';
+
+/** Every picture on every level that asks it, from either side it can be given from. */
+const allTurns: { name: string; key: string; turn: Turn }[] = Object.entries(MIRROR_LEVELS).flatMap(([key, level]) =>
+  PACKS.flatMap((pack) =>
+    picturesFor(level, pack).flatMap((picture) =>
+      (level.mirror === 'upright' ? [false, true] : [false]).map((fromRight) => ({
+        name: `${key} ${picture.id}${fromRight ? ' from the right' : ''}`,
+        key,
+        turn: makeTurn(level, picture, fromRight),
+      })),
+    ),
+  ),
+);
+
+const answer = (turn: Turn): Built =>
+  new Map(turn.target.flatMap((letter, i) => (letter !== '.' && !isGiven(turn, i) ? [[i, letter] as const] : [])));
+
+describe('the pictures of Mirror Blocks', () => {
+  it('have their own ids, and are the size their part makes', () => {
+    expect(new Set(PICTURES.map((p) => p.id)).size).toBe(PICTURES.length);
+    for (const p of PICTURES) {
+      const rows = wholeRows(p);
+      expect([6, 8, 10], p.id).toContain(rows.length);
+      for (const row of rows) expect(row.length, p.id).toBe(rows.length);
+      for (const letter of rows.join('')) if (letter !== '.') expect(Object.keys(PALETTE), p.id).toContain(letter);
+      // Black does not show on the board.
+      expect(rows.join(''), p.id).not.toContain('k');
+    }
+  });
+
+  it('are symmetric over their mirror', () => {
+    for (const p of PICTURES) {
+      const rows = wholeRows(p);
+      const across = rows.map((row) => [...row].reverse().join(''));
+      if (p.mirror !== 'flat') expect(across, p.id).toEqual(rows);
+      if (p.mirror !== 'upright') expect([...rows].reverse(), p.id).toEqual(rows);
+    }
+  });
+
+  it('have at least six of the small grid in every pack, and some of each other size', () => {
+    for (const pack of PACKS) {
+      expect(picturesFor(MIRROR_LEVELS['mirror-blocks:1'], pack).length).toBeGreaterThanOrEqual(6);
+      for (const level of Object.values(MIRROR_LEVELS)) expect(picturesFor(level, pack).length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('have the colours their level allows, and enough to place but not too much', () => {
+    for (const { name, key, turn } of allTurns) {
+      const level = MIRROR_LEVELS[key];
+      const colours = new Set(turn.target.filter((l) => l !== '.'));
+      expect(colours.size, name).toBeGreaterThanOrEqual(level.tray ? 2 : 1);
+      expect(colours.size, name).toBeLessThanOrEqual(level.tray ? 4 : 1);
+      // Every colour to be placed is on the given side, so that it is in the tray.
+      expect(coloursOf(turn).sort(), name).toEqual([...colours].sort());
+      expect(toPlace(turn), name).toBeGreaterThanOrEqual(6);
+      if (['mirror-blocks:1', 'mirror-blocks:2', 'mirror-blocks:3'].includes(key)) {
+        expect(toPlace(turn), name).toBeLessThanOrEqual(14);
+      }
+    }
+  });
+
+  it('shut eyes that are there', () => {
+    for (const p of PICTURES.filter((pic) => pic.move === 'blink')) {
+      const size = wholeRows(p).length;
+      expect(p.eyes!.at.length, p.id).toBeGreaterThan(0);
+      for (const [c, r] of p.eyes!.at) {
+        expect(c, p.id).toBeLessThan(size);
+        expect(r, p.id).toBeLessThan(size);
+      }
+      expect(PALETTE[p.eyes!.lid], p.id).toBeDefined();
+    }
+  });
+});
+
+describe('a turn of Mirror Blocks', () => {
+  it('is on the catalogue level for level', () => {
+    expect(gameById('mirror-blocks').levels.map((l) => l.key)).toEqual(Object.keys(MIRROR_LEVELS));
+    for (const level of Object.values(MIRROR_LEVELS)) expect(skillById(level.skillId).games).toContain('mirror-blocks');
+    expect(Object.keys(IDEA_LINES)).toEqual(Object.keys(MIRROR_LEVELS));
+  });
+
+  it('is whole when the answer is built, and only then', () => {
+    for (const { name, turn } of allTurns) {
+      const built = answer(turn);
+      expect(isWhole(fold(turn, built)), name).toBe(true);
+      const [first] = built.keys();
+      built.delete(first);
+      expect(fold(turn, built).missing, name).toEqual([first]);
+    }
+  });
+
+  it('gives half a picture, or a quarter with two mirrors', () => {
+    for (const { name, turn } of allTurns) {
+      const given = turn.target.filter((_, i) => isGiven(turn, i)).length;
+      expect(given, name).toBe(turn.target.length / (turn.mirror === 'two' ? 4 : 2));
+      for (let i = 0; i < turn.target.length; i++) {
+        for (const twin of twins(turn, i)) {
+          expect(turn.target[twin], name).toBe(turn.target[i]);
+          if (isGiven(turn, i)) expect(isGiven(turn, twin), name).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('takes a block out on a second tap, and repaints one of another colour', () => {
+    const turn = makeTurn(MIRROR_LEVELS['mirror-blocks:3'], picturesFor(MIRROR_LEVELS['mirror-blocks:3'], 'animals')[0]);
+    const empty = turn.target.findIndex((_, i) => !isGiven(turn, i));
+    const built: Built = new Map();
+    tapPlace(turn, built, empty, 'e');
+    tapPlace(turn, built, empty, 'w');
+    expect(built.get(empty)).toBe('w');
+    tapPlace(turn, built, empty, 'w');
+    expect(built.size).toBe(0);
+    // The given side cannot be changed.
+    tapPlace(turn, built, 0, 'e');
+    expect(built.size).toBe(0);
+  });
+
+  it('names a wrong block and a missing twin', () => {
+    const turn = makeTurn(MIRROR_LEVELS['mirror-blocks:3'], picturesFor(MIRROR_LEVELS['mirror-blocks:3'], 'animals')[0]);
+    const built = answer(turn);
+    const [a, b] = built.keys();
+    built.set(a, built.get(a) === 'w' ? 'e' : 'w');
+    built.delete(b);
+    const blank = turn.target.findIndex((l, i) => l === '.' && !isGiven(turn, i));
+    built.set(blank, 'e');
+    const found = fold(turn, built);
+    expect(found.wrong.sort()).toEqual([a, blank].sort());
+    expect(found.missing).toEqual([b]);
+  });
+
+  it('cannot be won by filling everything, nothing, or copying the given side without mirroring it', () => {
+    for (const { name, turn } of allTurns) {
+      const half = turn.size / 2;
+      expect(isWhole(fold(turn, new Map())), name).toBe(false);
+      for (const colour of coloursOf(turn)) {
+        const all: Built = new Map(turn.target.flatMap((_, i) => (isGiven(turn, i) ? [] : [[i, colour] as const])));
+        expect(isWhole(fold(turn, all)), name).toBe(false);
+      }
+      // Each given block slid across the line as it is, not turned over.
+      const slid: Built = new Map();
+      turn.target.forEach((letter, i) => {
+        if (letter === '.' || !isGiven(turn, i)) return;
+        const acrossBy = turn.fromRight ? -half : half;
+        if (turn.mirror !== 'flat') slid.set(i + acrossBy, letter);
+        if (turn.mirror !== 'upright') slid.set(i + half * turn.size, letter);
+        if (turn.mirror === 'two') slid.set(i + half * turn.size + half, letter);
+      });
+      expect(isWhole(fold(turn, slid)), name).toBe(false);
+    }
+  });
+});
+
+describe('which picture comes next', () => {
+  const play = (key: string, pack: (typeof PACKS)[number], theta: number, isNew: boolean, rng: () => number) => {
+    const items = itemsFor(key, pack);
+    const played: string[] = [];
+    for (let i = 0; i < TURNS; i++) played.push(nextPicture(items, theta, played, isNew, rng).key);
+    return { items, played };
+  };
+
+  it('is every picture of the pack before any comes again, and never the same twice in a row', () => {
+    let seed = 1;
+    const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const key of Object.keys(MIRROR_LEVELS)) {
+      for (const pack of PACKS) {
+        const seen = new Map<string, number>();
+        for (let game = 0; game < 200; game++) {
+          const { items, played } = play(key, pack, 700 + Math.floor(rng() * 600), game % 2 === 0, rng);
+          const inOne = Math.min(TURNS, items.length);
+          expect(new Set(played.slice(0, inOne)).size, `${key} ${pack}`).toBe(inOne);
+          played.slice(1).forEach((k, i) => expect(k).not.toBe(played[i]));
+          played.forEach((k) => seen.set(k, (seen.get(k) ?? 0) + 1));
+        }
+        for (const item of itemsFor(key, pack)) expect(seen.get(item.key) ?? 0, item.key).toBeGreaterThan(100);
+      }
+    }
+  });
+
+  it('starts a child who is new to the skill with the easiest', () => {
+    const items = itemsFor('mirror-blocks:1', 'adventure');
+    const first = nextPicture(items, 950, [], true);
+    expect(first.difficulty).toBe(Math.min(...items.map((i) => i.difficulty)));
+  });
+
+  it('does not call a child in need of help who gets it right at the first try', () => {
+    let state = newSkillState('child', 'symmetry-line');
+    for (const item of itemsFor('mirror-blocks:1', 'space')) state = applyAttempt(state, item.difficulty, true, 1).next;
+    expect(stateLabel(state)).not.toBe('needs help');
+  });
+});
+
+describe('what Mirror Blocks says', () => {
+  it('has one text for each key', () => {
+    const lines = mirrorLines().lines;
+    expect(new Set(lines.map((l) => l.key)).size).toBe(lines.length);
+    expect(nameLine('An owl!')).toEqual({ key: 'mirror-is-owl', text: 'An owl!' });
+    expect(nameLine('A twinkling star!').key).toBe('mirror-is-twinkling-star');
+    for (const p of PICTURES) expect(lines).toContainEqual(nameLine(p.name));
+  });
+});
