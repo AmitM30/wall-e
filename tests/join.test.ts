@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { foldJoined, joinedPlayers, olderFirst, sameTag } from '../src/core/join';
+import { foldJoined, joinedPlayers, olderFirst, richerSkill, sameTag } from '../src/core/join';
 import { mergeFamily } from '../src/core/merge';
 import { addProfile, currentProfile, joinPlayers, listProfiles, loadActive, setActive } from '../src/core/profiles';
 import { recordAttempt } from '../src/core/progress';
@@ -72,10 +72,25 @@ describe('which player is the older one', () => {
   });
 });
 
+describe('which copy of a skill is the richer one', () => {
+  const here = skill('a', 100, { attempts: 5 });
+
+  it.each([
+    ['more tries, though older', 50, 30, true],
+    ['fewer tries, though newer', 200, 1, false],
+    ['as many tries, newer', 101, 5, true],
+    ['as many tries, older', 99, 5, false],
+    ['everything the same: the one here stays', 100, 5, false],
+  ])('%s', (_name, lastSeen, attempts, takesOther) => {
+    const other = skill('a', lastSeen, { attempts });
+    expect(richerSkill(here, other)).toBe(takesOther ? other : here);
+  });
+});
+
 describe('folding joined players', () => {
   const joined = new Map([['b', 'a'], ['c', 'a']]);
 
-  it('keeps the higher stars per level and the most recently practised skill', () => {
+  it('keeps the higher stars per level and the richer copy of each skill', () => {
     const before = {
       stars: { b: { x: 3, y: 1 }, a: { x: 1, y: 2 }, c: { z: 2 }, other: { x: 1 } },
       skills: [skill('b', 20), skill('a', 10), skill('c', 15), skill('b', 5, { skillId: 'bonds-5' }), skill('other', 1)],
@@ -86,6 +101,14 @@ describe('folding joined players', () => {
       skills: [skill('a', 20), skill('a', 5, { skillId: 'bonds-5' }), skill('other', 1)],
     });
     expect(before).toEqual(copy);
+  });
+
+  it('keeps the skill with more tries, whichever of the two comes first', () => {
+    const rich = skill('b', 10, { attempts: 30 });
+    const thin = skill('a', 20, { attempts: 1 });
+    for (const skills of [[rich, thin], [thin, rich]]) {
+      expect(foldJoined({ stars: {}, skills }, joined).skills).toEqual([{ ...rich, childId: 'a' }]);
+    }
   });
 
   it('hands the same object back when there is nothing to move', () => {
@@ -178,7 +201,7 @@ describe('joining on this device', () => {
 
     const award = await awardStars('b', 'y', 3);
     expect(award).toEqual({ before: { x: 2 }, map: { x: 2, y: 3 }, gained: 3, total: 5 });
-    // Starting this skill from nothing would replace nine attempts with one, as the newest wins.
+    // Starting this skill from nothing would leave this try out of the child's nine.
     expect((await play('b')).state).toMatchObject({ childId: 'a', attempts: 10 });
     expect((await store.allSkills()).map((s) => [s.childId, s.attempts])).toEqual([['a', 10]]);
     expect(new Set((await store.allAttempts()).map((a) => a.childId))).toEqual(new Set(['a']));
