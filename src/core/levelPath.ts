@@ -40,7 +40,8 @@ export function levelPath(
       stop.setInteractive({ useHandCursor: true });
       stop.on('pointerup', () => {
         sfx.tap();
-        scene.tweens.killTweensOf(stop);
+        // Also the breath of another stop: it would go on for ever on a path that is gone.
+        scene.tweens.killTweensOf(path.list);
         path.destroy();
         onPick(i);
       });

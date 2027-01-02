@@ -217,6 +217,14 @@ try {
   check((await pulsing()) === 'stop-2', 'level 2 is the one that pulses');
   await page.screenshot({ path: `${SHOTS}/6b-make10-path.png` });
   const before = await attempts();
+  const breathing = await page.evaluateHandle(`${scene('Make10')}.children.getByName('path').getByName('stop-2')`);
+  await tapStop(4);
+  await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 4, open beside it, starts from the path');
+  check((await readRound()).target === 10, 'making 10');
+  check(await page.evaluate((stop) => window.__wallE.game.scene.getScene('Make10').tweens.getTweensOf(stop).length === 0, breathing), 'and level 2 no longer breathes behind it');
+  await page.evaluate(`${scene('Make10')}.scene.restart()`);
+  await waitFor(`${scene('Make10')}.children.getByName('path') !== null`, 'back on the path');
+  await sleep(300);
   await tapStop(2);
   await waitFor(`${scene('Make10')}.busy === false && ${scene('Make10')}.stacks.length === 3`, 'level 2 starts from the path');
   round = await readRound();
