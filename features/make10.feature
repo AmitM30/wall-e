@@ -27,6 +27,15 @@ Feature: Make 10 goes straight on to the next level
     When "Nova" taps the tick on the tablet
     Then level 3 pulses on the tablet's level path
 
+  Scenario: All mixed has small, middle and big gaps in one level
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as All mixed on the tablet
+    When "Comet" opens Make 10 on the tablet
+    And "Comet" starts level 7 from the path on the tablet
+    And "Comet" finishes the level on the tablet with every launch right first time
+    Then the level took six launches
+    And two rockets on the tablet had 1 to 3 blocks missing, two 4 to 6 and two 7 to 9
+
   Scenario: Take away, where full rockets are too heavy to lift off
     Given "Comet", age 5, plays on the tablet
     And "Comet" has got as far as Take away on the tablet
