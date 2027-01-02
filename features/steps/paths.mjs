@@ -51,7 +51,10 @@ const ideasOn = (page) =>
   );
 
 const IDEAS = {
-  Numbers: ['Making 5', 'Making 6 to 9', 'Making 10', 'Take away', 'Making 20'],
+  Numbers: [
+    ...['Making 5', 'Making 6 to 9', 'Making 10', 'Take away', 'Making 20'],
+    ...['Two taking turns', 'One comes twice', 'Three taking turns', 'What is missing', 'Patterns that grow'],
+  ],
   Physics: ['Push', 'Friction', 'Heavy and light', 'Slope and speed', 'Gravity', 'Force', 'Newtons', 'Net force and mass'],
 };
 

@@ -281,7 +281,19 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | too-many-left | Too many left. | `too-many-left.m4a` |
 | count-to-go | Count what has to go. | `count-to-go.m4a` |
 
-## 12. Push and Roll (5)
+## 12. Pattern Path (7)
+
+| Key | Say this | File name |
+| --- | --- | --- |
+| pattern-start | This road makes a pattern. | `pattern-start.m4a` |
+| pattern-next | What comes next? | `pattern-next.m4a` |
+| pattern-missing | What is missing? | `pattern-missing.m4a` |
+| pattern-look | Look for the part that comes again. | `pattern-look.m4a` |
+| pattern-taller | The stacks get taller. | `pattern-taller.m4a` |
+| pattern-shorter | The stacks get shorter. | `pattern-shorter.m4a` |
+| pattern-count | Count the blocks in each stack. | `pattern-count.m4a` |
+
+## 13. Push and Roll (5)
 
 | Key | Say this | File name |
 | --- | --- | --- |
@@ -291,10 +303,12 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-slope | From higher up the slope, the cart gets more speed. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
-## 13. The badges of the other games, and how to earn each badge (17)
+## 14. The badges of the other games, and how to earn each badge (21)
 
 | Key | Say this | File name |
 | --- | --- | --- |
+| badge-pattern-finder | Pattern finder. | `badge-pattern-finder.m4a` |
+| badge-pattern-fixer | Pattern fixer. | `badge-pattern-fixer.m4a` |
 | badge-first-roll | First roll. | `badge-first-roll.m4a` |
 | badge-perfect-stop | Perfect stop. | `badge-perfect-stop.m4a` |
 | badge-first-landing | First landing. | `badge-first-landing.m4a` |
@@ -305,6 +319,8 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | how-making-5 | Get 2 stars on Make 10, level 1. | `how-making-5.m4a` |
 | how-making-10 | Get 2 stars on Make 10, level 7. | `how-making-10.m4a` |
 | how-perfect-ten | Get 3 stars on any Make 10 level. | `how-perfect-ten.m4a` |
+| how-pattern-finder | Get 2 stars on Pattern Path, level 1. | `how-pattern-finder.m4a` |
+| how-pattern-fixer | Get 2 stars on Pattern Path, level 4. | `how-pattern-fixer.m4a` |
 | how-first-roll | Get 1 star on Push and Roll, level 1. | `how-first-roll.m4a` |
 | how-perfect-stop | Get 3 stars on any Push and Roll level. | `how-perfect-stop.m4a` |
 | how-first-landing | Get 1 star on Lunar Lander, mission 1. | `how-first-landing.m4a` |

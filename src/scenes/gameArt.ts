@@ -76,10 +76,32 @@ const lander: GameArt = {
   },
 };
 
+/** A road of two kinds of block taking turns, and one still to come down into its gap. */
+const pattern: GameArt = {
+  // Three places only, so that it is not tiny on a narrow tile.
+  w: 140,
+  h: 114,
+  draw(g) {
+    const left = -70;
+    const block = (x: number, y: number, round: boolean) => {
+      g.fillStyle(round ? C.fuel : 0x2f8fd0, 1).fillRoundedRect(x, y, 44, 44, 6);
+      g.fillStyle(0xffffff, 1);
+      if (round) g.fillCircle(x + 22, y + 22, 12);
+      else g.fillTriangle(x + 22, y + 9, x + 9, y + 33, x + 35, y + 33);
+    };
+    for (const i of [0, 2]) block(left + i * 48, 13, true);
+    // The hole is the middle place: the outline and the block that comes down belong over it.
+    const hole = left + 48;
+    g.lineStyle(3, C.fuelLight, 1).strokeRect(hole + 2, 15, 40, 40);
+    block(hole, -57, false);
+    g.fillStyle(C.fuelLight, 1).fillTriangle(hole + 12, -7, hole + 32, -7, hole + 22, 7);
+  },
+};
+
 /** For a game that has no drawing of its own yet. */
 const star: GameArt = { w: 100, h: 100, draw: (g) => drawStar(g, 0, 4, 50, true) };
 
 /** By game id. A new game adds its drawing here. */
-const ART: Record<string, GameArt> = { make10: rocket, 'push-roll': cart, lander };
+const ART: Record<string, GameArt> = { make10: rocket, 'pattern-path': pattern, 'push-roll': cart, lander };
 
 export const gameArt = (id: string): GameArt => ART[id] ?? star;

@@ -66,6 +66,23 @@ const GAMES: GameEntry[] = [
     ],
   },
   {
+    id: 'pattern-path',
+    scene: 'PatternPath',
+    title: 'Pattern Path',
+    path: 'numbers',
+    order: 30,
+    minAge: 4,
+    maxAge: 7,
+    unlockStars: 2,
+    levels: [
+      { key: 'pattern-path:1', name: 'Take turns' },
+      { key: 'pattern-path:2', name: 'Twice over' },
+      { key: 'pattern-path:3', name: 'In threes' },
+      { key: 'pattern-path:4', name: 'Missing one' },
+      { key: 'pattern-path:5', name: 'Growing' },
+    ],
+  },
+  {
     id: 'push-roll',
     scene: 'PushRoll',
     title: 'Push and Roll',
