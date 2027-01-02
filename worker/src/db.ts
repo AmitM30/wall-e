@@ -58,19 +58,22 @@ const MERGE_STARS = `
   FROM json_each(?2) WHERE ${NOT_DELETED}
   ${HIGHER_STARS_WIN}`;
 
-/** The most recently practised state wins, whole: mixing two would fit neither. */
-const NEWEST_SKILL_WINS = `
+/**
+ * The state with more tries behind it wins, then the one practised later, whole:
+ * mixing two would fit neither. The same rule as richerSkill in src/core/join.ts.
+ */
+const RICHER_SKILL_WINS = `
   ON CONFLICT DO UPDATE SET theta = excluded.theta, attempts = excluded.attempts,
     last_seen = excluded.last_seen, next_review = excluded.next_review,
     review_step = excluded.review_step, state = excluded.state, recent = excluded.recent
-  WHERE excluded.last_seen > skills.last_seen`;
+  WHERE (excluded.attempts, excluded.last_seen) > (skills.attempts, skills.last_seen)`;
 
 const MERGE_SKILLS = `
   INSERT INTO skills (family_id, child_id, skill_id, theta, attempts, last_seen, next_review, review_step, state, recent)
   SELECT ?1, value ->> 'childId', value ->> 'skillId', value ->> 'theta', value ->> 'attempts',
     value ->> 'lastSeen', value ->> 'nextReview', value ->> 'reviewStep', value ->> 'state', value ->> 'recent'
   FROM json_each(?2) WHERE ${NOT_DELETED}
-  ${NEWEST_SKILL_WINS}`;
+  ${RICHER_SKILL_WINS}`;
 
 /** One record per family, and the newest write wins whole. */
 const MERGE_TREATS = `
@@ -118,7 +121,7 @@ const FOLD_JOINED = [
   INSERT INTO skills (family_id, child_id, skill_id, theta, attempts, last_seen, next_review, review_step, state, recent)
   SELECT ?1, new_id, skill_id, theta, attempts, last_seen, next_review, review_step, state, recent
   FROM became CROSS JOIN skills ON family_id = ?1 AND child_id = old_id WHERE true
-  ${NEWEST_SKILL_WINS}`,
+  ${RICHER_SKILL_WINS}`,
   `${BECAME}
   DELETE FROM skills WHERE family_id = ?1 AND child_id IN (SELECT old_id FROM became)`,
   `${BECAME}

@@ -55,11 +55,11 @@ const childId = (tag) => `child-${tag}`;
 const tags = (state) => state.profiles.map((p) => p.tag);
 const player = (tag, age = 5) => ({ id: childId(tag), tag, age, avatar: 3, createdAt: 1_000, mergedInto: null });
 const newerPlayer = (tag) => ({ ...player(tag), createdAt: 2_000 });
-const skill = (tag, skillId, state, lastSeen) => ({
+const skill = (tag, skillId, state, lastSeen, attempts = 8) => ({
   childId: childId(tag),
   skillId,
   theta: 1000.5,
-  attempts: 8,
+  attempts,
   lastSeen,
   nextReview: state === 'mastered' ? lastSeen + 1 : null,
   reviewStep: 0,
@@ -116,6 +116,12 @@ async function syncSkill(device, skillId, tag, state, lastSeen) {
 Given('the {word} has synced {string} for {string} as {string}, last seen at {int}', syncSkill);
 When('the {word} syncs {string} for {string} as {string}, last seen at {int}', syncSkill);
 
+async function syncPractice(device, skillId, tag, state, lastSeen, tries) {
+  this.told[device] = await sync(this.code, { skills: [skill(tag, skillId, state, lastSeen, tries)] });
+}
+Given('the {word} has synced {string} for {string} as {string}, last seen at {int}, after {int} try/tries', syncPractice);
+When('the {word} syncs {string} for {string} as {string}, last seen at {int}, after {int} try/tries', syncPractice);
+
 async function syncTreat(device, text, building, updatedAt) {
   this.told[device] = await sync(this.code, {
     treats: { items: { [building]: { text, given: false } }, updatedAt },
@@ -152,6 +158,16 @@ When(
 );
 
 // ---- Joining two players who are the same child
+
+Given(
+  'the {word} has synced a newer player {string} with {string} as {string}, last seen at {int}, after {int} try/tries',
+  async function (device, tag, skillId, state, lastSeen, tries) {
+    this.told[device] = await sync(this.code, {
+      profiles: [newerPlayer(tag)],
+      skills: [skill(tag, skillId, state, lastSeen, tries)],
+    });
+  },
+);
 
 Given(
   'the {word} has synced a newer player {string} with {int} star(s) on {string}',
@@ -244,9 +260,17 @@ Then('the family has {int} star(s) for {string} on {string}', async function (st
 
 Then('the family has {string} for {string} as {string}', async function (skillId, tag, state) {
   // Read whole: a merge that moved only some of the columns would be a bug too.
-  const { lastSeen, ...found } = skillOf(await progress(this.code), tag, skillId);
-  assert.deepEqual({ lastSeen, ...found }, skill(tag, skillId, state, lastSeen));
+  const found = skillOf(await progress(this.code), tag, skillId);
+  assert.deepEqual(found, skill(tag, skillId, state, found.lastSeen, found.attempts));
 });
+
+Then(
+  'the family has {string} for {string} as {string} after {int} try/tries',
+  async function (skillId, tag, state, tries) {
+    const found = skillOf(await progress(this.code), tag, skillId);
+    assert.deepEqual(found, skill(tag, skillId, state, found.lastSeen, tries));
+  },
+);
 
 Then("the family's treat for {string} is {string}", async function (building, text) {
   assert.deepEqual((await progress(this.code)).treats.items, { [building]: { text, given: false } });

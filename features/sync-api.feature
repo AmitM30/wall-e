@@ -18,15 +18,33 @@ Feature: The sync service merges what each device knows
     Then the family has 2 stars for "Comet" on "make10:1"
     And the family has 3 stars for "Comet" on "make10:2"
 
-  Scenario: The most recently practised skill state wins
+  Scenario: With as many tries, the most recently practised skill state wins
     Given the tablet has synced "bonds-10" for "Comet" as "mastered", last seen at 2000
     When the laptop syncs "bonds-10" for "Comet" as "practising", last seen at 1000
     Then the laptop is told "bonds-10" for "Comet" is "mastered"
 
-  Scenario: A newer skill state replaces an older one
+  Scenario: With as many tries, a newer skill state replaces an older one
     Given the tablet has synced "bonds-10" for "Comet" as "practising", last seen at 1000
     When the laptop syncs "bonds-10" for "Comet" as "mastered", last seen at 2000
     Then the family has "bonds-10" for "Comet" as "mastered"
+
+  Scenario: A long spell of practice is not overwritten by one later try
+    Given the tablet has synced "bonds-10" for "Comet" as "mastered", last seen at 1000, after 30 tries
+    When the laptop syncs "bonds-10" for "Comet" as "practising", last seen at 2000, after 1 try
+    Then the laptop is told "bonds-10" for "Comet" is "mastered"
+    And the family has "bonds-10" for "Comet" as "mastered" after 30 tries
+
+  Scenario: A skill state with more tries replaces one with fewer
+    Given the laptop has synced "bonds-10" for "Comet" as "practising", last seen at 2000, after 1 try
+    When the tablet syncs "bonds-10" for "Comet" as "mastered", last seen at 1000, after 30 tries
+    Then the family has "bonds-10" for "Comet" as "mastered" after 30 tries
+
+  Scenario: Two joined players keep the richer skill state of the two
+    Given the tablet has synced "bonds-10" for "Comet" as "practising", last seen at 2000, after 1 try
+    And the laptop has synced a newer player "Comet 2" with "bonds-10" as "mastered", last seen at 1000, after 30 tries
+    When the laptop joins "Comet 2" into "Comet"
+    Then the family has "bonds-10" for "Comet" as "mastered" after 30 tries
+    And nothing is kept under "Comet 2"
 
   Scenario: Sending the same attempt twice counts it once
     Given the tablet has synced an attempt by "Comet"
