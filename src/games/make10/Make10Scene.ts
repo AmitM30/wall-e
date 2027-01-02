@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { newBadges } from '../../core/badges';
 import { gameById, isLevelOpen, nextLevel } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
+import { glow, glowsAfter } from '../../core/glow';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
@@ -76,6 +77,8 @@ export class Make10Scene extends Phaser.Scene {
   private pips: Phaser.GameObjects.Graphics[] = [];
   private eq!: Phaser.GameObjects.Text;
   private glow!: Phaser.GameObjects.Graphics;
+  /** Puts out the light on the right stack, while it shines. */
+  private dimRightStack: (() => void) | null = null;
   private recentKeys: string[] = [];
   private states: Record<string, SkillState> = {};
   private firstEver = false;
@@ -92,6 +95,7 @@ export class Make10Scene extends Phaser.Scene {
     this.busy = true;
     this.stacks = [];
     this.dragging = null;
+    this.dimRightStack = null;
     this.pips = [];
     this.recentKeys = [];
     this.roundObjects = [];
@@ -280,6 +284,9 @@ export class Make10Scene extends Phaser.Scene {
     const stack = obj.getData('stack') as Stack | undefined;
     if (!stack || this.busy) return;
     this.dragging = stack;
+    // Any stack: from here the child is choosing. Before the drag sets its own size.
+    this.dimRightStack?.();
+    this.dimRightStack = null;
     stack.c.setDepth(40).setScale(1.06);
     sfx.pick();
   }
@@ -385,7 +392,7 @@ export class Make10Scene extends Phaser.Scene {
         stack.c.setVisible(true);
         this.tweens.add({ targets: this.eq, alpha: 0, duration: 300 });
         if (this.round.tries === 2) this.countHint();
-        else this.busy = false;
+        else this.handBack();
       });
     });
   }
@@ -406,7 +413,15 @@ export class Make10Scene extends Phaser.Scene {
       });
     }
     say(...countLines(item.need));
-    this.time.delayedCall(item.need * 420 + 200, () => (this.busy = false));
+    this.time.delayedCall(item.need * 420 + 200, () => this.handBack());
+  }
+
+  /** The child may pick again. Every wrong stack is a miss, so from the second the right one glows. */
+  private handBack(): void {
+    this.busy = false;
+    if (!glowsAfter(this.round.tries)) return;
+    const right = this.stacks.find((s) => s.n === this.round.item.need)!;
+    this.dimRightStack = glow(this, right.c, S, right.height);
   }
 
   /** First ever round: a ghost finger shows the drag, once nobody has moved. */
