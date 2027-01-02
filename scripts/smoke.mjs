@@ -254,10 +254,13 @@ async function moonHopper() {
   // The longest wait a miss can bring: the other end of the road, there and back.
   const end = (await read(`${S}.at`)) > 10 ? 0 : 20;
   const began = Date.now();
-  await tapTile(end === (await question()).answer ? end + (end ? -1 : 1) : end);
+  const far2 = end === (await question()).answer ? end + (end ? -1 : 1) : end;
+  await read('window.spoken.length = 0');
+  await tapTile(far2);
   await waitFor(`${S}.phase !== 'ready'`, 'a miss far away');
   await ready('is soon over');
   check(Date.now() - began < 8500, `in ${Date.now() - began} ms`);
+  check((await said()).startsWith(`${far2}.`), 'one glide there, and the number it went to');
   const far = (await question()).answer;
   await tapTile(far);
   await sleep(1000);

@@ -42,8 +42,8 @@ const NUMBER_MS = 650;
 const SLOWEST_MS = 2500;
 const AFTER_NUMBER_MS = 60;
 /** A miss is not a long wait: further than this and the astronaut floats, and does not hop. */
-const COUNTED_OUT = 8;
-const COUNTED_BACK = 5;
+const COUNTED_OUT = 7;
+const COUNTED_BACK = 4;
 /** On the road to 20 the number under a finger is shown large, up here. */
 const PEEK_Y = 270;
 /** The sign stands beside the helmet. */
@@ -455,6 +455,13 @@ export class MoonHopperScene extends Phaser.Scene {
     });
   }
 
+  /** One glide in place of many hops, saying the number it goes to on the way. */
+  private glide(to: number, done: () => void): void {
+    const here = this.stillHere();
+    const there = new Promise<void>((landed) => this.float(to, landed));
+    void Promise.all([there, sayThrough(number(to))]).then(() => here() && done());
+  }
+
   private clearTrail(): void {
     this.arcs.clear();
     this.counts.forEach((t) => t.destroy());
@@ -495,10 +502,9 @@ export class MoonHopperScene extends Phaser.Scene {
     const from = this.at;
     if (!correct && Math.abs(target - from) > COUNTED_OUT) {
       // Too far to count for a miss: one glide there, and the tile it is.
-      const here = this.stillHere();
-      this.float(target, () => {
+      this.glide(target, () => {
         this.settle(from);
-        void sayThrough(number(target)).then(() => here() && this.lookAround(from));
+        this.lookAround(from);
       });
       return;
     }
@@ -566,7 +572,7 @@ export class MoonHopperScene extends Phaser.Scene {
       this.time.delayedCall(700, () => {
         this.clearTrail();
         const back = () => this.time.delayedCall(200, () => this.backAgain());
-        if (Math.abs(this.at - from) > COUNTED_BACK) this.float(from, back);
+        if (Math.abs(this.at - from) > COUNTED_BACK) this.glide(from, back);
         else this.walk(from, (i) => this.countLanding(i), back);
       });
     });
@@ -671,8 +677,8 @@ export class MoonHopperScene extends Phaser.Scene {
     this.fingerWait = this.time.delayedCall(4500, () => {
       if (this.question !== q || this.tries > 0 || this.presses.size > 0 || this.finger || this.phase !== 'ready') return;
       const x = tileX(this.road, q.answer);
-      // Below the number, which has to be seen.
-      const y = TILE_BOTTOM - 20;
+      // Low on the tile: the number has to be seen.
+      const y = TILE_BOTTOM - 8;
       // It comes down on the tile itself, and presses: there is nothing to drag.
       const dot = this.add.circle(x, y, 28, C.accent, 0.75).setStrokeStyle(5, 0xffffff).setDepth(45).setName('finger').setAlpha(0);
       this.finger = dot;
@@ -681,10 +687,10 @@ export class MoonHopperScene extends Phaser.Scene {
         loop: 2,
         loopDelay: 500,
         tweens: [
-          { alpha: { from: 0, to: 1 }, scale: { from: 1.9, to: 1.4 }, duration: 450 },
+          { alpha: { from: 0, to: 1 }, scale: { from: 1.5, to: 1.1 }, duration: 450 },
           { scale: 0.75, duration: 300, ease: 'Sine.easeIn' },
           { scale: 0.75, duration: 450 },
-          { alpha: 0, scale: 1.4, duration: 350 },
+          { alpha: 0, scale: 1.1, duration: 350 },
         ],
         onComplete: () => this.dropFinger(),
       });
