@@ -4,7 +4,7 @@ Maths and physics learning games for kids, built as one installable web app.
 
 | Game | Ages | Core verb | Teaches |
 | --- | --- | --- | --- |
-| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9 and to 10, taking away within 10 |
+| Make-10 Block Builder | 5-6 | Drag the stack that fills the rocket's tank, or the crate that takes blocks out of it | Counting, number bonds to 5, to 6 to 9, to 10 and to 20, taking away within 10 |
 | Lunar Lander | 10-12 | Hold to fire the engine against gravity | Forces, weight, speed, fractions |
 
 ## How progress works
