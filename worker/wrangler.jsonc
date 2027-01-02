@@ -5,7 +5,8 @@
   "compatibility_date": "2026-12-15",
   "workers_dev": true,
   // Requests from one address, per minute. Counted by Cloudflare, per location and roughly.
-  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  // The namespace is a number no other Worker on the account may use: they would share the count.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "879701", "simple": { "limit": 60, "period": 60 } }],
   "d1_databases": [
     {
       "binding": "DB",

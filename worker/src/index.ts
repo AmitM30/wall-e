@@ -5,6 +5,7 @@ import {
   type ProgressResponse,
   type SyncResponse,
 } from '../../src/core/syncContract';
+import { callerOf } from './caller';
 import { deleteFamily, mergeFamily, readProgress } from './db';
 import { cleanSyncRequest } from './validate';
 
@@ -98,11 +99,17 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * Counted by the caller's address, which Cloudflare writes itself, so a caller cannot fake it. A
- * family shares one address, and its play stays far below the limit (see worker/wrangler.jsonc).
+ * Counted by where the request comes from. A family shares one address, and its play stays far
+ * below the limit (see worker/wrangler.jsonc).
  */
 async function limit(request: Request, env: Env): Promise<void> {
-  const { success } = await env.LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+  let success = true;
+  try {
+    ({ success } = await env.LIMITER.limit({ key: callerOf(request.headers.get('CF-Connecting-IP')) }));
+  } catch (e) {
+    // Without the limit the service still works. Without the service no family can sync.
+    console.error(e);
+  }
   if (!success) throw new HttpError(429, 'Too many requests. Try again in a minute', { 'Retry-After': '60' });
 }
 
