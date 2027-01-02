@@ -1,24 +1,25 @@
 import * as Phaser from 'phaser';
-import { newBadges } from '../../core/badges';
 import { gameById } from '../../core/catalog';
 import { pickItem } from '../../core/elo';
+import type { LevelEnd } from '../../core/endLines';
 import { glow, glowsAfter } from '../../core/glow';
+import { bankStars } from '../../core/levelEnd';
 import { levelPath } from '../../core/levelPath';
 import { currentProfile } from '../../core/profiles';
 import { getSkillState, recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { SKILLS } from '../../core/skills';
-import { awardStars, buildingByName, buildingsOpened, familyStars, getStars, placeOf, rankFor } from '../../core/stars';
-import { getTreats } from '../../core/treats';
+import { getStars } from '../../core/stars';
+import { starsScreen } from '../../core/starsScreen';
 import type { SkillState } from '../../core/store';
 import { syncNow } from '../../core/sync';
-import { C, H, HEX, W, badgePatch, button, drawStar, homeButton, starfield, txt } from '../../core/ui';
+import { C, H, HEX, W, homeButton, starfield, txt } from '../../core/ui';
 import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { fillPlay } from './fillPlay';
 import { makeOptions, type BondItem, type RoundItem } from './items';
 import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst, starsForLaunches } from './levels';
-import { countSpeechMs, endLines, type LevelEnd } from './lines';
+import { countSpeechMs } from './lines';
 import type { Drop, Play, Stack } from './play';
 import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
 import { takePlay } from './takePlay';
@@ -62,6 +63,8 @@ export class Make10Scene extends Phaser.Scene {
   private targets: number[] = [];
   private firstTryRight = 0;
   private launches = 0;
+  /** The level's stars on their way to storage, from the moment the last rocket is filled right. */
+  private ending!: Promise<LevelEnd>;
   private busy = true;
   private round!: Round;
   private rocket!: Phaser.GameObjects.Container;
@@ -300,6 +303,9 @@ export class Make10Scene extends Phaser.Scene {
     }).then((r) => (this.states[r.state.skillId] = r.state));
     if (firstTry && correct) this.firstTryRight += 1;
 
+    // Saved now, not when it has flown off: the home button may be tapped while it is still on its way.
+    if (correct && this.launches === SESSION_LAUNCHES - 1) this.ending = this.award();
+
     const drop = this.play.drop(stack);
     this.time.delayedCall(drop.ms, () => {
       this.eq.setText(drop.sentence);
@@ -479,62 +485,14 @@ export class Make10Scene extends Phaser.Scene {
   /** The level ends on purpose: stars, a few spoken lines, then back to the level path. */
   private finish(): void {
     this.busy = true;
-    const shade = this.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
-    this.tweens.add({ targets: shade, fillAlpha: 0.85, duration: 600 });
-    void this.award().then((end) => {
-      const { stars, badges, rankUp, opened, treat } = end;
-      sfx.fanfare();
-      // New badges take the middle of the screen, so the stars move up for them.
-      const up = badges.length > 0 ? 126 : 0;
-      for (let i = 0; i < 3; i++) {
-        const g = this.add.graphics().setDepth(61);
-        drawStar(g, 0, 0, 70, i < stars);
-        g.setPosition(W / 2 + (i - 1) * 170, (i === 1 ? 230 : 260) - up).setScale(0);
-        this.tweens.add({ targets: g, scale: 1, duration: 450, delay: 300 + i * 260, ease: 'Back.easeOut' });
-        if (i < stars) this.time.delayedCall(300 + i * 260, () => sfx.snap(i * 2));
-      }
-      let y = 400;
-      if (badges.length > 0) {
-        badges.forEach((badge, i) => {
-          const x = W / 2 + (i - (badges.length - 1) / 2) * 260;
-          const patch = badgePatch(this, x, 280, 116, badge, true).setDepth(61).setScale(0);
-          patch.add(txt(this, 0, 80, badge.name, 28));
-          this.tweens.add({ targets: patch, scale: 1, duration: 450, delay: 1100 + i * 260, ease: 'Back.easeOut' });
-          this.time.delayedCall(1100 + i * 260, () => sfx.snap(6 + i * 2));
-        });
-        y = 412;
-      }
-      if (rankUp) {
-        txt(this, W / 2, y, `New rank: ${rankUp}`, 38, HEX.good).setDepth(61);
-        y += 56;
-      }
-      if (opened) {
-        txt(this, W / 2, y, `New in ${placeOf(opened.id).called}: ${opened.name}`, 32, HEX.fuel).setDepth(61);
-        if (treat) txt(this, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
-      }
-      say(...endLines(end));
-      const done = button(this, W / 2, 610, 220, 96, '\u2713', () => this.toPath(), { size: 64 });
-      done.setDepth(62).setAlpha(0);
-      this.tweens.add({ targets: done, alpha: 1, duration: 400, delay: 1300 });
-    });
+    starsScreen(this, this.ending, () => this.toPath());
   }
 
   private async award(): Promise<LevelEnd> {
-    const stars = starsForLaunches(this.firstTryRight, this.launches);
-    const familyBefore = await familyStars();
-    const award = await awardStars(this.childId, this.levelKey, stars);
+    const stars = starsForLaunches(this.firstTryRight, SESSION_LAUNCHES);
+    const end = await bankStars(this.childId, this.levelKey, stars);
     void syncNow();
-    const before = rankFor(award.total - award.gained);
-    const after = rankFor(award.total);
-    const opened = buildingByName(buildingsOpened(familyBefore, familyBefore + award.gained)[0]);
-    const treats = await getTreats();
-    return {
-      stars,
-      badges: newBadges(award.before, award.map),
-      rankUp: after.index > before.index ? after.name : null,
-      opened,
-      treat: Boolean(opened && treats[opened.id]?.text),
-    };
+    return end;
   }
 
   /** Back to the level path. A fresh scene, so that nothing of the finished level is left behind. */

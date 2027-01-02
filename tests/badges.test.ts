@@ -13,6 +13,8 @@ describe('badges', () => {
       'Making 5',
       'Making 10',
       'Perfect ten',
+      'First roll',
+      'Perfect stop',
       'First landing',
       'Feather landing',
       'Fuel saver',
@@ -66,6 +68,7 @@ describe('earning badges', () => {
   it.each([
     ['making-5', 'make10:1', 2],
     ['making-10', 'make10:5', 2],
+    ['first-roll', 'push-roll:1', 1],
     ['first-landing', 'lander:1', 1],
     ['mars-pilot', 'lander:4', 1],
     ['heavy-lifter', 'lander:5', 1],
@@ -79,6 +82,7 @@ describe('earning badges', () => {
 
   it.each([
     ['perfect-ten', 'make10', 3],
+    ['perfect-stop', 'push-roll', 3],
     ['feather-landing', 'lander', 2],
     ['fuel-saver', 'lander', 3],
   ])('%s comes from any level of %s with %i stars, and one fewer is not enough', (id, game, stars) => {

@@ -5,7 +5,8 @@ import { applyAttempt, newSkillState } from '../src/core/progress';
 import { skillById } from '../src/core/skills';
 import { bondItems, makeOptions, possibleOptions, type BondItem } from '../src/games/make10/items';
 import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain } from '../src/games/make10/levels';
-import { countLines, lineGroups, roundLines, sumLines } from '../src/games/make10/lines';
+import { countLines, roundLines, sumLines } from '../src/games/make10/lines';
+import { lineGroups } from '../src/games/allLines';
 import { tankPlaces, twoTanks } from '../src/games/make10/tank';
 
 const ITEMS = bondItems(20);

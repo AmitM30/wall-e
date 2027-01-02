@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { strayFiles, voiceList } from '../scripts/voice-list.mjs';
-import { lineGroups } from '../src/games/make10/lines';
+import { lineGroups } from '../src/games/allLines';
 
 describe('voice-lines.md and public/voice/', () => {
   it('lists the lines as they are in the code', () => {

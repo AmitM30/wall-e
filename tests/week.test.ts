@@ -25,7 +25,7 @@ const lander = (ts: number, responseMs = MIN, mission = 1): PlayedAttempt => ({
 
 describe('this week, by game', () => {
   it('names every game as not played when there is no play', () => {
-    expect(gameWeek([], NOW)).toEqual({ rows: [], notPlayed: ['Make 10', 'Lunar Lander'] });
+    expect(gameWeek([], NOW)).toEqual({ rows: [], notPlayed: ['Make 10', 'Push and Roll', 'Lunar Lander'] });
   });
 
   it('gives each game played its days and minutes, in the order of the catalogue', () => {
@@ -34,13 +34,13 @@ describe('this week, by game', () => {
       ['Make 10', 2, 3],
       ['Lunar Lander', 1, 3],
     ]);
-    expect(week.notPlayed).toEqual([]);
+    expect(week.notPlayed).toEqual(['Push and Roll']);
   });
 
   it('counts the last seven days, today included, and nothing older', () => {
     const week = gameWeek([lander(at(3, 23, 50)), make10(at(4, 0, 30)), make10(at(10, 9))], NOW)!;
     expect(week.rows.map((r) => [r.title, r.days, r.minutes])).toEqual([['Make 10', 2, 2]]);
-    expect(week.notPlayed).toEqual(['Lunar Lander']);
+    expect(week.notPlayed).toEqual(['Push and Roll', 'Lunar Lander']);
   });
 
   it('gives a pause between two games to the one that follows', () => {
@@ -80,6 +80,12 @@ describe('this week, by game', () => {
     expect(week.rows.map((r) => r.tried)).toEqual(['2 different questions', '1 level']);
   });
 
+  it('counts Push and Roll levels, however many tries each took', () => {
+    const roll = (ts: number, level: number): PlayedAttempt => ({ ts, responseMs: SEC, gameId: 'push-roll', itemKey: `push-roll:${level}` });
+    const week = gameWeek([roll(at(10, 9), 1), roll(at(10, 9, 1), 1), roll(at(10, 9, 2), 2)], NOW)!;
+    expect(week.rows.map((r) => [r.title, r.tried])).toEqual([['Push and Roll', '2 levels']]);
+  });
+
   it('keeps the minutes of a game it has not heard of', () => {
     const week = gameWeek([{ ts: at(10, 9), responseMs: MIN, gameId: 'mirror', itemKey: 'mirror:1' }], NOW)!;
     expect(week.rows).toEqual([{ title: 'Another game', days: 1, minutes: 1, tried: '-' }]);
@@ -94,13 +100,13 @@ describe('this week, by game', () => {
   it('is written as a table and the line of games not played', () => {
     const html = weekHtml([make10(at(10, 9), SEC)], NOW);
     expect(html).toContain('<td>Make 10</td><td>1</td><td>1</td><td>1 different question</td>');
-    expect(html).toContain('Not played this week: Lunar Lander.');
+    expect(html).toContain('Not played this week: Push and Roll, Lunar Lander.');
   });
 
   it('says on the parent page that it only knows about this device', () => {
     const html = weekHtml([make10(at(10, 9), SEC)], NOW, true);
     expect(html).toContain('This week on this device, by game');
-    expect(html).toContain('Not played on this device this week: Lunar Lander.');
+    expect(html).toContain('Not played on this device this week: Push and Roll, Lunar Lander.');
   });
 
   it('shares the minutes over the week, so a short game each day still shows', () => {
