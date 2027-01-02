@@ -17,7 +17,7 @@ import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { fillPlay } from './fillPlay';
 import { makeOptions, type BondItem, type RoundItem } from './items';
-import { SESSION_LAUNCHES, launchTargets, levelPlan, starsForLaunches } from './levels';
+import { SESSION_LAUNCHES, launchTargets, levelPlan, smallestFirst, starsForLaunches } from './levels';
 import { countSpeechMs, endLines, type LevelEnd } from './lines';
 import type { Drop, Play, Stack } from './play';
 import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
@@ -133,7 +133,11 @@ export class Make10Scene extends Phaser.Scene {
     this.input.on('drag', this.onDrag, this);
     this.input.on('dragend', this.onDragEnd, this);
 
-    void this.loadStates().then(() => this.nextRound());
+    void this.loadStates().then(() => {
+      // A child's first rocket to take from is the smallest there is.
+      if (this.plan.take && this.isNewTo(this.plan.items[0].skillId)) this.targets = smallestFirst(this.targets);
+      this.nextRound();
+    });
   }
 
   private async loadStates(): Promise<void> {
@@ -141,6 +145,11 @@ export class Make10Scene extends Phaser.Scene {
     const states = await Promise.all(skills.map((s) => getSkillState(this.childId, s.id)));
     this.states = Object.fromEntries(states.map((s) => [s.skillId, s]));
     this.firstEver = states.every((s) => s.attempts === 0);
+  }
+
+  /** No rocket of this skill has been tried yet. */
+  private isNewTo(skillId: string): boolean {
+    return this.states[skillId].attempts === 0;
   }
 
   // ---------------------------------------------------------------- rounds
@@ -171,6 +180,8 @@ export class Make10Scene extends Phaser.Scene {
     const stage = { scene: this, rocket: this.tank, keep: (o: Phaser.GameObjects.GameObject) => this.roundObjects.push(o) };
     this.play = this.plan.take ? takePlay(stage, item) : fillPlay(stage, item as BondItem);
 
+    // Taking away is a new thing to do, so it is shown even to a child who has filled many rockets.
+    const showHow = this.launches === 0 && (this.plan.take ? this.isNewTo(item.skillId) : this.firstEver);
     this.rocket.x = -260;
     this.tweens.add({
       targets: this.rocket,
@@ -181,14 +192,24 @@ export class Make10Scene extends Phaser.Scene {
         this.play.arrive(this.launches === 0, () => {
           this.busy = false;
           this.round.startedAt = this.time.now;
-          if (this.firstEver && this.launches === 0) this.fingerHint();
+          // A rocket that strains first is no time for crates: they come when they can be used.
+          if (this.plan.take) this.popIn(0, 80);
+          if (showHow) this.fingerHint();
         }),
     });
 
-    options.forEach((n, i) => this.buildStack(n, STACK_X[i], i));
+    options.forEach((n, i) => this.buildStack(n, STACK_X[i]));
+    if (!this.plan.take) this.popIn(350, 120);
   }
 
-  private buildStack(n: number, x: number, index: number): void {
+  /** The stacks and their numbers appear, one after another. */
+  private popIn(delay: number, apart: number): void {
+    this.stacks.forEach(({ c, label }, i) => {
+      this.tweens.add({ targets: [c, label], scale: 1, duration: 300, delay: delay + i * apart, ease: 'Back.easeOut' });
+    });
+  }
+
+  private buildStack(n: number, x: number): void {
     const { parts, width, height } = this.play.stackArt(n);
     const homeY = STACK_BASE_Y - height / 2;
     const c = this.add.container(x, homeY, parts);
@@ -196,8 +217,8 @@ export class Make10Scene extends Phaser.Scene {
     c.setInteractive({ draggable: true, useHandCursor: true });
     c.setDepth(20);
     c.setScale(0);
-    this.tweens.add({ targets: c, scale: 1, duration: 300, delay: 350 + index * 120, ease: 'Back.easeOut' });
     const label = txt(this, x, STACK_BASE_Y + 50, String(n), 44, HEX.ink).setDepth(5);
+    if (this.plan.take) label.setScale(0);
     const stack: Stack = { n, c, label, homeX: x, homeY, width, height };
     c.setData('stack', stack);
     this.stacks.push(stack);
@@ -208,7 +229,8 @@ export class Make10Scene extends Phaser.Scene {
 
   private onDragStart(_p: Phaser.Input.Pointer, obj: Phaser.GameObjects.GameObject): void {
     const stack = obj.getData('stack') as Stack | undefined;
-    if (!stack || this.busy) return;
+    // One at a time: a second finger would leave the first stack hanging in the air.
+    if (!stack || this.busy || this.dragging) return;
     this.dragging = stack;
     // No light while a stack is in hand. Out before the drag sets its own size.
     this.putOutLight();

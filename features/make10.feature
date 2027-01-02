@@ -36,6 +36,28 @@ Feature: Make 10 goes straight on to the next level
     And one rocket of each size from 5 to 10 came to the tablet, every one full
     And the tablet said how many may stay for each of them
 
+  Scenario: The first rocket to take from is a small one, and a finger shows the drag
+    Given "Comet", age 5, plays on the tablet
+    And "Comet" has got as far as Take away on the tablet
+    When "Comet" starts Take away on the tablet
+    Then the rocket on the tablet has a tank of 5
+    And no crate on the tablet showed before it could be used
+    And a finger on the tablet drags the right crate to the rocket
+
+  Scenario: Two fingers on two crates, and leaving in the middle of a take-away round
+    Given "Comet", age 5, plays on the tablet
+    And the tablet has a touch screen
+    And "Comet" has got as far as Take away on the tablet
+    When "Comet" starts Take away on the tablet
+    And "Comet" picks up two crates on the tablet and lets both go short of the rocket
+    Then every crate on the tablet is back in its place
+    When "Comet" goes back to the hub while blocks are hopping on the tablet
+    And "Comet" starts Take away on the tablet
+    Then the tank on the tablet is full again
+    And nothing is left over on the tablet
+    When "Comet" finishes the level on the tablet with every launch right first time
+    Then the level took six launches
+
   Scenario: With one star, the same level pulses again
     Given "Comet", age 5, plays on the tablet
     When "Comet" starts Make 10 on the tablet

@@ -135,9 +135,6 @@ export function lineGroups(): LineGroup[] {
   const fillsNone = new Map(everySum.filter((l) => !fillsOne.has(l.key)).map((l) => [l.key, l]));
   const taking = Object.keys(TAKE_LEVELS).flatMap((key) => levelPlan(key).items);
   const takeRight = taking.map((i) => leaves(i, i.need));
-  const takeWrong = taking.flatMap((i) => possibleOptions(i).filter((n) => n !== i.need).sort((a, b) => a - b).map((n) => leaves(i, n)));
-  const saidRight = new Set(takeRight.map((l) => l.key));
-  const takeWrongOnly = new Map(takeWrong.filter((l) => !saidRight.has(l.key)).map((l) => [l.key, l]));
   const fromMake10 = BADGES.filter((b) => b.levels.some((key) => key.startsWith('make10:')));
   const fromLander = BADGES.filter((b) => !fromMake10.includes(b));
   return [
@@ -159,7 +156,7 @@ export function lineGroups(): LineGroup[] {
       ],
     },
     { title: 'When the stack is wrong', lines: [TOO_MANY, NOT_FULL, COUNT, ...fillsNone.values()] },
-    { title: 'Take away, when the crate is wrong', lines: [NOT_ENOUGH_LEFT, TOO_MANY_LEFT, COUNT_GONE, ...takeWrongOnly.values()] },
+    { title: 'Take away, when the crate is wrong', lines: [NOT_ENOUGH_LEFT, TOO_MANY_LEFT, COUNT_GONE] },
     {
       title: "Lunar Lander's badges, and how to earn each badge",
       lines: [...fromLander.map(badgeLine), ...BADGES.map(howLine)],

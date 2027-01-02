@@ -299,6 +299,10 @@ try {
   check((await spoken()).endsWith(` Too heavy! Keep ${stay}.`), `and the voice says "Too heavy! Keep ${stay}."`);
   await sleep(700);
   await page.screenshot({ path: `${SHOTS}/6g-take-rest.png` });
+  check(take.full === 5, 'the first rocket to take from has a tank of 5');
+  await waitFor(`${scene('Make10')}.children.list.some((o) => o.type === 'Arc')`, 'and a finger shows the drag');
+  await sleep(550);
+  await page.screenshot({ path: `${SHOTS}/6g2-take-finger.png` });
   // The crate that takes the most, if it is not the right one, so that the picture shows a lot of it.
   const other = [...take.stacks].sort((a, b) => b.n - a.n).find((k) => k.n !== take.need);
   const takeSentence = `${take.full} take away ${other.n} leaves ${take.full - other.n}. ${other.n > take.need ? 'Not enough left.' : 'Too many left.'}`;

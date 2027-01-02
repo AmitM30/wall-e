@@ -67,6 +67,12 @@ export function launchTargets({ targets }: Make10Level, rng: () => number = Math
   return order;
 }
 
+/** The same launches, with one of the smallest tank moved to the front. */
+export function smallestFirst(order: number[]): number[] {
+  const at = order.indexOf(Math.min(...order));
+  return [order[at], ...order.filter((_, i) => i !== at)];
+}
+
 /**
  * Stars for a finished level. Finishing always earns one: there is no fail
  * state at this age. Two allows one miss, a launch whose first try was wrong.

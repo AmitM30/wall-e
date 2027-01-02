@@ -2,6 +2,7 @@
 // from browser.mjs.
 
 import assert from 'node:assert/strict';
+import { setTimeout } from 'node:timers/promises';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { eventually } from '../support/device.mjs';
 
@@ -25,6 +26,15 @@ Given('{string} has got as far as Take away on the {word}', async function (tag,
 
 When('{string} starts Take away on the {word}', async function (_tag, name) {
   const device = await this.device(name);
+  // Looks at every frame: a crate on screen while the rocket strains would be one that does nothing.
+  await device.page.evaluate(() => {
+    const { game } = window.__wallE;
+    window.deadCrate = false;
+    game.events.on('poststep', () => {
+      const scene = game.scene.getScene('Make10');
+      if (scene.plan?.take && scene.busy && scene.round?.tries === 0 && scene.stacks.some((s) => s.c.scale > 0)) window.deadCrate = true;
+    });
+  });
   await device.tap(await device.shown('Hub', 'Make 10'));
   await device.tap(await device.shown('Make10', '8'));
   await device.make10Round();
@@ -40,6 +50,89 @@ Then('the {word} said how many may stay for each of them', async function (name)
   const said = (await (await this.device(name)).spoken()).join(' ');
   const asked = [...said.matchAll(/Keep (\d)\./g)].map((m) => Number(m[1]));
   assert.deepEqual(asked, this.rockets.map((r) => r.target - r.need));
+});
+
+Then('the rocket on the {word} has a tank of {int}', async function (name, size) {
+  assert.equal((await (await this.device(name)).make10Round()).target, size);
+});
+
+Then('no crate on the {word} showed before it could be used', async function (name) {
+  assert.equal(await (await this.device(name)).page.evaluate(() => window.deadCrate), false);
+});
+
+Then('a finger on the {word} drags the right crate to the rocket', async function (name) {
+  const device = await this.device(name);
+  const { need, stacks } = await device.make10Round();
+  const right = stacks.find((s) => s.n === need);
+  const finger = () =>
+    device.page.evaluate(() => {
+      const dot = window.__wallE.game.scene.getScene('Make10').children.list.find((o) => o.type === 'Arc');
+      return dot && { x: dot.x, y: dot.y };
+    });
+  // It starts on the right crate and moves to the rocket, which stands well to the left.
+  await eventually(async () => {
+    const at = await finger();
+    assert.ok(at && Math.abs(at.x - right.x) < 60, 'A finger should start on the right crate');
+  });
+  await eventually(async () => assert.ok((await finger())?.x < 400, 'The finger should reach the rocket'));
+});
+
+Given('the {word} has a touch screen', async function (name) {
+  const device = await this.device(name);
+  await device.page.setViewport({ width: 1024, height: 768, hasTouch: true });
+  // The game looks for a touch screen as it opens.
+  await device.reopenHub();
+});
+
+const crates = (device) =>
+  device.page.evaluate(() => {
+    const game = window.__wallE.game.scene.getScene('Make10');
+    return game.stacks.map((s) => ({ x: Math.round(s.c.x - s.homeX), y: Math.round(s.c.y - s.homeY), scale: s.c.scale }));
+  });
+
+When('{string} picks up two crates on the {word} and lets both go short of the rocket', async function (_tag, name) {
+  const device = await this.device(name);
+  const { stacks } = await device.make10Round();
+  await setTimeout(500); // The crates pop in.
+  const { touchscreen } = device.page;
+  const first = await touchscreen.touchStart(stacks[0].x, stacks[0].y);
+  await first.move(stacks[0].x - 40, stacks[0].y - 100);
+  const second = await touchscreen.touchStart(stacks[1].x, stacks[1].y);
+  await second.move(stacks[1].x - 40, stacks[1].y - 100);
+  await eventually(async () => assert.ok((await crates(device))[0].y < -50, 'The first crate should be in hand'));
+  await first.end();
+  await second.end();
+});
+
+Then('every crate on the {word} is back in its place', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => assert.deepEqual(await crates(device), Array(3).fill({ x: 0, y: 0, scale: 1 })));
+});
+
+When('{string} goes back to the hub while blocks are hopping on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  const { need, stacks } = await device.make10Round();
+  const { x, y } = stacks.find((s) => s.n === need);
+  await device.page.mouse.move(x, y);
+  await device.page.mouse.down();
+  await device.page.mouse.move(300, 480, { steps: 8 });
+  await device.page.mouse.up();
+  await device.goHome();
+});
+
+Then('nothing is left over on the {word}', async function (name) {
+  const device = await this.device(name);
+  const left = await device.page.evaluate(() => {
+    const game = window.__wallE.game.scene.getScene('Make10');
+    return {
+      launches: game.launches,
+      inHand: game.dragging,
+      // Blocks on their way are pictures of their own; those in the tank belong to the rocket.
+      loose: game.children.list.filter((o) => o.type === 'Image').length,
+      rockets: game.children.list.filter((o) => o.list?.some((p) => p.name === 'sign')).length,
+    };
+  });
+  assert.deepEqual(left, { launches: 0, inHand: null, loose: 0, rockets: 1 });
 });
 
 Then('the level took six launches', function () {

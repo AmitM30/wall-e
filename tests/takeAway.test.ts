@@ -4,7 +4,7 @@ import { pickItem } from '../src/core/elo';
 import { applyAttempt, newSkillState } from '../src/core/progress';
 import { skillById } from '../src/core/skills';
 import { makeOptions, possibleOptions, type RoundItem } from '../src/games/make10/items';
-import { SESSION_LAUNCHES, TAKE_LEVELS, launchTargets, levelPlan } from '../src/games/make10/levels';
+import { SESSION_LAUNCHES, TAKE_LEVELS, launchTargets, levelPlan, smallestFirst } from '../src/games/make10/levels';
 import { countGoneLines, heavyLines, lineGroups, takeLines } from '../src/games/make10/lines';
 import { takeItems } from '../src/games/make10/takeItems';
 
@@ -64,6 +64,11 @@ describe('the take-away level', () => {
     expect(levelPlan('make10:5').take).toBe(false);
     for (let run = 0; run < 50; run++) expect(launchTargets(TAKE_LEVELS['make10:8']).sort((a, b) => a - b)).toEqual(SIZES);
     expect(skillById('take-away-10').prereqs).toEqual(['bonds-10']);
+  });
+
+  it('can put the smallest tank first, and keeps every rocket', () => {
+    expect(smallestFirst([8, 10, 5, 7, 9, 6])).toEqual([5, 8, 10, 7, 9, 6]);
+    expect(smallestFirst([5, 6, 7])).toEqual([5, 6, 7]);
   });
 
   it('brings every size and every part up to 5 or more in first plays, and 10 - 3 = 7 is not rare', () => {
