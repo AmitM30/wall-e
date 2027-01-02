@@ -18,7 +18,7 @@ import { hush, say } from '../../core/voice';
 import { BLOCK } from '../../scenes/BootScene';
 import { fillPlay } from './fillPlay';
 import { makeOptions, type BondItem, type RoundItem } from './items';
-import { SESSION_LAUNCHES, launchTargets, levelPlan, notYetAgain, smallestFirst, starsForLaunches } from './levels';
+import { SESSION_LAUNCHES, launchPools, launchTargets, levelPlan, notYetAgain, smallestFirst, starsForLaunches } from './levels';
 import { countSpeechMs } from './lines';
 import type { Drop, Play, Stack } from './play';
 import { BODY_BOTTOM, GROUND_Y, ROCKET_X, buildRocket, type Rocket } from './rocket';
@@ -61,6 +61,8 @@ export class Make10Scene extends Phaser.Scene {
   private plan!: ReturnType<typeof levelPlan>;
   /** The tank size of each launch of this level. */
   private targets: number[] = [];
+  /** What each launch is picked from. */
+  private pools: RoundItem[][] = [];
   private firstTryRight = 0;
   private launches = 0;
   /** The level's stars on their way to storage, from the moment the last rocket is filled right. */
@@ -144,6 +146,7 @@ export class Make10Scene extends Phaser.Scene {
     void this.loadStates().then(() => {
       // A child's first rocket to take from is the smallest there is.
       if (this.plan.take && this.isNewTo(this.plan.items[0].skillId)) this.targets = smallestFirst(this.targets);
+      this.pools = launchPools(this.plan, this.targets);
       this.nextRound();
     });
   }
@@ -162,9 +165,9 @@ export class Make10Scene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- rounds
 
-  /** Pick from this level's pool for the next size of tank, aiming for about an 80% chance of success. */
+  /** Pick from what the next launch has to pick from, aiming for about an 80% chance of success. */
   private pickRound(): Round {
-    const pool = this.plan.items.filter((i) => i.target === this.targets[this.launches]);
+    const pool = this.pools[this.launches];
     const item = pickItem(this.states[pool[0].skillId].theta, pool, notYetAgain(this.playedKeys, pool));
     this.playedKeys.push(item.key);
     return { item, options: makeOptions(item), tries: 0, startedAt: this.time.now };

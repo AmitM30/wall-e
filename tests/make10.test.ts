@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expected, pickItem } from '../src/core/elo';
 import { applyAttempt, newSkillState } from '../src/core/progress';
 import { bondItems, makeOptions, possibleOptions, type BondItem } from '../src/games/make10/items';
-import { MAKE10_LEVELS, SESSION_LAUNCHES, launchTargets, levelItems } from '../src/games/make10/levels';
+import { MAKE10_LEVELS, SESSION_LAUNCHES, launchPools, launchTargets, levelItems, levelPlan, notYetAgain } from '../src/games/make10/levels';
 import { tankPlaces } from '../src/games/make10/tank';
 
 const TARGETS = [5, 6, 7, 8, 9, 10];
@@ -137,6 +137,51 @@ describe('the tank', () => {
       return sizes;
     };
     expect(TARGETS.map(rowSizes)).toEqual([[1, 1, 1, 1, 1], [2, 2, 2], [2, 2, 2, 1], [2, 2, 2, 2], [2, 2, 2, 2, 1], [2, 2, 2, 2, 2]]);
+  });
+});
+
+describe('all mixed', () => {
+  const plan = levelPlan('make10:5');
+  const GROUPS = ['123', '456', '789'];
+  const group = (need: number) => GROUPS.find((g) => g.includes(String(need)))!;
+
+  /** One level as the game picks it, for a child whose rating stays at `theta`. */
+  const play = (theta: number, rng: () => number) => {
+    const played: string[] = [];
+    return launchPools(plan, launchTargets(plan, rng), rng).map((pool) => {
+      const item = pickItem(theta, pool, notYetAgain(played, pool), rng);
+      played.push(item.key);
+      return item;
+    });
+  };
+
+  it('always has two rockets of each group, all six different, and never the hard one first', () => {
+    const rng = steady();
+    const orders = new Set<string>();
+    for (const theta of [700, 900, 1000, 1100, 1200, 1300, 1500]) {
+      const seen = new Set<number>();
+      for (let run = 0; run < 1000; run++) {
+        const items = play(theta, rng);
+        expect(items.map((i) => group(i.need)).sort()).toEqual(GROUPS.flatMap((g) => [g, g]));
+        expect(new Set(items.map((i) => i.key)).size).toBe(SESSION_LAUNCHES);
+        expect(group(items[0].need)).not.toBe('789');
+        orders.add(items.map((i) => group(i.need)).join());
+        items.forEach((i) => seen.add(i.need));
+      }
+      expect([...seen].sort(), `rated ${theta}`).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+    // 90 orders of three pairs, less the 30 that start with the hard group.
+    expect(orders.size).toBe(60);
+  });
+
+  it('lets the rating pick inside a group', () => {
+    const rng = steady();
+    const hardest = (theta: number) => {
+      let sum = 0;
+      for (let run = 0; run < 500; run++) sum += play(theta, rng).reduce((a, i) => a + i.difficulty, 0);
+      return sum / 500;
+    };
+    expect(hardest(1300)).toBeGreaterThan(hardest(900));
   });
 });
 

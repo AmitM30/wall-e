@@ -14,6 +14,22 @@ When('{string} finishes the level on the {word} with {int} launches wrong at fir
   this.rockets = await (await this.device(name)).finishMake10Level(misses);
 });
 
+// A star on Nearly empty opens it.
+Given('{string} has got as far as All mixed on the {word}', async function (tag, name) {
+  const device = await this.device(name);
+  await device.page.evaluate(async (t) => {
+    const { store } = window.__wallE;
+    const { id } = (await store.get('profiles', [])).find((p) => p.tag === t);
+    await store.set(`stars.${id}`, { 'make10:4': 2 });
+  }, tag);
+});
+
+Then('two rockets on the {word} had 1 to 3 blocks missing, two 4 to 6 and two 7 to 9', function (_name) {
+  const needs = this.rockets.map((r) => r.need);
+  assert.deepEqual(needs.map((n) => Math.ceil(n / 3)).sort(), [1, 1, 2, 2, 3, 3], `Missing: ${needs.join(', ')}`);
+  assert.equal(new Set(needs).size, 6, 'No rocket twice');
+});
+
 // As a child who played the levels before it: a star on "All mixed" opens it.
 Given('{string} has got as far as Take away on the {word}', async function (tag, name) {
   const device = await this.device(name);

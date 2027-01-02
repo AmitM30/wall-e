@@ -26,7 +26,9 @@ miss never counts as right first time.
 
 The Make 10 path goes from making 5 over 6 and 7, then 8 and 9, to ten nearly full, half way,
 nearly empty and mixed. A rocket is as big as its tank, and its tank has as many places as the
-number to make. A level with two numbers plays both, three launches each. With 6 and 7 there are 2
+number to make. The mixed
+level always has two launches each with 1 to 3, 4 to 6 and 7 to 9 blocks missing, in mixed order.
+A level with two numbers plays both, three launches each. With 6 and 7 there are 2
 to 4 blocks missing, with 8 and 9 there are 3 to 6, so that neighbouring levels do not feel the
 same. A level a child has opened stays open, also when new levels are put in before it.
 

@@ -16,6 +16,11 @@ export interface Make10Level {
   targets: number[];
   /** How many blocks may be missing from a tank; any number of them if left out. */
   needs?: number[];
+  /**
+   * Groups of missing numbers, from easy to hard, for a level that is to have all kinds: each
+   * group comes twice, and the rating picks inside it.
+   */
+  mix?: number[][];
 }
 
 /** By the key a level has in the catalogue. */
@@ -27,7 +32,7 @@ export const MAKE10_LEVELS: Record<string, Make10Level> = {
   'make10:2': { targets: [10], needs: [1, 2, 3] },
   'make10:3': { targets: [10], needs: [4, 5, 6] },
   'make10:4': { targets: [10], needs: [7, 8, 9] },
-  'make10:5': { targets: [10] },
+  'make10:5': { targets: [10], mix: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] },
   // Two tanks: a full ten, and one to fill.
   'make10:9': { targets: [20] },
 };
@@ -41,10 +46,10 @@ export const TAKE_LEVELS: Record<string, Make10Level> = {
 };
 
 /** The tanks of a level and all it can ask of them, of whichever kind it is. */
-export function levelPlan(key: string): { take: boolean; targets: number[]; items: RoundItem[] } {
+export function levelPlan(key: string): { take: boolean; targets: number[]; mix?: number[][]; items: RoundItem[] } {
   const level = MAKE10_LEVELS[key] ?? TAKE_LEVELS[key];
   const take = key in TAKE_LEVELS;
-  return { take, targets: level.targets, items: take ? level.targets.flatMap(takeItems) : levelItems(level) };
+  return { take, targets: level.targets, mix: level.mix, items: take ? level.targets.flatMap(takeItems) : levelItems(level) };
 }
 
 /**
@@ -77,6 +82,29 @@ export function launchTargets({ targets }: Make10Level, rng: () => number = Math
     left.splice(left.indexOf(next), 1);
   }
   return order;
+}
+
+/** Each group twice, in an order that is new every time. The last group is the hard one and never comes first. */
+function mixedGroups(groups: number[][], rng: () => number): number[][] {
+  const left = [...groups, ...groups];
+  const order: number[][] = [];
+  while (left.length > 0) {
+    const choices = order.length > 0 ? left : left.filter((g) => g !== groups[groups.length - 1]);
+    const next = choices[Math.floor(rng() * choices.length)];
+    order.push(next);
+    left.splice(left.indexOf(next), 1);
+  }
+  return order;
+}
+
+/** What each launch is picked from: the rockets of its size, and in a mixed level of its group. */
+export function launchPools(
+  { items, mix }: { items: RoundItem[]; mix?: number[][] },
+  targets: number[],
+  rng: () => number = Math.random,
+): RoundItem[][] {
+  const groups = mix && mixedGroups(mix, rng);
+  return targets.map((target, i) => items.filter((item) => item.target === target && (!groups || groups[i].includes(item.need))));
 }
 
 /** The same launches, with one of the smallest tank moved to the front. */
