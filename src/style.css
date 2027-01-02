@@ -160,6 +160,12 @@ body {
   opacity: 0.6;
 }
 
+#parent button.primary:disabled {
+  background: #2a3260;
+  border-color: #3a4480;
+  color: #c3c9e6;
+}
+
 #parent button.danger {
   background: #ff9c9c;
   border-color: #ff9c9c;
@@ -249,18 +255,25 @@ body {
   box-sizing: border-box;
 }
 
-#parent .age {
-  font-size: 40px;
-  font-weight: 700;
-  min-width: 72px;
-  text-align: center;
+/* All eleven ages fit on one line of an iPad. */
+#parent button.age {
+  width: 56px;
+  height: 56px;
+  font-size: 22px;
+  font-weight: 600;
+  padding: 0;
+  margin: 4px 8px 4px 0;
 }
 
-#parent button.step {
-  width: 64px;
-  height: 64px;
-  font-size: 32px;
-  padding: 0;
+#parent button.age[aria-pressed='true'] {
+  background: #fff;
+  border-color: #fff;
+  color: #0b1026;
+}
+
+#parent .hint {
+  color: #c3c9e6;
+  font-size: 17px;
 }
 
 #parent button.swatch {
@@ -281,6 +294,26 @@ body {
 
 #parent button.swatch[aria-pressed='true'] {
   border-color: #fff;
+}
+
+#parent .player {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 32px 0 8px;
+}
+
+#parent .player h2 {
+  flex: 1;
+  margin: 0;
+}
+
+#parent .player svg {
+  flex: none;
+}
+
+#parent .player button {
+  margin: 0;
 }
 
 #parent h2 small {
