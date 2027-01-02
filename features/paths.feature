@@ -4,7 +4,7 @@ Feature: Games are arranged as learning paths
   game is marked "Next for you". A parent sees the ideas of each path in the same order.
 
   Scenario: The next step moves on as a child earns stars
-    Given "Comet", age 8, plays on the tablet
+    Given "Comet", age 9, plays on the tablet
     Then "Make 10" is marked "Next for you" on the tablet
     And "Push and Roll" is marked "Next for you" on the tablet
     And "Lunar Lander" is not marked on the tablet

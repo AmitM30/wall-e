@@ -74,6 +74,7 @@ Feature: A child's progress follows them between devices
   Scenario: A child with a player on two devices becomes one player
     Given "Comet", age 5, plays on the tablet with a family code
     And "Comet", age 5, plays on the laptop
+    And a parent taps "Open now" for "Lunar Lander" and "Comet" on the laptop
     And "Comet" has landed mission 1 on the laptop
     When a parent enters the family code on the laptop
     Then the parent page on the laptop points out that "Comet" is there twice

@@ -87,8 +87,8 @@ async function learningPaths() {
     await sleep(900);
   };
   await give({ make10: 1, 'push-roll': 2 });
-  // The lander opens tomorrow, so today the physics path has nothing left to point at.
-  check((await marked(page)) === 'Make 10', 'two thirds of Push and Roll leaves the lander wrapped until tomorrow');
+  // The lander is for older children than 8: it stays wrapped, and the physics path has nothing left to point at.
+  check((await marked(page)) === 'Make 10', 'two thirds of Push and Roll at 8 leaves the lander wrapped');
   await page.screenshot({ path: `${SHOTS}/31-hub-halfway.png` });
 
   await page.mouse.click(980, 44);
