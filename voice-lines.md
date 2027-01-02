@@ -288,7 +288,7 @@ To hear your clips, run `npm run dev` and play. If it was already running, start
 | push-farther | A bigger push goes farther. | `push-farther.m4a` |
 | push-friction | Rough ground slows you down sooner. That is friction. | `push-friction.m4a` |
 | push-heavy | A heavy cart needs a bigger push. | `push-heavy.m4a` |
-| push-slope | A higher start rolls faster. | `push-slope.m4a` |
+| push-slope | From higher up the slope, the cart gets more speed. | `push-slope.m4a` |
 | push-together | Down the slope, over the sand, onto the pad. | `push-together.m4a` |
 
 ## 13. The badges of the other games, and how to earn each badge (17)

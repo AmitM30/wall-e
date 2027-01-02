@@ -21,20 +21,33 @@ import {
   buildPad,
   cartPose,
   clickDot,
-  drawSpring,
+  drawMark,
+  drawPusher,
   drawStartPlace,
   drawTrack,
   glint,
   horizon,
+  plateX,
   pullAxis,
   screenX,
   sky,
   type CartArt,
   type PadArt,
 } from './art';
-import { PUSHROLL_LEVELS, levelStars, onPad, padStars, pickPads, solvingClicks, type Pad, type PushRollLevel } from './levels';
+import {
+  PUSHROLL_LEVELS,
+  isRated,
+  levelStars,
+  nextClicks,
+  onPad,
+  padStars,
+  pickPads,
+  solvingClicks,
+  type Pad,
+  type PushRollLevel,
+} from './levels';
 import { START_LINES } from './lines';
-import { CLICKS, DT, groundAt, release, step, type Cart } from './physics';
+import { CLICKS, DT, groundAt, groundSpans, release, step, type Cart } from './physics';
 
 /**
  * Push and Roll (ages 7-10).
@@ -49,15 +62,21 @@ const GAME = 'push-roll';
 const ENTRY = gameById(GAME);
 /** A press here takes hold of the cart: the whole left side of the track. */
 const GRIP = { right: 350, top: 220 };
-/** A finger that has moved less than this has only tapped. */
+/** A finger that has moved less than this along the pull has not pulled. */
 const SLACK = 12;
+/** How far behind the middle of the cart its back wheels are. */
+const BACK_WHEEL = 19 * CART_SCALE;
 
 type Phase = 'select' | 'arriving' | 'ready' | 'rolling' | 'stopped' | 'landed' | 'end';
 
 interface Grab {
   pointerId: number;
+  /** Where the finger came down, and where it is now. */
   x: number;
   y: number;
+  toX: number;
+  toY: number;
+  /** Whether it has gone along the pull. Until then, another finger may take its place. */
   moved: boolean;
 }
 
@@ -85,7 +104,10 @@ export class PushRollScene extends Phaser.Scene {
   private pad: PadArt | null = null;
   private track: Phaser.GameObjects.Container | null = null;
   private bale!: Phaser.GameObjects.Container;
-  private spring!: Phaser.GameObjects.Graphics;
+  private pusher!: Phaser.GameObjects.Graphics;
+  private mark!: Phaser.GameObjects.Graphics;
+  /** One particle emitter for each colour of grit, made when first needed. */
+  private grit = new Map<number, Phaser.GameObjects.Particles.ParticleEmitter>();
   private dots!: Phaser.GameObjects.Graphics;
   private trail!: Phaser.GameObjects.Graphics;
   private pips!: Phaser.GameObjects.Graphics;
@@ -113,11 +135,17 @@ export class PushRollScene extends Phaser.Scene {
     this.track = null;
     this.ghost = null;
     this.finger = null;
+    this.grit.clear();
 
     sky(this);
     homeButton(this, () => this.goHome());
     this.input.once('pointerdown', unlockAudio);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sfx.rollOff());
+    // A hidden game rolls silently. The next frame brings the sound back.
+    this.game.events.on(Phaser.Core.Events.HIDDEN, sfx.rollOff);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.HIDDEN, sfx.rollOff);
+      sfx.rollOff();
+    });
 
     // Two fingers on a button start the scene twice in one frame: only the newest may draw the path.
     const visit = ++this.visit;
@@ -138,7 +166,8 @@ export class PushRollScene extends Phaser.Scene {
     horizon(this);
     drawStartPlace(this.add.graphics().setDepth(3), this.ramp);
     this.dots = this.add.graphics().setDepth(4);
-    this.spring = this.add.graphics().setDepth(5);
+    this.pusher = this.add.graphics().setDepth(5);
+    this.mark = drawMark(this.add.graphics()).setDepth(11).setVisible(false).setName('mark');
     this.trail = this.add.graphics().setDepth(6);
     this.bale = buildBale(this).setDepth(12);
     this.pips = this.add.graphics().setDepth(40);
@@ -158,6 +187,8 @@ export class PushRollScene extends Phaser.Scene {
   private startPad(): void {
     const pad = this.pads[this.padIndex];
     this.phase = 'arriving';
+    this.grab = null;
+    this.mark.setVisible(false);
     this.tries = 0;
     this.clicks = 0;
     this.lastClicks = 0;
@@ -198,40 +229,72 @@ export class PushRollScene extends Phaser.Scene {
     this.phase = 'ready';
     this.readyAt = this.time.now;
     this.cue.setVisible(true);
-    if (this.firstEver && this.padIndex === 0 && this.tries === 0) this.fingerHint();
+    // A finger that came down while the cart was rolling back takes hold now.
+    if (this.grab) this.takeHold();
+    else if (this.firstEver && this.padIndex === 0 && this.tries === 0) this.fingerHint();
   }
 
   // ------------------------------------------------------------------ pull
 
   private onDown(p: Phaser.Input.Pointer): void {
     unlockAudio();
-    if (this.phase !== 'ready' || (this.grab && this.grab.pointerId !== p.id) || p.x > GRIP.right || p.y < GRIP.top) return;
-    this.grab = { pointerId: p.id, x: p.x, y: p.y, moved: false };
+    // Also while the cart rolls back: the press is kept for when it is there.
+    if ((this.phase !== 'ready' && this.phase !== 'stopped') || p.x > GRIP.right || p.y < GRIP.top) return;
+    // A finger that is pulling keeps the cart. One that only rests, such as a thumb on the edge, gives way.
+    if (this.grab?.moved) return;
+    this.grab = { pointerId: p.id, x: p.x, y: p.y, toX: p.x, toY: p.y, moved: false };
+    if (this.phase === 'ready') this.takeHold();
+  }
+
+  private takeHold(): void {
     this.dropFinger();
     sfx.pick();
     this.art.c.setScale(CART_SCALE * 1.06);
+    this.pull();
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
     const grab = this.grab;
     if (!grab || p.id !== grab.pointerId) return;
-    grab.moved ||= Math.hypot(p.x - grab.x, p.y - grab.y) > SLACK;
-    if (!grab.moved) return;
+    grab.toX = p.x;
+    grab.toY = p.y;
+    grab.moved ||= this.along(p.x, p.y) - this.along(grab.x, grab.y) > SLACK;
+    if (this.phase === 'ready') this.pull();
+  }
+
+  /** How far along the pull a point is, from where the cart waits. */
+  private along(x: number, y: number): number {
     const axis = pullAxis(this.ramp);
-    // How far along the pull a point is, from where the cart waits.
-    const along = (x: number, y: number) => (x - START_X) * axis.x + (y - (GROUND_Y - 20)) * axis.y;
+    return (x - START_X) * axis.x + (y - (GROUND_Y - 20)) * axis.y;
+  }
+
+  private pull(): void {
+    const grab = this.grab!;
+    if (!grab.moved) return;
     // Taken hold of at the cart or ahead of it, the pull is how far the finger then goes. Taken
     // hold of behind it, the cart comes to the finger.
-    const pulled = along(p.x, p.y) - Math.min(0, along(grab.x, grab.y));
-    this.setClicks(Phaser.Math.Clamp(Math.round(pulled / axis.click), 0, CLICKS));
+    const pulled = this.along(grab.toX, grab.toY) - Math.min(0, this.along(grab.x, grab.y));
+    this.setClicks(nextClicks(this.clicks, pulled / pullAxis(this.ramp).click));
   }
 
   private onUp(p: Phaser.Input.Pointer): void {
     const grab = this.grab;
     if (!grab || p.id !== grab.pointerId) return;
     this.grab = null;
+    if (this.phase !== 'ready') return;
     this.art.c.setScale(CART_SCALE);
-    if (this.clicks > 0) this.letGo();
+    // The system took the touch away: nobody let go, so nothing is launched.
+    if (p.wasCanceled) this.rest();
+    else if (this.clicks > 0) this.letGo();
+  }
+
+  /** The cart at the start line, not pulled. */
+  private rest(): void {
+    this.clicks = 0;
+    this.cart = release(0, this.cart.mass);
+    this.place();
+    this.drawDots();
+    this.cue.setVisible(this.phase === 'ready');
   }
 
   private setClicks(clicks: number): void {
@@ -250,10 +313,15 @@ export class PushRollScene extends Phaser.Scene {
     this.acc = 0;
     this.lastClicks = this.clicks;
     this.trail.clear();
+    this.mark.setVisible(false);
     this.cue.setVisible(false);
     this.cart = release(this.clicks, this.cart.mass);
-    if (this.ramp) sfx.pick();
-    else sfx.boing();
+    if (this.ramp) {
+      sfx.pick();
+    } else {
+      sfx.puff();
+      this.puff(plateX(screenX(this.cart.x)));
+    }
     // The rider is pressed back by the start, less with a heavy load.
     if (this.art.rider) this.tweens.add({ targets: this.art.rider, angle: -16 / this.cart.mass, duration: 140, yoyo: true, hold: 120 });
   }
@@ -271,7 +339,8 @@ export class PushRollScene extends Phaser.Scene {
     }
     this.turnWheels(this.cart.x - from);
     this.place();
-    this.sounds(from);
+    this.wheelMarks(from, this.cart.x);
+    this.rollSound();
     if (this.cart.stopped) this.stop();
   }
 
@@ -280,51 +349,82 @@ export class PushRollScene extends Phaser.Scene {
     this.art.wheels.forEach((w) => ((w.list[0] as Phaser.GameObjects.Graphics).rotation += turn));
   }
 
-  /** The cart, and the spring behind it, where the physics has them. */
+  /** The cart, and the pusher behind it, where the physics has them. */
   private place(): void {
     const { x, y, angle } = cartPose(this.cart.x, this.ramp);
     this.art.c.setPosition(x, y).setRotation(angle);
-    if (this.ramp) this.spring.clear();
-    else drawSpring(this.spring, x);
+    if (this.ramp) this.pusher.clear();
+    else drawPusher(this.pusher, x);
   }
 
-  /** Each ground has its own sound, and leaves its own mark behind the wheels. */
-  private sounds(from: number): void {
+  /** Each ground has its own sound. */
+  private rollSound(): void {
     const { x, v, stopped } = this.cart;
-    if (stopped || x < 0) return;
-    const ground = groundAt(this.pads[this.padIndex].track, x);
-    sfx.roll(ground, v / 7);
-    const left = screenX(Math.max(0, from));
-    const w = screenX(x) - left;
-    if (w <= 0) return;
-    if (ground === 'sand') {
-      // Two ruts, and grains thrown up.
-      this.trail.fillStyle(0x8a6230, 1).fillRect(left - 20, GROUND_Y + 2, w + 1, 4);
-      this.trail.fillStyle(0x8a6230, 0.8).fillRect(left - 20, GROUND_Y + 11, w + 1, 4);
-      this.spray(screenX(x) - 30, 0xe8c478, 2);
-    } else if (ground === 'grass') {
-      this.trail.fillStyle(0x236339, 0.8).fillRect(left - 20, GROUND_Y + 5, w + 1, 3);
-      if (Math.random() < 0.35) this.spray(screenX(x) - 30, 0x9be36b, 1);
-    } else {
-      this.trail.fillStyle(0xffffff, 0.9).fillRect(left - 20, GROUND_Y + 2, w + 1, 2);
-      if (Math.random() < 0.18) glint(this.trail, screenX(x) - 34, GROUND_Y - 4 - Math.random() * 12, 7);
+    if (!stopped && x >= 0) sfx.roll(groundAt(this.pads[this.padIndex].track, x), v / 7);
+  }
+
+  /** What the back wheels leave, each ground its own mark, from where that ground starts. */
+  private wheelMarks(from: number, to: number): void {
+    const back = BACK_WHEEL / POST_PX;
+    for (const span of groundSpans(this.pads[this.padIndex].track, Math.max(0, from - back), to - back)) {
+      const left = screenX(span.from);
+      const w = screenX(span.to) - left;
+      if (span.ground === 'sand') {
+        // Two ruts, and grains thrown up.
+        this.trail.fillStyle(0x8a6230, 1).fillRect(left, GROUND_Y + 2, w + 1, 4);
+        this.trail.fillStyle(0x8a6230, 0.8).fillRect(left, GROUND_Y + 11, w + 1, 4);
+        this.spray(left + w - 8, 0xe8c478, 2);
+      } else if (span.ground === 'grass') {
+        this.trail.fillStyle(0x236339, 0.8).fillRect(left, GROUND_Y + 5, w + 1, 3);
+        if (Math.random() < 0.35) this.spray(left + w - 8, 0x9be36b, 1);
+      } else {
+        this.trail.fillStyle(0xffffff, 0.9).fillRect(left, GROUND_Y + 2, w + 1, 2);
+        if (Math.random() < 0.18) glint(this.trail, left + w - 12, GROUND_Y - 4 - Math.random() * 12, 7);
+      }
     }
   }
 
   private spray(x: number, tint: number, count: number): void {
-    const bits = this.add
-      .particles(x, GROUND_Y - 2, 'spark', {
-        speedX: { min: -130, max: -30 },
-        speedY: { min: -150, max: -50 },
-        gravityY: 600,
-        lifespan: 420,
-        scale: { start: 0.8, end: 0.2 },
-        tint,
-        emitting: false,
-      })
-      .setDepth(11);
-    bits.explode(count);
-    this.time.delayedCall(500, () => bits.destroy());
+    let bits = this.grit.get(tint);
+    if (!bits) {
+      bits = this.add
+        .particles(0, 0, 'spark', {
+          speedX: { min: -130, max: -30 },
+          speedY: { min: -150, max: -50 },
+          gravityY: 600,
+          lifespan: 420,
+          scale: { start: 0.8, end: 0.2 },
+          tint,
+          emitting: false,
+        })
+        .setDepth(11);
+      this.grit.set(tint, bits);
+    }
+    bits.explode(count, x, GROUND_Y - 2);
+  }
+
+  /** The air that leaves the pusher as it is let go: a few round clouds that swell and fade. */
+  private puff(plate: number): void {
+    const x = (13 + plate) / 2;
+    for (const [dx, dy, r] of [
+      [-6, -26, 11],
+      [16, -40, 9],
+      [-22, -8, 9],
+      [6, -54, 7],
+      [-14, -44, 6],
+    ]) {
+      const cloud = this.add.circle(x, GROUND_Y - 26, r, 0xdff2ff, 0.85).setDepth(11).setName('puff');
+      this.tweens.add({
+        targets: cloud,
+        x: x + dx * 2,
+        y: GROUND_Y - 26 + dy,
+        scale: 2,
+        alpha: 0,
+        duration: 500,
+        ease: 'Quad.easeOut',
+        onComplete: () => cloud.destroy(),
+      });
+    }
   }
 
   // ---------------------------------------------------------------- landing
@@ -339,7 +439,7 @@ export class PushRollScene extends Phaser.Scene {
       itemKey: this.levelKey,
       difficulty: this.level.difficulty,
       correct: landed,
-      firstTry: this.tries === 1,
+      firstTry: isRated(this.tries, landed),
       responseMs: this.time.now - this.readyAt,
       gameId: GAME,
     });
@@ -350,6 +450,7 @@ export class PushRollScene extends Phaser.Scene {
       this.tweens.add({ targets: this.bale, scaleX: 0.7, scaleY: 1.12, duration: 110, yoyo: true });
       this.spray(screenX(this.cart.x) + 40, 0xf2c96b, 14);
     }
+    this.mark.setPosition(screenX(this.cart.x), GROUND_Y).setVisible(true);
     if (landed) this.landed();
     else this.missed();
   }
@@ -386,12 +487,14 @@ export class PushRollScene extends Phaser.Scene {
       won.push(g);
     }
     this.drawPips();
+    // Saved the moment the last pad is reached: the home button may be tapped while its stars still show.
+    const ending = this.padScores.length === this.pads.length ? this.award() : null;
     this.time.delayedCall(1800, () => {
       burst.destroy();
       won.forEach((g) => g.destroy());
       this.padIndex += 1;
-      if (this.padIndex < this.pads.length) this.startPad();
-      else this.finish();
+      if (ending) this.finish(ending);
+      else this.startPad();
     });
   }
 
@@ -400,6 +503,7 @@ export class PushRollScene extends Phaser.Scene {
     this.phase = 'stopped';
     this.time.delayedCall(650, () => {
       const from = this.cart.x;
+      this.mark.setVisible(false);
       this.leaveGhost(from);
       const way = { x: from };
       this.tweens.add({
@@ -413,10 +517,7 @@ export class PushRollScene extends Phaser.Scene {
           this.place();
         },
         onComplete: () => {
-          this.clicks = 0;
-          this.cart = release(0, this.cart.mass);
-          this.place();
-          this.drawDots();
+          this.rest();
           this.ready();
         },
       });
@@ -430,9 +531,7 @@ export class PushRollScene extends Phaser.Scene {
     const cart = buildCart(this, this.avatar, pad.mass > 1);
     cart.c.setPosition(0, 0).setAlpha(0.38);
     const parts: Phaser.GameObjects.GameObject[] = [cart.c];
-    const mark = this.add.graphics();
-    mark.fillStyle(C.hull, 0.9).fillTriangle(-9, 20, 9, 20, 0, 5);
-    parts.push(mark);
+    parts.push(drawMark(this.add.graphics()));
     if (this.level.metres) {
       const tag = this.add.graphics();
       tag.fillStyle(C.hull, 1).fillRoundedRect(-40, -122, 80, 34, 10);
@@ -493,16 +592,20 @@ export class PushRollScene extends Phaser.Scene {
     this.finger = null;
   }
 
-  /** Three small marks for the three pads. */
+  /** Three small marks for the three pads. A pad that is done shows the stars it earned. */
   private drawPips(): void {
-    const g = this.pips.clear();
+    const g = this.pips.clear().setData('stars', [...this.padScores]);
     for (let i = 0; i < 3; i++) {
-      const x = W / 2 + (i - 1) * 64;
+      const x = W / 2 + (i - 1) * 80;
       const done = i < this.padScores.length;
       const now = i === this.padIndex && !done;
-      g.fillStyle(done ? C.good : C.panel, 1).fillRoundedRect(x - 24, 44, 48, 14, 6);
-      g.lineStyle(3, done ? C.good : now ? C.fuelLight : C.panelEdge, 1).strokeRoundedRect(x - 24, 44, 48, 14, 6);
-      g.fillStyle(done ? C.hull : now ? C.fuelLight : C.panelEdge, 1);
+      if (done) {
+        for (let n = 0; n < 3; n++) drawStar(g, x + (n - 1) * 22, 55, 11, n < this.padScores[i]);
+      } else {
+        g.fillStyle(C.panel, 1).fillRoundedRect(x - 24, 44, 48, 14, 6);
+        g.lineStyle(3, now ? C.fuelLight : C.panelEdge, 1).strokeRoundedRect(x - 24, 44, 48, 14, 6);
+      }
+      g.fillStyle(done ? C.good : now ? C.fuelLight : C.panelEdge, 1);
       g.fillRect(x - 2, 20, 4, 24).fillTriangle(x + 2, 20, x + 18, 26, x + 2, 32);
     }
   }
@@ -510,10 +613,10 @@ export class PushRollScene extends Phaser.Scene {
   // ---------------------------------------------------------------- finish
 
   /** The level ends on purpose: stars, a few spoken lines, then back to the level path. */
-  private finish(): void {
+  private finish(ending: Promise<LevelEnd>): void {
     this.phase = 'end';
     this.cue.setVisible(false);
-    starsScreen(this, this.award(), () => this.toPath());
+    starsScreen(this, ending, () => this.toPath());
   }
 
   private async award(): Promise<LevelEnd> {

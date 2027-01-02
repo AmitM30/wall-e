@@ -90,3 +90,102 @@ Then("level {int} has {int} stars on the {word}'s Push and Roll path, and level 
 Then("the {word}'s hub shows {int} of {int} stars for Push and Roll", async function (name, stars, of) {
   await (await this.device(name)).shown('Hub', `${stars} / ${of}`);
 });
+
+Then('only the second and the third try so far moved the rating on the {word}', async function (name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    const tries = (await device.saved('attempts')).sort((a, b) => a.ts - b.ts);
+    // Missed, missed again, landed.
+    assert.deepEqual(tries.map((a) => [a.correct, a.firstTry]), [[false, false], [false, true], [true, false]]);
+  });
+});
+
+When('{string} goes home as soon as the last pad is landed on the {word}', async function (_tag, name) {
+  const device = await this.device(name);
+  for (const pad of [0, 1, 2]) {
+    await eventually(async () => assert.equal((await device.pushRound()).pad, pad));
+    await device.pullCart((await device.pushRound()).right[0]);
+  }
+  // The stars of the third pad are still on the track, and the end has not begun.
+  assert.equal(await scene(device, (s) => s.phase), 'landed');
+  await device.tap({ x: 48, y: 48 });
+  await device.hub();
+});
+
+Then('level {int} of Push and Roll has {int} stars saved on the {word}', async function (level, stars, name) {
+  const device = await this.device(name);
+  await eventually(async () => {
+    const kept = (await device.saved('kv')).find((row) => row.key.startsWith('stars.'))?.value;
+    assert.equal(kept?.[`push-roll:${level}`], stars);
+  });
+});
+
+/** Two frames, in which the game takes in what the fingers did. */
+const frames = (device) => device.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/** Takes hold of the cart and drags it back along the rail, without letting go. */
+async function hold(device, clicks) {
+  const finger = await device.page.touchscreen.touchStart(250, 535);
+  for (let i = 1; i <= 6; i++) await finger.move(250 - (clicks * 15.9 * i) / 6, 535);
+  return finger;
+}
+
+const pull = (device) => scene(device, (s) => ({ phase: s.phase, clicks: s.clicks, tries: s.tries, last: s.lastClicks }));
+
+When('a thumb on the {word} rests on the edge, shifts down and lifts', async function (name) {
+  const device = await this.device(name);
+  await device.pushRound();
+  const thumb = await device.page.touchscreen.touchStart(12, 620);
+  await thumb.move(12, 640);
+  await thumb.end();
+  await frames(device);
+});
+
+Then('nothing was launched on the {word}', async function (name) {
+  const device = await this.device(name);
+  assert.deepEqual(await pull(device), { phase: 'ready', clicks: 0, tries: 0, last: 0 });
+});
+
+When('{string} pulls the cart {int} clicks on the {word} while a thumb rests on the edge', async function (_tag, clicks, name) {
+  const device = await this.device(name);
+  const thumb = await device.page.touchscreen.touchStart(12, 620);
+  const finger = await hold(device, clicks);
+  await finger.end();
+  await thumb.end();
+  await frames(device);
+});
+
+Then('one try of {int} clicks was launched on the {word}', async function (clicks, name) {
+  const { tries, last } = await pull(await this.device(name));
+  assert.deepEqual({ tries, last }, { tries: 1, last: clicks });
+});
+
+When('{string} takes hold of the cart on the {word} while it is still rolling back', async function (_tag, name) {
+  const device = await this.device(name);
+  assert.equal(await scene(device, (s) => s.phase), 'stopped');
+  this.finger = await device.page.touchscreen.touchStart(250, 535);
+  await frames(device);
+  assert.equal(await scene(device, (s) => s.phase), 'stopped');
+});
+
+Then('the cart follows that finger once it is ready on the {word}', async function (name) {
+  const device = await this.device(name);
+  await device.pushRound();
+  await this.finger.move(250 - 4 * 15.9, 535);
+  await eventually(async () => assert.equal((await pull(device)).clicks, 4));
+  await this.finger.end();
+  await eventually(async () => assert.equal((await pull(device)).tries, 2));
+});
+
+When('{string} pulls the cart on the {word} and the system takes the touch away', async function (_tag, name) {
+  const device = await this.device(name);
+  await device.pushRound();
+  // By hand, because Puppeteer's finger cannot be cancelled.
+  const cdp = await device.page.createCDPSession();
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 535 }] });
+  await touch('touchStart', 250);
+  await touch('touchMove', 250 - 6 * 15.9);
+  await eventually(async () => assert.equal((await pull(device)).clicks, 6));
+  await touch('touchCancel');
+  await frames(device);
+});

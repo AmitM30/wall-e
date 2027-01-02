@@ -61,6 +61,17 @@ export function groundAt(track: Track, x: number): Ground {
   return ground;
 }
 
+/** The stretch from `from` to `to`, cut where the ground changes. Nothing before the start line. */
+export function groundSpans(track: Track, from: number, to: number): { ground: Ground; from: number; to: number }[] {
+  return track.zones
+    .map((zone, i) => ({
+      ground: zone.ground,
+      from: Math.max(from, zone.from),
+      to: Math.min(to, track.zones[i + 1]?.from ?? Infinity),
+    }))
+    .filter((span) => span.to > span.from);
+}
+
 function acceleration(cart: Cart, track: Track): number {
   if (cart.x >= 0) return -GRASS_SLOWING * FRICTION[groundAt(track, cart.x)];
   // The push on the rail: one click of it gives what grass takes away over one post.

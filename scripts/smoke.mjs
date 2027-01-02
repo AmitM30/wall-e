@@ -67,6 +67,22 @@ async function pushAndRoll() {
   const right = () => page.evaluate(`${S}.solutions()[0]`);
   const ghost = () => page.evaluate(`${S}.children.getByName('ghost')?.list.filter((o) => o.type === 'Text').map((o) => o.text)`);
 
+  // Counts the sounds that loop, and have not been told to stop: the rumble of the cart.
+  await page.evaluateOnNewDocument(() => {
+    const make = AudioContext.prototype.createBufferSource;
+    window.loops = [];
+    AudioContext.prototype.createBufferSource = function () {
+      const src = make.call(this);
+      const stop = src.stop.bind(src);
+      src.stop = (at) => {
+        src.off = true;
+        stop(at);
+      };
+      window.loops.push(src);
+      return src;
+    };
+  });
+  const rumbling = `window.loops.filter((s) => s.loop && !s.off).length`;
   await page.goto(URL, { waitUntil: 'load' });
   await page.waitForSelector('#tag');
   await page.type('#tag', 'Pip');
@@ -98,6 +114,21 @@ async function pushAndRoll() {
   await pull(12, false);
   await page.screenshot({ path: `${SHOTS}/push-1-full-pull.png` });
   await page.mouse.up();
+  await waitFor(`${S}.children.getByName('puff') != null`, 'letting go puffs air out of the pusher');
+  await sleep(120);
+  await page.screenshot({ path: `${SHOTS}/push-1-puff.png` });
+  await waitFor(`${S}.cart.x > 1 && ${rumbling} === 1`, 'the rolling cart rumbles');
+  check(
+    (await page.evaluate(`(window.__wallE.game.events.emit('hidden'), ${rumbling})`)) === 0,
+    'a hidden game stops the rumble',
+  );
+  await waitFor(`${rumbling} === 1`, 'and the next frame brings it back');
+  await waitFor(`${S}.phase === 'stopped'`, 'the cart stops');
+  check(
+    await page.evaluate(`${S}.mark.visible && Math.abs(${S}.mark.x - ${S}.art.c.x) < 1`),
+    'with the small triangle under its middle',
+  );
+  await page.screenshot({ path: `${SHOTS}/push-1-past.png` });
   await ready('too strong a push rolls past, and the cart comes back');
   for (let pad = 0; pad < 3; pad++) {
     await waitFor(`${S}.phase === 'ready' && ${S}.padIndex === ${pad}`, `pad ${pad + 1} is ready`);
@@ -106,6 +137,7 @@ async function pushAndRoll() {
     if (pad === 0) {
       await sleep(800);
       await page.screenshot({ path: `${SHOTS}/push-1-landed.png` });
+      check((await page.evaluate(`${S}.pips.getData('stars').join()`)) === '2', 'the mark at the top shows the 2 stars of that pad');
     }
   }
   await waitFor(`${S}.children.list.some((o) => o.list?.[1]?.text === '\\u2713' && o.alpha === 1)`, 'three pads end the level');
@@ -136,6 +168,8 @@ async function pushAndRoll() {
   };
   await open(2);
   await pull(12);
+  const emitters = await page.evaluate(`${S}.children.list.filter((o) => o.type === 'ParticleEmitter').length`);
+  check(emitters <= 2, `grit comes from one emitter for each colour, not one a frame: ${emitters}`);
   await waitFor(`${S}.cart.bale`, 'on ice the strongest push ends in the soft bale');
   await sleep(200);
   await page.screenshot({ path: `${SHOTS}/push-2-bale.png` });

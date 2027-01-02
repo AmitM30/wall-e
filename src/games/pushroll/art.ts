@@ -179,9 +179,10 @@ export function drawStartPlace(g: Phaser.GameObjects.Graphics, ramp: boolean): v
     g.fillStyle(C.hullDark, 1).fillRect(0, GROUND_Y, START_X + 4, 7);
     g.fillStyle(C.hull, 1).fillRect(0, GROUND_Y, START_X + 4, 3);
     for (let x = 14; x < START_X; x += 30) g.fillStyle(C.slotEdge, 1).fillRect(x, GROUND_Y + 48, 12, 22);
-    // The block the spring sits against.
-    g.fillStyle(C.accentDark, 1).fillRoundedRect(0, GROUND_Y - 52, 13, 52, 4);
-    g.fillStyle(C.accent, 1).fillRect(0, GROUND_Y - 52, 13, 8);
+    // The air can the pusher is fixed to, with its valve.
+    g.fillStyle(C.hull, 1).fillRect(3, GROUND_Y - 62, 7, 12).fillRect(0, GROUND_Y - 66, 13, 5);
+    g.fillStyle(C.accentDark, 1).fillRoundedRect(0, GROUND_Y - 52, 13, 52, 5);
+    g.fillStyle(C.accent, 1).fillRect(0, GROUND_Y - 44, 13, 6).fillRect(0, GROUND_Y - 14, 13, 6);
   } else {
     const topX = START_X - CLICKS * CLICK_PX;
     const topY = GROUND_Y - CLICKS * RISE_PX;
@@ -205,21 +206,41 @@ export function clickDot(clicks: number, ramp: boolean): { x: number; y: number 
   return { x: x - 12, y: GROUND_Y - clicks * RISE_PX + 14 };
 }
 
-/** The spring, from its block to the plate behind the cart. The plate stops at the start line. */
-export function drawSpring(g: Phaser.GameObjects.Graphics, cartX: number): void {
-  const plate = Math.min(cartX, START_X) - CART_HALF - 5;
+/** Where the pusher's plate is, just behind the cart. It stops at the start line. */
+export const plateX = (cartX: number): number => Math.min(cartX, START_X) - CART_HALF - 5;
+
+/**
+ * The air pusher: a bellows from its air can to the plate behind the cart. Pulling back squeezes
+ * it, and it bulges; letting go, it puffs out again. It pushes as hard at the end as at the start.
+ */
+export function drawPusher(g: Phaser.GameObjects.Graphics, cartX: number): void {
+  const plate = plateX(cartX);
   const y = GROUND_Y - 26;
   const from = 13;
-  const coils = 8;
-  const step = Math.max(0, plate - from) / coils;
+  const folds = 6;
+  const length = Math.max(0, plate - from);
+  const fold = length / folds;
+  const squeeze = 1 - length / (plateX(START_X) - from);
+  const inner = 13 + 6 * squeeze;
+  const outer = 20 + 10 * squeeze;
+  const at = (x: number, down: number) => new Phaser.Math.Vector2(x, y + down);
   g.clear();
-  g.lineStyle(5, C.hullDark, 1).beginPath().moveTo(from, y);
-  for (let i = 0; i < coils; i++) {
-    g.lineTo(from + step * (i + 0.3), y - 15);
-    g.lineTo(from + step * (i + 0.8), y + 15);
+  for (let i = 0; i < folds; i++) {
+    const x = from + fold * i;
+    const points = [at(x, -inner), at(x + fold / 2, -outer), at(x + fold, -inner), at(x + fold, inner), at(x + fold / 2, outer), at(x, inner)];
+    g.fillStyle(i % 2 ? 0x3f86d9 : 0x6cc3ff, 1).fillPoints(points, true);
+    // Edge by edge: joined lines would stick out in spikes from a fold squeezed thin.
+    g.lineStyle(2, 0x1d4f8f, 1);
+    points.forEach((p, n) => g.lineBetween(p.x, p.y, points[(n + 1) % points.length].x, points[(n + 1) % points.length].y));
   }
-  g.lineTo(plate, y).strokePath();
-  g.fillStyle(C.accent, 1).fillRoundedRect(plate - 3, y - 20, 8, 40, 3);
+  g.fillStyle(C.hull, 1).fillRoundedRect(plate - 3, y - 22, 8, 44, 3);
+}
+
+/** The mark under the middle of the cart, which is what counts: a small triangle on the ground. */
+export function drawMark(g: Phaser.GameObjects.Graphics): Phaser.GameObjects.Graphics {
+  g.fillStyle(C.hull, 1).fillTriangle(-9, 20, 9, 20, 0, 5);
+  g.lineStyle(2, C.skyDeep, 1).strokeTriangle(-9, 20, 9, 20, 0, 5);
+  return g;
 }
 
 export interface CartArt {

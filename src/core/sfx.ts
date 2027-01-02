@@ -102,6 +102,11 @@ export const sfx = {
   pick(): void {
     tone(520, 0.06, 'triangle', 0.08);
   },
+  /** The air pusher letting go. */
+  puff(): void {
+    burst(0.3, 0.4, 2800, 250);
+    tone(150, 0.18, 'sine', 0.1, 0, 60);
+  },
   boing(): void {
     tone(320, 0.28, 'sine', 0.16, 0, 110);
   },

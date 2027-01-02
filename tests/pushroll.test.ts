@@ -1,21 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { gameById } from '../src/core/catalog';
+import { applyAttempt, newSkillState, stateLabel } from '../src/core/progress';
 import { skillById } from '../src/core/skills';
 import { START_LINES } from '../src/games/pushroll/lines';
-import { PUSHROLL_LEVELS, levelStars, onPad, padStars, pickPads, solvingClicks, type Pad } from '../src/games/pushroll/levels';
-import { CLICKS, TRACK_END, roll, type Ground, type Track } from '../src/games/pushroll/physics';
+import {
+  PUSHROLL_LEVELS,
+  fairDraws,
+  isRated,
+  levelStars,
+  nextClicks,
+  onPad,
+  padChoices,
+  padStars,
+  pickPads,
+  solvingClicks,
+  type Pad,
+} from '../src/games/pushroll/levels';
+import { CLICKS, TRACK_END, groundSpans, roll, type Ground, type Track } from '../src/games/pushroll/physics';
 
 const flat = (ground: Ground, start: Track['start'] = 'launcher'): Track => ({ start, zones: [{ from: 0, ground }] });
 const distance = (track: Track, clicks: number, mass = 1) => roll(track, clicks, mass).x;
 
 /** Every pad a level can ask for, not only those of one game. */
 const allPads = Object.entries(PUSHROLL_LEVELS).flatMap(([key, level]) =>
-  level.pads.flatMap((choice, i) =>
-    choice.distances.map((_, n) => {
-      const pads = pickPads(level, () => n / choice.distances.length);
-      return { name: `${key}, pad ${i + 1}, ${pads[i].distance}`, pad: pads[i] as Pad };
-    }),
-  ),
+  padChoices(level).flatMap((choices, i) => choices.map((pad) => ({ name: `${key}, pad ${i + 1}, ${pad.distance}`, pad }))),
 );
 
 describe('push and roll physics', () => {
@@ -98,9 +106,83 @@ describe('push and roll pads', () => {
   });
 
   it('need a bigger push with a load for about the same distance', () => {
-    const [empty, loaded] = pickPads(PUSHROLL_LEVELS['push-roll:3'], () => 0);
+    const [[empty], [loaded]] = padChoices(PUSHROLL_LEVELS['push-roll:3']);
     expect(Math.abs(loaded.distance - empty.distance)).toBeLessThan(1);
     expect(solvingClicks(loaded)[0]).toBeGreaterThanOrEqual(1.5 * solvingClicks(empty)[0]);
+  });
+
+  it('are never won by one pull twice in a level', () => {
+    for (const [key, level] of Object.entries(PUSHROLL_LEVELS)) {
+      const draws = fairDraws(level);
+      expect(draws.length, key).toBeGreaterThan(0);
+      for (const pads of draws) {
+        for (let clicks = 1; clicks <= CLICKS; clicks++) {
+          const landed = pads.filter((pad: Pad) => onPad(pad, roll(pad.track, clicks, pad.mass).x));
+          expect(landed.length, `${key}, ${pads.map((p) => p.distance)}, ${clicks} clicks`).toBeLessThanOrEqual(1);
+        }
+      }
+      // Every distance a level lists can still come up.
+      level.pads.forEach((choice, i) => {
+        expect(new Set(draws.map((pads) => pads[i].distance)), key).toEqual(new Set(choice.distances));
+      });
+      // What is picked is always one of these.
+      for (let n = 0; n < draws.length; n++) expect(pickPads(level, () => n / draws.length)).toEqual(draws[n]);
+    }
+  });
+});
+
+describe('push and roll pull', () => {
+  it('keeps its click until the finger is well on the way to the next', () => {
+    expect(nextClicks(6, 5.55)).toBe(6);
+    // A slip of two pixels, about an eighth of a click, as the finger lifts.
+    expect(nextClicks(6, 5.43)).toBe(6);
+    expect(nextClicks(6, 5.31)).toBe(6);
+    expect(nextClicks(6, 5.25)).toBe(5);
+    expect(nextClicks(5, 5.6)).toBe(5);
+    expect(nextClicks(5, 5.75)).toBe(6);
+    expect(nextClicks(0, 0.6)).toBe(0);
+    expect(nextClicks(1, 0.2)).toBe(0);
+  });
+
+  it('stops at both ends of the rail', () => {
+    expect(nextClicks(3, -5)).toBe(0);
+    expect(nextClicks(11, 40)).toBe(CLICKS);
+  });
+
+  it('marks each ground only where it is', () => {
+    const track: Track = {
+      start: 'ramp',
+      zones: [
+        { from: 0, ground: 'grass' },
+        { from: 2, ground: 'sand' },
+        { from: 3, ground: 'grass' },
+      ],
+    };
+    expect(groundSpans(track, -1, 1)).toEqual([{ ground: 'grass', from: 0, to: 1 }]);
+    expect(groundSpans(track, 1.9, 2.2)).toEqual([
+      { ground: 'grass', from: 1.9, to: 2 },
+      { ground: 'sand', from: 2, to: 2.2 },
+    ]);
+    expect(groundSpans(track, 4, 4)).toEqual([]);
+  });
+});
+
+describe('push and roll rating', () => {
+  it('counts the first try only if it lands, else the second', () => {
+    expect([isRated(1, true), isRated(1, false)]).toEqual([true, false]);
+    expect([isRated(2, true), isRated(2, false)]).toEqual([true, true]);
+    expect([isRated(3, true), isRated(3, false)]).toEqual([false, false]);
+  });
+
+  it('does not flag a child who lands every pad on the second try', () => {
+    let state = newSkillState('pip', 'friction');
+    for (let pad = 0; pad < 9; pad++) {
+      [false, true].forEach((landed, i) => {
+        if (isRated(i + 1, landed)) state = applyAttempt(state, 1000, landed, pad).next;
+      });
+    }
+    expect(state.attempts).toBe(9);
+    expect(stateLabel(state)).not.toBe('needs help');
   });
 });
 
@@ -110,6 +192,10 @@ describe('push and roll levels and stars', () => {
     expect(Object.keys(PUSHROLL_LEVELS)).toEqual(keys);
     expect(Object.keys(START_LINES)).toEqual(keys);
     for (const level of Object.values(PUSHROLL_LEVELS)) expect(skillById(level.skillId).games).toContain('push-roll');
+  });
+
+  it('says at level 4 what a higher start gives', () => {
+    expect(START_LINES['push-roll:4'].text).toBe('From higher up the slope, the cart gets more speed.');
   });
 
   it('writes metres only from level 4', () => {

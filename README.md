@@ -43,8 +43,10 @@ In Push and Roll the pull is the push. It moves in 12 clicks, and the physics is
 enough to work out: twice the pull goes twice as far, twice the friction or twice the load half
 as far, and on the ramp twice the height twice as far. A level has three pads, one after the
 other: 3 stars for a pad right first time, 2 within three tries, 1 after that. There is no fail
-state: a cart that misses rolls back, and a ghost marks where it stopped. Distances in metres
-show from level 4.
+state: a cart that misses rolls back, and a ghost marks where it stopped. No one pull wins two
+pads of a level. Distances in metres show from level 4. For the parent page, a first miss on a
+pad does not count against the child: the first try is rated only if it lands, and otherwise the
+second one is. An air pusher does the pushing, because it pushes as hard all the way.
 
 While a Lander mission is flown, the speed (a bar, later a number) turns green when it is safe and
 gold, with a star, when it is gentle (no star once a fuel budget is broken). Once a mission has been landed, a star on the fuel tank marks

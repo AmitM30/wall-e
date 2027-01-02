@@ -96,12 +96,36 @@ export const PUSHROLL_LEVELS: Record<string, PushRollLevel> = {
   },
 };
 
+/** Each pad of a level at each of its distances. */
+export function padChoices(level: PushRollLevel): Pad[][] {
+  return level.pads.map(({ distances, mass = 1, zones = on('grass') }) =>
+    distances.map((distance) => ({ track: { start: level.start, zones }, mass, distance })),
+  );
+}
+
+/**
+ * Every way to draw a level's three pads in which no one pull lands two of them. Without this,
+ * a child could win a level by repeating the pull that worked, and the pull that lands the
+ * empty cart could land a loaded one.
+ */
+export function fairDraws(level: PushRollLevel): Pad[][] {
+  type Draw = { pads: Pad[]; used: number[] };
+  let draws: Draw[] = [{ pads: [], used: [] }];
+  for (const choices of padChoices(level)) {
+    const solved = choices.map((pad) => ({ pad, clicks: solvingClicks(pad) }));
+    draws = draws.flatMap(({ pads, used }) =>
+      solved
+        .filter(({ clicks }) => !clicks.some((c) => used.includes(c)))
+        .map(({ pad, clicks }) => ({ pads: [...pads, pad], used: [...used, ...clicks] })),
+    );
+  }
+  return draws.map((d) => d.pads);
+}
+
+/** One of the fair draws, each as likely as the next: the same as drawing again until it is fair. */
 export function pickPads(level: PushRollLevel, rng: () => number = Math.random): Pad[] {
-  return level.pads.map(({ distances, mass = 1, zones = on('grass') }) => ({
-    track: { start: level.start, zones },
-    mass,
-    distance: distances[Math.floor(rng() * distances.length)],
-  }));
+  const draws = fairDraws(level);
+  return draws[Math.floor(rng() * draws.length)];
 }
 
 export const onPad = (pad: Pad, x: number): boolean => Math.abs(x - pad.distance) <= PAD_HALF + 1e-9;
@@ -109,6 +133,25 @@ export const onPad = (pad: Pad, x: number): boolean => Math.abs(x - pad.distance
 /** The clicks that land on this pad. */
 export const solvingClicks = (pad: Pad): number[] =>
   Array.from({ length: CLICKS }, (_, i) => i + 1).filter((clicks) => onPad(pad, roll(pad.track, clicks, pad.mass).x));
+
+/** How far the finger must be from the click it is on, in clicks, before the click changes. */
+const STICKY = 0.7;
+
+/**
+ * The click a pull is on, when the finger is `at` clicks from where the cart waits. It holds on
+ * to the click it has, so that a finger that slips as it lifts does not change the push.
+ */
+export function nextClicks(current: number, at: number): number {
+  const pulled = Math.min(CLICKS, Math.max(0, at));
+  return Math.abs(pulled - current) < STICKY ? current : Math.round(pulled);
+}
+
+/**
+ * Whether a try moves the rating. A first miss on a pad is finding out, as the star rule says:
+ * the first try counts only if it lands. If it misses, the second try is the one that counts,
+ * right or wrong. So a child who lands every pad on the second try is never flagged as needing help.
+ */
+export const isRated = (tries: number, landed: boolean): boolean => (tries === 1 ? landed : tries === 2);
 
 /** For one pad: 3 right first time, 2 within three tries, 1 after that. There is no fail. */
 export const padStars = (tries: number): number => (tries <= 1 ? 3 : tries <= 3 ? 2 : 1);
