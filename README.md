@@ -83,10 +83,35 @@ Sliding a row never starts a game.
 
 On each path one game is marked "Next for you", with a play button: the first in order with under
 two thirds of its stars (`ENOUGH_SHARE` in `core/catalog.ts`). Age counts only for a child with no
-stars at all on that path, who starts at the game that fits their age best. When every game has two
-thirds, nothing is marked. It is a recommendation: every game stays open. Inside a marked game a
+stars at all on that path, who starts at the game that fits their age best. Only open games are
+marked, and when every open game of a path has two thirds, nothing is. Inside a marked game a
 level pulses too: when every level is open but the game is short of two thirds, the first with
 fewer than 2 stars.
+
+## A new game opens the next day
+
+A game that is not open yet stands on the hub as a wrapped present. It starts nothing; tapped, it
+wobbles, and the next one in line says when it opens (`core/newGames.ts` has the rule).
+
+| Open | |
+| --- | --- |
+| A game the child has a star in, or has practised | on every device |
+| A game for younger children than this child | at once |
+| The first game for the child's age, for a child with no stars | at once |
+| Every game before an open one on the same path | at once |
+| The next game for the child's age, Numbers before Physics | the calendar day after two thirds of the stars of the last open one |
+| Any game a parent opens with "Open now" on the parent page | at once |
+
+A game once open stays open. The one exception: a game open only because of the child's age, and
+never touched, is wrapped again when a parent lowers the age. A moon hangs on the present that opens tomorrow, the end of the level
+says so, and on the first visit after it opens the paper comes off. What the device remembers for
+this (`games.<player>`) is not synced: the day a game was finished is the earlier of the day the
+device first saw it and the last day it was practised, which does sync. So a game that a parent
+opened, or that opened by the next day and has not been played, is open on that device only.
+
+Known limit: a device that slept inside a game, and plays a level before it has synced, cannot
+know that the game was finished on another device the day before. It may then say "tomorrow" a
+day late.
 
 The parent page and the progress page list each child's ideas, path by path in teaching order:
 not met, practising or learned. An idea is learned with two stars on the last of its levels. It is
@@ -127,6 +152,7 @@ src/
     catalog.ts            every game, its path and its levels, and which game comes next
     ideas.ts              the ideas in teaching order, and the levels that teach each; ideasHtml.ts lists them
     hubRows.ts            where the hub's rows go, and how a long one slides
+    newGames.ts           which games are open and which still wrapped (pure); gameGate.ts feeds it from the device
     profiles.ts           players (tag, age, character)
     avatars.ts            the 20 pixel characters, drawn from grids in code
     stars.ts              stars, ranks, and the places with their buildings
@@ -146,7 +172,7 @@ src/
     voice.ts              says lines: a parent's recording of each, or the device's speech
     ui.ts                 colours, text, buttons, badge patches
   scenes/                 Boot (textures), Profile (who is playing), Hub (games + the place being built):
-                          hubPaths.ts draws its rows and gameArt.ts each game's picture. Also the building
+                          hubPaths.ts draws its rows, wrappedTile.ts a wrapped game and gameArt.ts each game's picture. Also the building
                           pictures, and the player's card with the sash of badges
   games/
     allLines.ts           every line there is to record, from all games

@@ -2,14 +2,22 @@
  * The hub's learning paths: one row each, the games from left to right in learning
  * order, joined by a trail, with the next one to play marked on each path. A row
  * with more games than fit slides under the finger, or by the arrow at its end.
+ * A game that is not open yet is a wrapped present (core/newGames.ts says which):
+ * these tiles are the only way into a game, so that is where it is kept shut.
  */
 import * as Phaser from 'phaser';
 import { PATHS, gameStars, gamesOn, hasEnoughStars, nextGame, type GameEntry, type PathId } from '../core/catalog';
+import { GAME_MORE_STARS, GAME_OPEN, GAME_TOMORROW } from '../core/endLines';
+import { markUnwrapped } from '../core/gameGate';
+import { toUnwrap, type Gate } from '../core/newGames';
 import { FIRST_X, TILE_GAP, TILE_W, maxSlide, nearestStop, nextStop, restingStop, rowBoxes, slideTo, tileX } from '../core/hubRows';
-import { sfx, unlockAudio } from '../core/sfx';
+import { settings } from '../core/settings';
+import { audioContext, sfx, unlockAudio } from '../core/sfx';
 import type { StarMap } from '../core/stars';
 import { C, HEX, W, drawStar, txt } from '../core/ui';
+import { say } from '../core/voice';
 import { gameArt } from './gameArt';
+import { drawWrapped } from './wrappedTile';
 
 const COLOURS: Record<PathId, { main: number; dark: number }> = {
   numbers: { main: C.fuel, dark: C.fuelDark },
@@ -19,6 +27,13 @@ const COLOURS: Record<PathId, { main: number; dark: number }> = {
 
 /** A finger that moves further than this is sliding the row, not tapping a game. */
 const SLIDE_START = 16;
+
+/** A tile that still has its paper on. */
+interface Cover {
+  real: Phaser.GameObjects.Container;
+  wrap: Phaser.GameObjects.Container;
+  track: Phaser.GameObjects.Container;
+}
 
 interface Row {
   id: PathId;
@@ -35,7 +50,26 @@ interface Row {
 /** Where the child has slid each row to, kept while the hub is redrawn after a sync. */
 export type Slides = Partial<Record<PathId, number>>;
 
-export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slides: Slides, covered: () => boolean): void {
+/** What the rows need to know of the games that are wrapped. */
+export interface Presents {
+  gate: Gate;
+  childId: string;
+  /** Called once the presents that had to unwrap are gone: at once if there were none. */
+  unwrapped: () => void;
+  /** Whether the date has changed since the hub was drawn. If so it is about to be drawn again. */
+  newDay: () => boolean;
+}
+
+export function drawPaths(
+  scene: Phaser.Scene,
+  stars: StarMap,
+  age: number,
+  slides: Slides,
+  covered: () => boolean,
+  { gate, childId, unwrapped, newDay }: Presents,
+): void {
+  const fresh = toUnwrap(gate);
+  const covers: Cover[] = [];
   const paths = PATHS.map((p) => ({ ...p, games: gamesOn(p.id) })).filter((p) => p.games.length > 0);
   const { tops, h } = rowBoxes(paths.length);
   /** The one finger that can slide a row, and whether it has moved far enough to do so. */
@@ -46,10 +80,14 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
     const mid = top + h / 2;
     const colour = COLOURS[path.id];
     const count = path.games.length;
-    const next = nextGame(path.games, stars, age);
-    // Where the child left it, and on a fresh row with the next game in view. Always at a stop.
+    // "Next for you" is chosen among the open games only.
+    const open = path.games.filter((g) => gate.open.has(g.id));
+    const marked = nextGame(open, stars, age);
+    const next = marked === null ? null : path.games.indexOf(open[marked]);
+    // Where the child left it, and on a fresh row with what is new in view, or the next game. Always at a stop.
     const kept = slides[path.id];
-    const slid = kept === undefined ? slideTo(count, next) : nearestStop(count, kept);
+    const inView = [path.games.findIndex((g) => fresh.includes(g.id)), next ?? -1, path.games.findIndex((g) => g.id === gate.next)];
+    const slid = kept === undefined ? slideTo(count, inView.find((i) => i >= 0) ?? null) : nearestStop(count, kept);
 
     // The path's own stretch of land.
     const land = scene.add.graphics();
@@ -59,7 +97,30 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
     track.add(trail(scene, path.games, stars, mid, colour.main));
     const row: Row = { id: path.id, count, top, h, track, slid, moves: 0, arrows: [] };
     const moves = () => row.moves;
-    path.games.forEach((game, k) => track.add(tile(scene, game, stars, tileX(k), mid, h, k === next, moves)));
+    // A game that is tapped while a present waits: the hub is on its way out.
+    const started = () => (leaving = true);
+    path.games.forEach((game, k) => {
+      const x = tileX(k);
+      if (!gate.open.has(game.id)) {
+        const line = game.id !== gate.next ? null : gate.tomorrow ? GAME_TOMORROW : GAME_MORE_STARS;
+        track.add(present(scene, game, x, mid, h, gate.tomorrow && game.id === gate.next, moves, (c) => {
+          // Overnight, "tomorrow" has come: the hub is drawn again before anything is said.
+          if (newDay()) return;
+          shake(scene, c);
+          sfx.rustle();
+          if (line) say(line);
+        }));
+        return;
+      }
+      const real = tile(scene, game, stars, x, mid, h, k === next, moves, started);
+      track.add(real);
+      if (!fresh.includes(game.id)) return;
+      // Not seen yet, and no way in until the paper is off.
+      real.setVisible(false);
+      const wrap = present(scene, game, x, mid, h, false, moves, () => burst());
+      track.add(wrap);
+      covers.push({ real, wrap, track });
+    });
     if (maxSlide(count) > 0) {
       // Tiles that slide to the left go under the path's picture.
       const cover = scene.add.graphics();
@@ -79,6 +140,77 @@ export function drawPaths(scene: Phaser.Scene, stars: StarMap, age: number, slid
     }
     return row;
   });
+
+  let burstDone = false;
+  /** A game has been tapped: the hub is on its way out, and the paper stays on for the next visit. */
+  let leaving = false;
+  let gone = false;
+  scene.events.once('shutdown', () => (gone = true));
+  let over = false;
+  const done = () => {
+    // Not after the hub has been left: the next visit has its own presents.
+    if (over || gone) return;
+    over = true;
+    unwrapped();
+  };
+  /** The paper comes off, once, with its sound and its line. */
+  function burst(): void {
+    if (burstDone) return;
+    burstDone = true;
+    // Noted as the child sees it: leaving before this shows it again next time.
+    void markUnwrapped(childId, fresh);
+    sfx.rustle();
+    sfx.chime();
+    const said = say(GAME_OPEN);
+    for (const { real, wrap, track } of covers) {
+      wrap.disableInteractive();
+      real.setVisible(true).setAlpha(0);
+      scene.tweens.add({ targets: real, alpha: 1, duration: 300 });
+      scene.tweens.add({ targets: wrap, scale: wrap.scale * 1.25, alpha: 0, angle: 6, duration: 600, ease: 'Sine.easeOut' });
+      const bits = scene.add.particles(wrap.x, wrap.y, 'spark', {
+        speed: { min: 90, max: 300 },
+        lifespan: 800,
+        scale: { start: 1.4, end: 0 },
+        tint: [0xff8fb8, C.fuelLight, 0xffffff],
+        emitting: false,
+      });
+      track.add(bits);
+      bits.explode(28);
+    }
+    scene.time.delayedCall(900, () => {
+      for (const { wrap } of covers) wrap.destroy();
+      // A redraw would cut the line off: it waits until that is said, though not for ever.
+      void said.then(done);
+    });
+    scene.time.delayedCall(4000, done);
+  }
+  /** Waits for nothing to be in the way: a card, or the parent page. */
+  function burstWhenClear(): void {
+    if (burstDone || leaving || gone) return;
+    if (covered() || !scene.input.enabled) scene.time.delayedCall(500, burstWhenClear);
+    else burst();
+  }
+  /** The present hops, to draw the eye. */
+  const hop = () => {
+    if (burstDone) return;
+    for (const { wrap } of covers) {
+      scene.tweens.add({ targets: wrap, y: wrap.y - 10, duration: 160, yoyo: true, repeat: 1, ease: 'Sine.easeOut' });
+    }
+  };
+  if (covers.length === 0) done();
+  else {
+    hop();
+    scene.time.addEvent({ delay: 2500, loop: true, callback: hop });
+    // A browser that has had no tap yet plays no sound. Then the present waits for the first finger.
+    if (audioContext()?.state === 'running' || !(settings.sound || settings.voice)) scene.time.delayedCall(900, burstWhenClear);
+    else {
+      // The tile under the finger has had its say first: a tap on a game starts that game.
+      scene.input.once('pointerup', () => {
+        unlockAudio();
+        burstWhenClear();
+      });
+    }
+  }
 
   function showArrows(row: Row): void {
     const [back, on] = row.arrows;
@@ -180,6 +312,7 @@ function tile(
   h: number,
   isNext: boolean,
   moves: () => number,
+  started: () => void,
 ): Phaser.GameObjects.Container {
   const w = TILE_W;
   const colour = COLOURS[game.path];
@@ -231,6 +364,41 @@ function tile(
 
   const c = scene.add.container(x, y, parts);
   c.setSize(w, h);
+  onTap(c, moves, () => sfx.tap(), () => {
+    started();
+    scene.scene.start(game.scene);
+  });
+  return c;
+}
+
+/** A wrapped game: its present where the tile would be. It can be tapped, and starts nothing. */
+function present(
+  scene: Phaser.Scene,
+  game: GameEntry,
+  x: number,
+  y: number,
+  h: number,
+  tomorrow: boolean,
+  moves: () => number,
+  tapped: (c: Phaser.GameObjects.Container) => void,
+): Phaser.GameObjects.Container {
+  const g = scene.add.graphics();
+  drawWrapped(g, TILE_W, h, COLOURS[game.path].main, tomorrow);
+  const c = scene.add.container(x, y, [g]).setName(`wrapped-${game.id}`);
+  c.setSize(TILE_W, h);
+  onTap(c, moves, () => {}, () => tapped(c));
+  return c;
+}
+
+/** A gentle no: it wobbles and stays shut. */
+function shake(scene: Phaser.Scene, c: Phaser.GameObjects.Container): void {
+  scene.tweens.killTweensOf(c);
+  c.setAngle(0);
+  scene.tweens.add({ targets: c, angle: 2.5, duration: 70, yoyo: true, repeat: 3, ease: 'Sine.easeInOut', onComplete: () => c.setAngle(0) });
+}
+
+/** A tap on a tile of a row. */
+function onTap(c: Phaser.GameObjects.Container, moves: () => number, down: () => void, up: () => void): void {
   c.setInteractive({ useHandCursor: true });
   // Only a press that began here counts, as with button() in ui.ts, and only while
   // the row has not moved under it. The first finger keeps it.
@@ -246,7 +414,7 @@ function tile(
     movesAtPress = moves();
     c.setScale(0.97);
     unlockAudio();
-    sfx.tap();
+    down();
   });
   c.on('pointerout', (p: Phaser.Input.Pointer) => {
     if (p === pressedBy) letGo();
@@ -254,9 +422,8 @@ function tile(
   c.on('pointerup', (p: Phaser.Input.Pointer) => {
     if (p !== pressedBy) return;
     letGo();
-    if (!p.wasCanceled && moves() === movesAtPress) scene.scene.start(game.scene);
+    if (!p.wasCanceled && moves() === movesAtPress) up();
   });
-  return c;
 }
 
 /** A round button at the end of a row, pointing to the games that are out of sight. */

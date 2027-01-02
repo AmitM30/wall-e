@@ -6,6 +6,7 @@ import { currentProfile } from '../../core/profiles';
 import { recordAttempt } from '../../core/progress';
 import { sfx, unlockAudio } from '../../core/sfx';
 import { bankStars } from '../../core/levelEnd';
+import { GAME_TOMORROW } from '../../core/endLines';
 import { getStars, type StarMap } from '../../core/stars';
 import { syncNow } from '../../core/sync';
 import { C, H, HEX, W, button, drawStar, homeButton, panel, starfield, txt } from '../../core/ui';
@@ -671,9 +672,9 @@ export class LanderScene extends Phaser.Scene {
   /** Bank the stars; report new badges, and a new rank or a new building, if any. */
   private async award(m: Mission, earned: number): Promise<News> {
     if (earned === 0) return { badges: [], rankUp: null, opened: null, treat: false };
-    const { map, badges, rankUp, opened, treat } = await bankStars(this.childId, missionKey(m), earned);
+    const { map, badges, rankUp, opened, treat, newGame } = await bankStars(this.childId, missionKey(m), earned);
     this.stars = map;
-    return { badges, rankUp, opened: opened?.name ?? null, treat };
+    return { badges, rankUp, opened: opened?.name ?? null, treat, newGame };
   }
 
   /** The end card. `fresh` the first time, and not when it comes back from "Look closer". */
@@ -694,7 +695,8 @@ export class LanderScene extends Phaser.Scene {
         onCloser: () => this.showCloser(flight, news),
       }),
     );
-    if (fresh && news.badges.length > 0) say(...badgeNews(news.badges));
+    const lines = [...(news.badges.length > 0 ? badgeNews(news.badges) : []), ...(news.newGame ? [GAME_TOMORROW] : [])];
+    if (fresh && lines.length > 0) say(...lines);
   }
 
   private showCloser(flight: Flight, news: News): void {

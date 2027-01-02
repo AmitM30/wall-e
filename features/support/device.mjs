@@ -98,6 +98,30 @@ export class Device {
     return this.page.goto(this.gameUrl + path, { waitUntil: 'load' });
   }
 
+  /** The same time of day, one day later on the page's own clock, and the game opened again. */
+  async nextDay() {
+    if (!this.shiftsClock) {
+      this.shiftsClock = true;
+      await this.page.evaluateOnNewDocument(() => {
+        const shift = Number(localStorage.getItem('test.clockShift') ?? 0);
+        const Real = Date;
+        window.Date = class extends Real {
+          constructor(...args) {
+            if (args.length) super(...args);
+            else super(Real.now() + shift);
+          }
+          static now() {
+            return Real.now() + shift;
+          }
+        };
+      });
+    }
+    await this.page.evaluate(() => {
+      localStorage.setItem('test.clockShift', String(Number(localStorage.getItem('test.clockShift') ?? 0) + 24 * 3600 * 1000));
+    });
+    return this.reopenHub();
+  }
+
   /** Closes and opens the game again; an offline device can only do this from its own cache. */
   async reopenHub() {
     await this.page.reload({ waitUntil: 'load' });

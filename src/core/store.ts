@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { joinedPlayers } from './join';
 import { mergeFamily, stillToSend } from './merge';
+import { mergeKept, type Kept } from './newGames';
 import type { SyncResponse, WireProfile, WireStars, WireTreats } from './syncContract';
 
 /**
@@ -57,7 +58,9 @@ export const TREATS_AT = 'treatsAt';
 export const UNSENT_PLAYERS = 'unsentPlayers';
 /** kv key of the place last shown on the hub as being built, as an index into PLACES. Stays on this device. */
 export const PLACE_SEEN = 'placeSeen';
-const STARS_PREFIX = 'stars.';
+/** kv key, with a player's id after it, of what is remembered about their games (newGames.ts). Stays on this device. */
+export const GAMES_PREFIX = 'games.';
+export const STARS_PREFIX = 'stars.';
 const NOTHING: SyncResponse = { profiles: [], stars: {}, skills: [], treats: null };
 
 /** 128 random bits. Not crypto.randomUUID: that is missing when an iPad opens the dev server over plain http. */
@@ -292,7 +295,13 @@ class Store {
     if (joined.size === 0) return;
     const ids = [...joined.keys()];
     const move = (a: Attempt) => void (a.childId = joined.get(a.childId) ?? a.childId);
-    await this.remove(ids.map((id) => STARS_PREFIX + id));
+    for (const [id, now] of joined) {
+      const theirs = await this.get<Kept | null>(GAMES_PREFIX + id, null);
+      if (!theirs) continue;
+      const mine = await this.get<Kept | null>(GAMES_PREFIX + now, null);
+      await this.set(GAMES_PREFIX + now, mine ? mergeKept(mine, theirs) : theirs);
+    }
+    await this.remove(ids.flatMap((id) => [STARS_PREFIX + id, GAMES_PREFIX + id]));
     if (this.db) {
       await this.db.skills.filter((s) => joined.has(s.childId)).delete();
       await this.db.attempts.where('childId').anyOf(ids).modify(move);

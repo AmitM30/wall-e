@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { endLines, type LevelEnd } from './endLines';
+import { GAME_TOMORROW, endLines, type LevelEnd } from './endLines';
 import { sfx } from './sfx';
 import { placeOf } from './stars';
 import { C, H, HEX, W, badgePatch, button, drawStar, txt } from './ui';
@@ -13,7 +13,7 @@ export function starsScreen(scene: Phaser.Scene, ending: Promise<LevelEnd>, onDo
   const shade = scene.add.rectangle(W / 2, H / 2, W, H, C.skyDeep, 0).setDepth(60);
   scene.tweens.add({ targets: shade, fillAlpha: 0.85, duration: 600 });
   void ending.then((end) => {
-    const { stars, badges, rankUp, opened, treat } = end;
+    const { stars, badges, rankUp, opened, treat, newGame } = end;
     sfx.fanfare();
     // New badges take the middle of the screen, so the stars move up for them.
     const up = badges.length > 0 ? 126 : 0;
@@ -42,9 +42,13 @@ export function starsScreen(scene: Phaser.Scene, ending: Promise<LevelEnd>, onDo
     if (opened) {
       txt(scene, W / 2, y, `New in ${placeOf(opened.id).called}: ${opened.name}`, 32, HEX.fuel).setDepth(61);
       if (treat) txt(scene, W / 2, y + 48, 'A family treat is waiting there!', 28, HEX.good).setDepth(61);
+      y += treat ? 96 : 52;
     }
+    if (newGame) txt(scene, W / 2, y, GAME_TOMORROW.text, 32, HEX.good).setDepth(61);
+    // The tick moves down when there is much to say.
+    const tickY = newGame ? Math.max(610, y + 84) : 610;
     say(...endLines(end));
-    const done = button(scene, W / 2, 610, 220, 96, '\u2713', onDone, { size: 64 });
+    const done = button(scene, W / 2, tickY, 220, 96, '\u2713', onDone, { size: 64 });
     done.setDepth(62).setAlpha(0);
     scene.tweens.add({ targets: done, alpha: 1, duration: 400, delay: 1300 });
   });

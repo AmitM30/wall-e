@@ -44,7 +44,7 @@ export function endCard(scene: Phaser.Scene, o: EndCard): Phaser.GameObjects.Con
     starRow(scene, W / 2, top + 140, stars, 30),
     txt(scene, W / 2, top + 216, o.words.speed, 32),
     o.words.isNews
-      ? txt(scene, W / 2, top + 264, o.words.next, 22, HEX.good)
+      ? txt(scene, W / 2, top + 264, o.words.next, 22, HEX.good).setAlign('center')
       : txt(scene, W / 2, top + 264, o.words.next, 24, HEX.ink, false),
   ]);
 

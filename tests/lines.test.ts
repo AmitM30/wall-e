@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BADGES, badgeLine, badgeNews, howLine } from '../src/core/badges';
-import { endLines, type LevelEnd } from '../src/core/endLines';
+import { GAME_MORE_STARS, GAME_OPEN, endLines, type LevelEnd } from '../src/core/endLines';
 import { BUILDINGS, RANKS } from '../src/core/stars';
 import type { Line } from '../src/core/voice';
 import { bondItems, possibleOptions, type BondItem } from '../src/games/make10/items';
@@ -87,6 +87,10 @@ describe('the list of lines to record', () => {
     ...RANKS.slice(1).flatMap((r) => endLines({ ...plainEnd, rankUp: r.name })),
     ...BUILDINGS.flatMap((opened) => endLines({ ...plainEnd, opened, treat: true })),
     ...badgeNews(BADGES),
+    ...endLines({ ...plainEnd, newGame: true }),
+    // On the hub: when a present unwraps, and when a wrapped one is tapped.
+    GAME_OPEN,
+    GAME_MORE_STARS,
     ...BADGES.flatMap((b) => [badgeLine(b), howLine(b)]),
   ];
 
