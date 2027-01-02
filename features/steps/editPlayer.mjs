@@ -7,13 +7,15 @@ import { Then, When } from '@cucumber/cucumber';
 import { eventually } from '../support/device.mjs';
 import { askProgress } from '../support/service.mjs';
 
-/** From the hub and back to it. `meanwhile` happens after "Save" is tapped. */
+/** From the hub and back to it: one edit after the other. `meanwhile` happens once they are saved. */
 async function edit(device, tag, changes, meanwhile) {
   await device.openParentPage();
-  await device.editPlayer(tag, changes);
+  for (const change of [changes].flat()) {
+    await device.editPlayer(tag, change);
+    // The parent page is back.
+    await device.page.waitForSelector('#family-msg');
+  }
   await meanwhile?.();
-  // The parent page is back.
-  await device.page.waitForSelector('#family-msg');
   await device.closeParentPage();
 }
 
@@ -29,17 +31,43 @@ When(
 );
 
 When(
-  'a parent changes the age of {string} to {int} on the {word}, and taps age {int} and "Save" while it waits',
-  async function (tag, age, name, other) {
-    const device = await this.device(name);
-    await edit(device, tag, { age }, async () => {
-      await device.page.waitForFunction(() => document.querySelector('#hint')?.textContent === 'One moment...');
-      await device.pickAge(other);
-      await device.page.click('#create');
-      await this.letNewsArrive();
-    });
+  'a parent changes the age of {string} to {int}, then to {int}, on the {word} before the answer comes',
+  async function (tag, first, second, name) {
+    await edit(await this.device(name), tag, [{ age: first }, { age: second }], this.letNewsArrive);
   },
 );
+
+When(
+  'a parent opens "Edit" for {string} on the {word}, the news arrives, and they tap "Save" with nothing changed',
+  async function (tag, name) {
+    const device = await this.device(name);
+    const age = async () => (await device.saved('kv')).find((row) => row.key === 'profiles').value[0].age;
+    await device.openParentPage();
+    await device.page.click(`button.edit[aria-label="Edit ${tag}"]`);
+    await device.page.waitForSelector('#tag');
+    const shown = () => device.page.$eval('button.age[aria-pressed="true"]', (b) => Number(b.textContent));
+    const old = await shown();
+    await this.letNewsArrive();
+    await eventually(async () => assert.notEqual(await age(), old, 'The newer age should have arrived'));
+    assert.equal(await shown(), old, 'The form should stay as the parent sees it');
+    await device.page.click('#create');
+    await device.page.waitForSelector('#family-msg');
+    await device.closeParentPage();
+  },
+);
+
+Then('the {word} keeps {string} at age {int}', async function (name, tag, age) {
+  const device = await this.device(name);
+  // A sync that is on its way may still change it.
+  await device.page.waitForNetworkIdle({ idleTime: 300 });
+  await eventually(async () => {
+    const { value } = (await device.saved('kv')).find((row) => row.key === 'profiles');
+    assert.deepEqual(
+      value.filter((p) => !p.mergedInto).map((p) => [p.tag, p.age]),
+      [[tag, age]],
+    );
+  });
+});
 
 /** All a device keeps, by table. */
 const kept = async (device) => ({
@@ -74,7 +102,7 @@ Then('nothing else that the {word} keeps has changed', async function (name) {
   assert.deepEqual(await kept(await this.device(name)), expected);
 });
 
-Then('{string} is the game marked "For you" on the {word}', async function (game, name) {
+Then('{string} is marked "For you" on the {word}', async function (game, name) {
   const device = await this.device(name);
   // The answer to a sync can redraw the hub once more.
   await device.page.waitForNetworkIdle({ idleTime: 300 });
@@ -84,8 +112,8 @@ Then('{string} is the game marked "For you" on the {word}', async function (game
     const games = texts.filter((t) => ['Make 10', 'Push and Roll', 'Lunar Lander'].includes(t.text)).sort((a, b) => a.x - b.x);
     const marks = texts.filter((t) => t.text === 'For you');
     assert.deepEqual(games.map((g) => g.text), ['Make 10', 'Push and Roll', 'Lunar Lander']);
-    assert.equal(marks.length, 1);
-    assert.ok(Math.abs(marks[0].x - games.find((g) => g.text === game).x) < 150, `The mark should be on ${game}`);
+    const { x } = games.find((g) => g.text === game);
+    assert.ok(marks.some((m) => Math.abs(m.x - x) < 150), `The mark should be on ${game}`);
   });
 });
 

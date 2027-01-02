@@ -64,7 +64,7 @@ export function flightWords(m: Mission) {
     name: m.name,
     controls: 'Hold the screen, or the space bar, to fire the engine',
     speed: 'Speed',
-    safe: shown.numbers ? `safe: under ${m.safeSpeed} m/s` : '',
+    safe: shown.numbers ? `safe: ${m.safeSpeed} m/s or slower` : '',
     height: shown.numbers ? 'Height' : '',
     fuel: 'Fuel',
     // Fuel is a fraction only on the missions that are about one.
@@ -81,11 +81,15 @@ export function readings(m: Mission, s: LanderState) {
   const net = netForce(m, s.burning);
   return {
     height: numbers ? `${s.h.toFixed(1)} m` : '',
-    speed: numbers ? `${Math.abs(s.v).toFixed(1)} m/s` : '',
+    speed: numbers ? metresPerSecond(Math.abs(s.v)) : '',
     net: sums ? `Net force: ${newtonsOf(Math.abs(net))} ${net >= 0 ? 'up' : 'down'}` : '',
-    fuel: m.fuelLimit === undefined ? '' : nearestFraction(s.fuel / m.tank),
+    // Rounded down to an eighth, so that it changes just when the tank passes the star or the budget line.
+    fuel: m.fuelLimit === undefined ? '' : nearestFraction(Math.floor((s.fuel / m.tank) * 8 + 1e-9) / 8),
   };
 }
+
+/** Rounded up, so that a speed just over a limit never reads as if it had kept it. */
+const metresPerSecond = (speed: number): string => `${(Math.ceil(speed * 10) / 10).toFixed(1)} m/s`;
 
 // ---- After the flight
 
@@ -108,8 +112,7 @@ function titleOf({ outcome, speed }: Flight): string {
 
 function speedLine({ mission, outcome, speed }: Flight): string {
   if (shownAt(mission.stage).numbers) {
-    // Rounded up, so that a landing just over a limit never reads as if it had kept it.
-    const shown = `${(Math.ceil(speed * 10) / 10).toFixed(1)} m/s`;
+    const shown = metresPerSecond(speed);
     return outcome === 'crash' ? `Too fast: ${shown}.` : `You landed at ${shown}.`;
   }
   if (outcome === 'crash') return 'Too fast.';
@@ -128,7 +131,7 @@ function nextLine({ mission: m, outcome, used, stars }: Flight): string {
   if (outcome === 'crash') {
     if (used >= 1) return 'The tank ran dry. Save some fuel for the end.';
     return numbers
-      ? `Safe is under ${m.safeSpeed} m/s. Start the engine sooner.`
+      ? `Safe is ${m.safeSpeed} m/s or slower. Start the engine sooner.`
       : 'Start the engine sooner, or keep it on longer.';
   }
   if (stars === 1) return numbers ? `Next star: land at ${GENTLE_SPEED} m/s or slower.` : 'Next star: land more gently.';
